@@ -10,3 +10,11 @@ All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but th
 | Roads | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
 | Pavements | [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02) | Charlotte Baglioni |
 | Roofs | [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) | Rob Tuytel |
+
+## People: Quaternius (CC0)
+- [Universal Base Characters](https://quaternius.com) (free version), plus the rigged-to-head hairstyles.
+- [Universal Animation Library](https://quaternius.com) (UAL1 Standard): idle, walk, jog, sprint, punches, hits, death.
+
+## Car
+- A02City hatchback by kaytomasu. There's no licence file in the download; check the
+  store page's terms before shipping anything.

@@ -55,7 +55,9 @@ func setup(data: Dictionary) -> void:
     _collision.position.y = 0.9
     add_child(_collision)
 
-    _parts = Humanoid.build(self, jacket_color, trouser_color)
+    # Same face, same hair, same everything. Only the clothes differ.
+    _parts = Humanoid.build(self, jacket_color, trouser_color, Color(0.2, 0.14, 0.09),
+            {"hair_style": "Hair_SimpleParted"})
     _visual = _parts["root"]
 
 
@@ -145,6 +147,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
         return
     health -= damage
     velocity += from_dir * 5.0 + Vector3.UP * 2.0
+    Humanoid.hit(_parts)
     hurt.emit(self, damage)
     if health <= 0.0:
         health = max_health

@@ -33,7 +33,8 @@ func setup() -> void:
     add_child(cs)
 
     var tracksuit := Color(0.18, 0.28, 0.6)
-    _parts = Humanoid.build(self, tracksuit, tracksuit, Color(0.55, 0.45, 0.3))
+    _parts = Humanoid.build(self, tracksuit, tracksuit, Color(0.55, 0.45, 0.3),
+            {"hair_style": "Hair_Buzzed", "beard": true, "shoes": Color(0.85, 0.85, 0.82), "light_skin": true})
     _visual = _parts["root"]
 
     _label = Label3D.new()
@@ -87,6 +88,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     health -= damage
     hostile = true
     velocity += from_dir * 6.0 + Vector3.UP * 2.0
+    Humanoid.hit(_parts)
     if health <= 0.0:
         _knock_out()
 
@@ -96,8 +98,5 @@ func _knock_out() -> void:
     remove_from_group("damageable")
     collision_layer = 0
     _label.text = "Dodgy Dave (sparko)"
-    var tw := create_tween()
-    tw.set_parallel(true)
-    tw.tween_property(_visual, "rotation:x", PI * 0.5, 0.35)
-    tw.tween_property(_visual, "position:y", 0.25, 0.35)
+    Humanoid.knock_down(_parts)
     knocked_out.emit(self)

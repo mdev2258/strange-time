@@ -1,6 +1,10 @@
 extends VehicleBody3D
-## Greybox hatchback. Front is +Z. Rear-wheel drive, because it's funnier.
+## Hatchback: the A02City model if it's there, a greybox if not. Front is +Z. Rear-wheel drive, because it's funnier.
 ## Driven by whichever personality is sitting in it; Neil's has a 30 mph limiter.
+
+const MODEL_PATH := "res://assets/cars/A02City.glb"
+## Shifts the model so the middle of the wheelbase sits on the body origin.
+const MODEL_OFFSET := Vector3(0.0, 0.0, -0.24)
 
 var driver = null
 var max_engine_force := 2600.0
@@ -27,23 +31,113 @@ func setup(paint: Color, police := false) -> void:
     linear_damp = 0.12
     angular_damp = 0.6
 
+    var scene = load(MODEL_PATH) if ResourceLoader.exists(MODEL_PATH) else null
+    if scene is PackedScene and _build_model(scene, paint, police):
+        return
+    _build_greybox(paint, police)
+
+
+func _build_greybox(paint: Color, police: bool) -> void:
     _shape(Vector3(1.75, 0.6, 4.0), Vector3(0.0, 0.8, 0.0))
     _shape(Vector3(1.5, 0.5, 2.0), Vector3(0.0, 1.35, -0.25))
 
     _build_body(paint, police)
-
-    var lamp := SpotLight3D.new()
-    lamp.position = Vector3(0.0, 0.9, 2.1)
-    lamp.rotation_degrees = Vector3(-8.0, 180.0, 0.0)
-    lamp.spot_range = 28.0
-    lamp.spot_angle = 32.0
-    lamp.light_energy = 3.0
-    add_child(lamp)
+    _headlamp(Vector3(0.0, 0.9, 2.1))
 
     _add_wheel(Vector3(0.8, 0.5, 1.3), true, false)
     _add_wheel(Vector3(-0.8, 0.5, 1.3), true, false)
     _rear_wheels.append(_add_wheel(Vector3(0.8, 0.5, -1.25), false, true))
     _rear_wheels.append(_add_wheel(Vector3(-0.8, 0.5, -1.25), false, true))
+
+
+## The A02City hatchback (kaytomasu). Its wheels are separate meshes, which we hang
+## off the VehicleWheel3Ds so they spin and steer. Returns false if it isn't usable.
+func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
+    var model := scene.instantiate() as Node3D
+    if model == null:
+        return false
+    model.name = "Model"
+    model.position = MODEL_OFFSET
+    add_child(model)
+
+    var wheels := {}
+    for n in model.find_children("*", "MeshInstance3D", true, false):
+        var mi: MeshInstance3D = n
+        var key := String(mi.name)
+        if key.ends_with("_Wheel"):
+            wheels[key] = mi
+        elif key == "Car" or key == "Mirrors":
+            _restyle(mi, paint, 0.45, 0.28, Color.BLACK, 0.0)
+        elif key in ["Windshield", "Windows", "RearWindow"]:
+            _restyle(mi, Color(0.35, 0.38, 0.42), 0.8, 0.04, Color.BLACK, 0.0)
+        elif key == "FrontLights":
+            _restyle(mi, Color.WHITE, 0.0, 0.2, Color(1.0, 0.95, 0.85), 2.5)
+        elif key == "RearLights":
+            _restyle(mi, Color.WHITE, 0.0, 0.2, Color(1.0, 0.3, 0.25), 1.2)
+    if wheels.size() != 4:
+        push_warning("Car: expected 4 wheel meshes in %s, using greybox" % MODEL_PATH)
+        model.free()
+        return false
+
+    # Body is ~1.4 wide, 3.1 long, 1.3 tall. Lower box for the shell, upper for the cabin.
+    _shape(Vector3(1.4, 0.55, 3.05), Vector3(0.0, 0.48, 0.08))
+    _shape(Vector3(1.22, 0.45, 1.6), Vector3(0.0, 0.98, -0.33))
+    center_of_mass = Vector3(0.0, 0.3, 0.0)
+
+    for key in wheels:
+        var mi: MeshInstance3D = wheels[key]
+        var box: AABB = mi.get_aabb()
+        var centre: Vector3 = model.transform * (mi.transform * box.get_center())
+        var radius := box.size.y * 0.5
+        var front := centre.z > 0.0
+        # Hang the suspension a bit above the hub so it settles at the model's ride height.
+        var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, radius, mi)
+        if not front:
+            _rear_wheels.append(w)
+
+    _headlamp(Vector3(0.0, 0.62, 1.62))
+    var f := 1.875 + MODEL_OFFSET.z
+    var r := -1.232 + MODEL_OFFSET.z
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.38, f + 0.01), Color(0.92, 0.92, 0.9), false, 0.5)
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5, r - 0.01), Color(0.95, 0.8, 0.1), false, 0.5)
+    _plate_text(Vector3(0.0, 0.38, f + 0.025), 0.0)
+    _plate_text(Vector3(0.0, 0.5, r - 0.025), PI)
+
+    if police:
+        _mesh(Vector3(0.9, 0.1, 0.25), Vector3(0.0, 1.36, -0.35), Color(0.15, 0.35, 1.0), true)   # light bar
+        # Battenburg, roughly. Yellow and blue blocks down each side.
+        for side in [-1.0, 1.0]:
+            var sx: float = side
+            for i in range(7):
+                var col := Color(0.95, 0.85, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.7)
+                _mesh(Vector3(0.02, 0.18, 0.4), Vector3(sx * 0.705, 0.62, -1.2 + i * 0.4), col, false, 0.4)
+    return true
+
+
+## Swap an imported material for a tinted copy that keeps its texture.
+func _restyle(mi: MeshInstance3D, tint: Color, metal: float, rough: float, glow: Color, glow_energy: float) -> void:
+    for s in range(mi.mesh.get_surface_count()):
+        var src := mi.get_active_material(s)
+        var m: StandardMaterial3D = src.duplicate() if src is StandardMaterial3D else StandardMaterial3D.new()
+        m.albedo_color = tint
+        m.metallic = metal
+        m.roughness = rough
+        if glow_energy > 0.0:
+            m.emission_enabled = true
+            m.emission = glow
+            m.emission_energy_multiplier = glow_energy
+            m.emission_texture = m.albedo_texture
+        mi.set_surface_override_material(s, m)
+
+
+func _headlamp(pos: Vector3) -> void:
+    var lamp := SpotLight3D.new()
+    lamp.position = pos
+    lamp.rotation_degrees = Vector3(-8.0, 180.0, 0.0)
+    lamp.spot_range = 28.0
+    lamp.spot_angle = 32.0
+    lamp.light_energy = 3.0
+    add_child(lamp)
 
 
 func _physics_process(delta: float) -> void:
@@ -207,20 +301,31 @@ func _plate_text(pos: Vector3, rot_y: float) -> void:
     add_child(l)
 
 
-func _add_wheel(pos: Vector3, steer: bool, traction: bool) -> VehicleWheel3D:
+func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visual: MeshInstance3D = null) -> VehicleWheel3D:
     var w := VehicleWheel3D.new()
     w.position = pos
     w.use_as_steering = steer
     w.use_as_traction = traction
-    w.wheel_radius = 0.35
-    w.wheel_rest_length = 0.2
-    w.suspension_travel = 0.2
+    w.wheel_radius = radius
+    w.wheel_rest_length = 0.2 if visual == null else 0.15
+    w.suspension_travel = 0.2 if visual == null else 0.15
     w.suspension_stiffness = 50.0
     w.suspension_max_force = 8000.0
     w.damping_compression = 0.4
     w.damping_relaxation = 0.6
     w.wheel_friction_slip = 3.5
     w.wheel_roll_influence = 0.1
+    add_child(w)
+
+    if visual != null:
+        # The model's wheel vertices sit where the wheel is on the car, so shift the
+        # mesh back by its own centre to put the hub on the wheel's origin.
+        var centre: Vector3 = visual.get_aabb().get_center()
+        visual.get_parent().remove_child(visual)
+        visual.owner = null
+        visual.transform = Transform3D(Basis(), -centre)
+        w.add_child(visual)
+        return w
 
     var mi := MeshInstance3D.new()
     var cm := CylinderMesh.new()
@@ -246,5 +351,4 @@ func _add_wheel(pos: Vector3, steer: bool, traction: bool) -> VehicleWheel3D:
     hub_mat.roughness = 0.3
     hub.material_override = hub_mat
     w.add_child(hub)
-    add_child(w)
     return w

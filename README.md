@@ -15,7 +15,7 @@ This is **milestone 1, the vertical slice**: one district, both characters, swit
 2. Open Godot, then go to **Import** and pick this folder's `project.godot`.
 3. Press **F5**.
 
-It's all built in code: procedural brick and render shaders, wet roads with puddle
+It's mostly built in code: Poly Haven textures, Quaternius people, a kaytomasu car, wet roads with puddle
 reflections, volumetric fog round the street lamps, and a lot of drizzle. If it runs
 slowly, press **F3** to turn off the expensive effects.
 
@@ -54,7 +54,7 @@ scripts/
   npc_util.gd             # collision layers, car hits, crime reports
   mission_manager.gd      # the slice's story steps
   hud.gd                  # UI, fades, glitch
-  humanoid.gd             # greybox person mesh
+  humanoid.gd             # Quaternius people + UAL animations (greybox fallback)
   input_setup.gd          # input map
 ```
 

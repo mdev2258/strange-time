@@ -48,7 +48,17 @@ func setup(centre: Vector3, rng: RandomNumberGenerator) -> void:
     var coat: Color = NpcUtil.PALETTE[rng.randi() % NpcUtil.PALETTE.size()]
     var legs: Color = NpcUtil.PALETTE[rng.randi() % NpcUtil.PALETTE.size()]
     var hair: Color = NpcUtil.HAIR[rng.randi() % NpcUtil.HAIR.size()]
-    _parts = Humanoid.build(self, coat, legs.darkened(0.3), hair)
+    var female := rng.randf() < 0.5
+    var styles: Array = Humanoid.FEMALE_HAIR if female else Humanoid.MALE_HAIR
+    var shoes: Color = [Color(0.06, 0.05, 0.05), Color(0.3, 0.2, 0.12), Color(0.85, 0.85, 0.82)][rng.randi() % 3]
+    _parts = Humanoid.build(self, coat, legs.darkened(0.3), hair, {
+        "body": "female" if female else "male",
+        "hair_style": styles[rng.randi() % styles.size()],
+        "beard": not female and rng.randf() < 0.25,
+        "light_skin": rng.randf() < 0.6,
+        "skin": Color.WHITE.darkened(rng.randf_range(0.0, 0.25)),
+        "shoes": shoes,
+    })
     _visual = _parts["root"]
 
     # Start somewhere along the edge leading to our first corner.
@@ -113,6 +123,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
         return
     health -= damage
     velocity += from_dir * 5.0 + Vector3.UP * 2.0
+    Humanoid.hit(_parts)
     NpcUtil.report_crime(self, 1, global_position)
     NpcUtil.panic_nearby(self, global_position)
     if health <= 0.0:
@@ -145,19 +156,13 @@ func _knock_down(seconds: float) -> void:
     state = State.DOWN
     _state_time = seconds
     remove_from_group("damageable")
-    var tw := create_tween()
-    tw.set_parallel(true)
-    tw.tween_property(_visual, "rotation:x", PI * 0.5, 0.3)
-    tw.tween_property(_visual, "position:y", 0.25, 0.3)
+    Humanoid.knock_down(_parts)
 
 
 func _get_up() -> void:
     health = max_health
     add_to_group("damageable")
-    var tw := create_tween()
-    tw.set_parallel(true)
-    tw.tween_property(_visual, "rotation:x", 0.0, 0.4)
-    tw.tween_property(_visual, "position:y", 0.0, 0.4)
+    Humanoid.get_up(_parts)
     _flee(global_position + Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)), 4.0)
 
 

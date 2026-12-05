@@ -37,20 +37,21 @@ func setup() -> void:
     cs.position.y = 0.9
     add_child(cs)
 
-    _parts = Humanoid.build(self, HIVIS, NAVY)
+    _parts = Humanoid.build(self, HIVIS, NAVY, Color(0.1, 0.08, 0.06),
+            {"body": "female" if randf() < 0.35 else "male", "hair_style": "",   # under the helmet
+             "light_skin": randf() < 0.6})
     _visual = _parts["root"]
     # The helmet. Obviously.
     var helmet := MeshInstance3D.new()
     var cm := CylinderMesh.new()
-    cm.top_radius = 0.09
-    cm.bottom_radius = 0.17
-    cm.height = 0.32
+    cm.top_radius = 0.07
+    cm.bottom_radius = 0.125
+    cm.height = 0.27
     helmet.mesh = cm
-    helmet.position = Vector3(0.0, 2.06, 0.0)
     var m := StandardMaterial3D.new()
     m.albedo_color = NAVY
     helmet.material_override = m
-    _visual.add_child(helmet)
+    Humanoid.attach_to_head(_parts, helmet, Vector3(0.0, 0.18, -0.01))
 
 
 func _physics_process(delta: float) -> void:
@@ -107,6 +108,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     health -= damage
     _arrest_progress = 0.0
     velocity += from_dir * 5.0 + Vector3.UP * 2.0
+    Humanoid.hit(_parts)
     NpcUtil.report_crime(self, 1, global_position)
     if health <= 0.0:
         _knock_down(20.0)
@@ -117,17 +119,11 @@ func _knock_down(seconds: float) -> void:
     _down_time = seconds
     _arrest_progress = 0.0
     remove_from_group("damageable")
-    var tw := create_tween()
-    tw.set_parallel(true)
-    tw.tween_property(_visual, "rotation:x", PI * 0.5, 0.3)
-    tw.tween_property(_visual, "position:y", 0.25, 0.3)
+    Humanoid.knock_down(_parts)
 
 
 func _get_up() -> void:
     is_down = false
     health = 50.0
     add_to_group("damageable")
-    var tw := create_tween()
-    tw.set_parallel(true)
-    tw.tween_property(_visual, "rotation:x", 0.0, 0.4)
-    tw.tween_property(_visual, "position:y", 0.0, 0.4)
+    Humanoid.get_up(_parts)
