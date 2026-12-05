@@ -16,8 +16,7 @@ var get_target: Callable
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _cooldown := 0.0
 var _visual: Node3D
-var _fist: MeshInstance3D
-var _fist_rest := Vector3.ZERO
+var _parts: Dictionary = {}
 var _label: Label3D
 
 
@@ -34,10 +33,8 @@ func setup() -> void:
     add_child(cs)
 
     var tracksuit := Color(0.18, 0.28, 0.6)
-    var parts: Dictionary = Humanoid.build(self, tracksuit, tracksuit)
-    _visual = parts["root"]
-    _fist = parts["fist"]
-    _fist_rest = _fist.position
+    _parts = Humanoid.build(self, tracksuit, tracksuit, Color(0.55, 0.45, 0.3))
+    _visual = _parts["root"]
 
     _label = Label3D.new()
     _label.text = display_name
@@ -74,13 +71,13 @@ func _physics_process(delta: float) -> void:
     velocity.x = lerpf(velocity.x, dir.x * 3.4, blend)
     velocity.z = lerpf(velocity.z, dir.z * 3.4, blend)
     move_and_slide()
+    if not is_ko:
+        Humanoid.animate(_parts, Vector2(velocity.x, velocity.z).length(), delta)
 
 
 func _punch(target, dir: Vector3) -> void:
     _cooldown = 1.1
-    var tw := create_tween()
-    tw.tween_property(_fist, "position", _fist_rest + Vector3(-0.15, 0.15, -0.55), 0.09)
-    tw.tween_property(_fist, "position", _fist_rest, 0.18)
+    Humanoid.punch(_parts)
     target.take_hit(punch_damage, dir)
 
 

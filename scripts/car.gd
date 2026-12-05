@@ -6,6 +6,7 @@ var driver = null
 var max_engine_force := 2600.0
 var max_brake := 30.0
 var max_steer := 0.5
+var plate := "KN19 NEL"
 ## Downforce in newtons per (m/s)^2. At 30 m/s (~67 mph) that's ~5.4 kN, about half
 ## the car's weight again. Turn it up if it still feels floaty, down if it feels glued.
 var downforce := 6.0
@@ -29,21 +30,7 @@ func setup(paint: Color, police := false) -> void:
     _shape(Vector3(1.75, 0.6, 4.0), Vector3(0.0, 0.8, 0.0))
     _shape(Vector3(1.5, 0.5, 2.0), Vector3(0.0, 1.35, -0.25))
 
-    _mesh(Vector3(1.75, 0.6, 4.0), Vector3(0.0, 0.8, 0.0), paint)
-    _mesh(Vector3(1.5, 0.5, 2.0), Vector3(0.0, 1.35, -0.25), paint.darkened(0.12))
-    var glass := Color(0.1, 0.12, 0.15)
-    _mesh(Vector3(1.4, 0.42, 0.05), Vector3(0.0, 1.37, 0.77), glass)
-    _mesh(Vector3(1.4, 0.42, 0.05), Vector3(0.0, 1.37, -1.27), glass)
-    for side in [-1.0, 1.0]:
-        var sx: float = side
-        _mesh(Vector3(0.35, 0.15, 0.05), Vector3(sx * 0.6, 0.85, 2.01), Color(1.0, 0.95, 0.8), true)
-        _mesh(Vector3(0.3, 0.15, 0.05), Vector3(sx * 0.65, 0.85, -2.01), Color(0.8, 0.05, 0.05), true)
-
-    if police:
-        _mesh(Vector3(1.0, 0.12, 0.3), Vector3(0.0, 1.66, -0.25), Color(0.15, 0.35, 1.0), true)   # light bar
-        for side in [-1.0, 1.0]:
-            var sx: float = side
-            _mesh(Vector3(0.02, 0.18, 3.9), Vector3(sx * 0.885, 0.85, 0.0), Color(0.95, 0.85, 0.1))  # Battenburg-ish stripe
+    _build_body(paint, police)
 
     var lamp := SpotLight3D.new()
     lamp.position = Vector3(0.0, 0.9, 2.1)
@@ -145,21 +132,79 @@ func _shape(size: Vector3, pos: Vector3) -> void:
     add_child(cs)
 
 
-func _mesh(size: Vector3, pos: Vector3, color: Color, glow := false) -> void:
+func _mesh(size: Vector3, pos: Vector3, color: Color, glow := false, rough := 0.4, metal := 0.0, rot_x := 0.0) -> void:
     var mi := MeshInstance3D.new()
     var bm := BoxMesh.new()
     bm.size = size
     mi.mesh = bm
     mi.position = pos
+    mi.rotation.x = rot_x
     var m := StandardMaterial3D.new()
     m.albedo_color = color
-    m.roughness = 0.4
+    m.roughness = rough
+    m.metallic = metal
     if glow:
         m.emission_enabled = true
         m.emission = color
-        m.emission_energy_multiplier = 2.0
+        m.emission_energy_multiplier = 3.0
     mi.material_override = m
     add_child(mi)
+
+
+## Greybox hatchback, a bit less grey. Front is +Z.
+func _build_body(paint: Color, police: bool) -> void:
+    var shiny := 0.22
+    var metal := 0.35
+    var trim := Color(0.06, 0.06, 0.07)
+    var glass := Color(0.04, 0.05, 0.07)
+
+    _mesh(Vector3(1.75, 0.5, 4.0), Vector3(0.0, 0.75, 0.0), paint, false, shiny, metal)           # body
+    _mesh(Vector3(1.5, 0.52, 2.1), Vector3(0.0, 1.26, -0.3), paint, false, shiny, metal)         # cabin
+    _mesh(Vector3(1.45, 0.05, 1.75), Vector3(0.0, 1.54, -0.35), paint.darkened(0.1), false, shiny, metal)  # roof
+
+    # Glass: raked windscreen, rear screen, side windows.
+    _mesh(Vector3(1.42, 0.62, 0.04), Vector3(0.0, 1.25, 0.82), glass, false, 0.04, 0.6, -0.6)
+    _mesh(Vector3(1.42, 0.5, 0.04), Vector3(0.0, 1.27, -1.37), glass, false, 0.04, 0.6, 0.45)
+    for side in [-1.0, 1.0]:
+        var sx: float = side
+        _mesh(Vector3(0.03, 0.36, 1.75), Vector3(sx * 0.755, 1.3, -0.3), glass, false, 0.04, 0.6)
+        _mesh(Vector3(0.02, 0.45, 0.02), Vector3(sx * 0.877, 0.82, 0.25), trim)                  # door shut lines
+        _mesh(Vector3(0.02, 0.45, 0.02), Vector3(sx * 0.877, 0.82, -0.95), trim)
+        _mesh(Vector3(0.03, 0.04, 0.16), Vector3(sx * 0.885, 0.92, 0.05), trim, false, 0.3, 0.8)  # handle
+        _mesh(Vector3(0.2, 0.12, 0.1), Vector3(sx * 0.95, 1.15, 0.62), paint, false, shiny, metal)  # mirror
+        _mesh(Vector3(0.04, 0.34, 1.0), Vector3(sx * 0.88, 0.6, 1.3), trim)                       # arches
+        _mesh(Vector3(0.04, 0.34, 1.0), Vector3(sx * 0.88, 0.6, -1.25), trim)
+        _mesh(Vector3(0.38, 0.14, 0.05), Vector3(sx * 0.58, 0.88, 2.0), Color(1.0, 0.95, 0.85), true)   # headlights
+        _mesh(Vector3(0.32, 0.16, 0.05), Vector3(sx * 0.62, 0.9, -2.0), Color(0.75, 0.03, 0.03), true)  # tail lights
+
+    _mesh(Vector3(1.8, 0.22, 0.18), Vector3(0.0, 0.55, 2.05), trim, false, 0.6)                 # bumpers
+    _mesh(Vector3(1.8, 0.22, 0.18), Vector3(0.0, 0.55, -2.05), trim, false, 0.6)
+    _mesh(Vector3(0.75, 0.14, 0.03), Vector3(0.0, 0.8, 2.01), trim, false, 0.5)                 # grille
+
+    # UK plates: white on the front, yellow on the back.
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.55, 2.15), Color(0.92, 0.92, 0.9), false, 0.5)
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.8, -2.025), Color(0.95, 0.8, 0.1), false, 0.5)
+    _plate_text(Vector3(0.0, 0.55, 2.165), 0.0)
+    _plate_text(Vector3(0.0, 0.8, -2.04), PI)
+
+    if police:
+        _mesh(Vector3(1.0, 0.12, 0.3), Vector3(0.0, 1.62, -0.3), Color(0.15, 0.35, 1.0), true)   # light bar
+        for side in [-1.0, 1.0]:
+            var sx: float = side
+            _mesh(Vector3(0.02, 0.2, 3.9), Vector3(sx * 0.878, 0.78, 0.0), Color(0.95, 0.85, 0.1), false, 0.4)
+            _mesh(Vector3(0.021, 0.1, 3.9), Vector3(sx * 0.879, 0.78, 0.0), Color(0.1, 0.25, 0.7), false, 0.4)
+
+
+func _plate_text(pos: Vector3, rot_y: float) -> void:
+    var l := Label3D.new()
+    l.text = plate
+    l.font_size = 26
+    l.pixel_size = 0.004
+    l.outline_size = 0
+    l.modulate = Color(0.05, 0.05, 0.05)
+    l.position = pos
+    l.rotation.y = rot_y
+    add_child(l)
 
 
 func _add_wheel(pos: Vector3, steer: bool, traction: bool) -> VehicleWheel3D:
@@ -188,5 +233,18 @@ func _add_wheel(pos: Vector3, steer: bool, traction: bool) -> VehicleWheel3D:
     m.albedo_color = Color(0.08, 0.08, 0.08)
     mi.material_override = m
     w.add_child(mi)
+    var hub := MeshInstance3D.new()
+    var hm := CylinderMesh.new()
+    hm.top_radius = 0.2
+    hm.bottom_radius = 0.2
+    hm.height = 0.27
+    hub.mesh = hm
+    hub.rotation.z = PI * 0.5
+    var hub_mat := StandardMaterial3D.new()
+    hub_mat.albedo_color = Color(0.6, 0.6, 0.62)
+    hub_mat.metallic = 0.8
+    hub_mat.roughness = 0.3
+    hub.material_override = hub_mat
+    w.add_child(hub)
     add_child(w)
     return w

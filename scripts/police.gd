@@ -20,6 +20,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _arrest_progress := 0.0
 var _down_time := 0.0
 var _visual: Node3D
+var _parts: Dictionary = {}
 
 
 func setup() -> void:
@@ -36,8 +37,8 @@ func setup() -> void:
     cs.position.y = 0.9
     add_child(cs)
 
-    var parts: Dictionary = Humanoid.build(self, HIVIS, NAVY)
-    _visual = parts["root"]
+    _parts = Humanoid.build(self, HIVIS, NAVY)
+    _visual = _parts["root"]
     # The helmet. Obviously.
     var helmet := MeshInstance3D.new()
     var cm := CylinderMesh.new()
@@ -45,7 +46,7 @@ func setup() -> void:
     cm.bottom_radius = 0.17
     cm.height = 0.32
     helmet.mesh = cm
-    helmet.position = Vector3(0.0, 2.0, 0.0)
+    helmet.position = Vector3(0.0, 2.06, 0.0)
     var m := StandardMaterial3D.new()
     m.albedo_color = NAVY
     helmet.material_override = m
@@ -97,6 +98,7 @@ func _physics_process(delta: float) -> void:
     velocity.x = lerpf(velocity.x, dir.x * run_speed, blend)
     velocity.z = lerpf(velocity.z, dir.z * run_speed, blend)
     move_and_slide()
+    Humanoid.animate(_parts, Vector2(velocity.x, velocity.z).length(), delta)
 
 
 func take_hit(damage: float, from_dir: Vector3) -> void:

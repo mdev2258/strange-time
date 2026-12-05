@@ -28,11 +28,14 @@ var switcher = null
 var missions = null
 var police_car = null
 var wanted = null
+var environment: Environment
+var high_graphics := true
 
 
 func _ready() -> void:
     InputSetup.setup()
     var locs: Dictionary = WorldBuilder.new().build(self)
+    environment = locs["environment"]
 
     neil = _spawn_character(Personalities.NEIL, locs["neil_spawn"])
     kane = _spawn_character(Personalities.KANE, locs["kane_spawn"])
@@ -49,6 +52,7 @@ func _ready() -> void:
     police_car.name = "PoliceCar"
     police_car.position = locs["police_car_spawn"]
     police_car.rotation = Vector3(0.0, PI * 0.5, 0.0)
+    police_car.plate = "HN07 PLC"
     police_car.setup(Color(0.9, 0.9, 0.92), true)
     add_child(police_car)
 
@@ -91,13 +95,24 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-    if event.is_action_pressed("toggle_mouse"):
+    if event.is_action_pressed("toggle_graphics"):
+        _set_graphics(not high_graphics)
+    elif event.is_action_pressed("toggle_mouse"):
         if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
             Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
         else:
             Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## F3: drop the expensive stuff (volumetric fog, reflections, AO) for weaker PCs.
+func _set_graphics(high: bool) -> void:
+    high_graphics = high
+    environment.volumetric_fog_enabled = high
+    environment.ssr_enabled = high
+    environment.ssao_enabled = high
+    hud.show_message("Graphics: %s" % ("high" if high else "low"), 1.5)
 
 
 func _spawn_character(data: Dictionary, at: Vector3):

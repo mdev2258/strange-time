@@ -32,8 +32,7 @@ var spawn_point := Vector3.ZERO
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _punch_timer := 0.0
 var _visual: Node3D
-var _fist: MeshInstance3D
-var _fist_rest := Vector3.ZERO
+var _parts: Dictionary = {}
 var _collision: CollisionShape3D
 var _settle_frames := 0          # physics frames to wait before re-enabling collision
 var _last_car = null             # car we just got out of
@@ -56,10 +55,8 @@ func setup(data: Dictionary) -> void:
     _collision.position.y = 0.9
     add_child(_collision)
 
-    var parts: Dictionary = Humanoid.build(self, jacket_color, trouser_color)
-    _visual = parts["root"]
-    _fist = parts["fist"]
-    _fist_rest = _fist.position
+    _parts = Humanoid.build(self, jacket_color, trouser_color)
+    _visual = _parts["root"]
 
 
 func _physics_process(delta: float) -> void:
@@ -119,6 +116,7 @@ func _physics_process(delta: float) -> void:
         _visual.rotation.y = lerp_angle(_visual.rotation.y, face, 1.0 - exp(-12.0 * delta))
 
     move_and_slide()
+    Humanoid.animate(_parts, Vector2(velocity.x, velocity.z).length(), delta)
 
     if global_position.y < -30.0:
         global_position = spawn_point
@@ -127,9 +125,7 @@ func _physics_process(delta: float) -> void:
 
 func _punch() -> void:
     _punch_timer = punch_cooldown
-    var tw := create_tween()
-    tw.tween_property(_fist, "position", _fist_rest + Vector3(-0.15, 0.15, -0.55), 0.07)
-    tw.tween_property(_fist, "position", _fist_rest, 0.14)
+    Humanoid.punch(_parts)
 
     var forward: Vector3 = -_visual.global_transform.basis.z
     forward.y = 0.0

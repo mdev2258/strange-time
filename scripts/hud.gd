@@ -37,7 +37,7 @@ func _ready() -> void:
     _place(_name_label, Vector4(0, 0, 0, 0), Vector4(24, 14, 600, 60))
 
     var help := _label(15, Color(0.8, 0.8, 0.8))
-    help.text = "Tab switch  ·  E car  ·  LMB punch  ·  Shift sprint  ·  Space jump/handbrake  ·  Esc mouse"
+    help.text = "Tab switch  ·  E car  ·  LMB punch  ·  Shift sprint  ·  Space jump/handbrake  ·  Esc mouse  ·  F3 graphics"
     _place(help, Vector4(0, 0, 0, 0), Vector4(24, 58, 1000, 84))
 
     _clock_label = _label(30)

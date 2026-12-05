@@ -13,6 +13,7 @@ static func setup() -> void:
     _keys("interact", [KEY_E, KEY_F])     # get in / out of cars
     _keys("switch_character", [KEY_TAB])
     _keys("toggle_mouse", [KEY_ESCAPE])
+    _keys("toggle_graphics", [KEY_F3])
     _keys("look_left", [])
     _keys("look_right", [])
     _keys("look_up", [])

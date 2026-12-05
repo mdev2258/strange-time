@@ -19,6 +19,12 @@ const PALETTE := [
 ]
 
 
+const HAIR := [
+    Color(0.2, 0.14, 0.09), Color(0.08, 0.06, 0.05), Color(0.55, 0.42, 0.25),
+    Color(0.6, 0.6, 0.6), Color(0.45, 0.2, 0.1), Color(0.75, 0.65, 0.45),
+]
+
+
 ## Returns the vehicle about to hit `body`, or null.
 static func incoming_car(body: Node3D):
     for v in body.get_tree().get_nodes_in_group("vehicles"):

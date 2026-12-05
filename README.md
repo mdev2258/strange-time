@@ -15,7 +15,9 @@ This is **milestone 1, the vertical slice**: one district, both characters, swit
 2. Open Godot, then go to **Import** and pick this folder's `project.godot`.
 3. Press **F5**.
 
-Everything is greybox for now: boxes, capsules and a lot of drizzle.
+It's all built in code: procedural brick and render shaders, wet roads with puddle
+reflections, volumetric fog round the street lamps, and a lot of drizzle. If it runs
+slowly, press **F3** to turn off the expensive effects.
 
 ## Controls
 
@@ -29,12 +31,14 @@ Everything is greybox for now: boxes, capsules and a lot of drizzle.
 | Get in / out of car | E | Y |
 | Switch character | Tab | D-pad down |
 | Free / capture mouse | Esc | |
+| Graphics high / low | F3 | |
 
 ## Layout
 
 ```
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
+shaders/                  # wall (brick/render), road (wet + puddles), paving
 scripts/
   main.gd                 # wires it all together
   world_builder.gd        # greybox town + story locations

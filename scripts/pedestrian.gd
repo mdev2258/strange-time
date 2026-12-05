@@ -23,6 +23,7 @@ var _state_time := 0.0
 var _flee_from := Vector3.ZERO
 var _stuck_time := 0.0
 var _visual: Node3D
+var _parts: Dictionary = {}
 
 
 func setup(centre: Vector3, rng: RandomNumberGenerator) -> void:
@@ -46,8 +47,9 @@ func setup(centre: Vector3, rng: RandomNumberGenerator) -> void:
 
     var coat: Color = NpcUtil.PALETTE[rng.randi() % NpcUtil.PALETTE.size()]
     var legs: Color = NpcUtil.PALETTE[rng.randi() % NpcUtil.PALETTE.size()]
-    var parts: Dictionary = Humanoid.build(self, coat, legs.darkened(0.3))
-    _visual = parts["root"]
+    var hair: Color = NpcUtil.HAIR[rng.randi() % NpcUtil.HAIR.size()]
+    _parts = Humanoid.build(self, coat, legs.darkened(0.3), hair)
+    _visual = _parts["root"]
 
     # Start somewhere along the edge leading to our first corner.
     var prev := (_corner + 3) % 4 if clockwise else (_corner + 1) % 4
@@ -102,6 +104,8 @@ func _physics_process(delta: float) -> void:
     if dir.length() > 0.1:
         _visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-10.0 * delta))
     move_and_slide()
+    if state != State.DOWN:
+        Humanoid.animate(_parts, Vector2(velocity.x, velocity.z).length(), delta)
 
 
 func take_hit(damage: float, from_dir: Vector3) -> void:
