@@ -6,6 +6,11 @@ var driver = null
 var max_engine_force := 2600.0
 var max_brake := 30.0
 var max_steer := 0.5
+## Downforce in newtons per (m/s)^2. At 30 m/s (~67 mph) that's ~5.4 kN, about half
+## the car's weight again. Turn it up if it still feels floaty, down if it feels glued.
+var downforce := 6.0
+## Never push down harder than this many times the car's own weight.
+var max_downforce_ratio := 1.2
 
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _flip_timer := 0.0
@@ -90,7 +95,19 @@ func _physics_process(delta: float) -> void:
         w.brake = 45.0 if handbrake else braking
         w.wheel_friction_slip = 1.6 if handbrake else 3.5
 
+    _apply_downforce(forward_speed)
     _auto_right(delta)
+
+
+## Push the car into the road, scaling with speed squared like real aero.
+## Only while it's roughly upright, so it doesn't pin itself to its roof.
+func _apply_downforce(forward_speed: float) -> void:
+    var up: Vector3 = global_transform.basis.y
+    if up.y < 0.5:
+        return
+    var g: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+    var force := minf(downforce * forward_speed * forward_speed, mass * g * max_downforce_ratio)
+    apply_central_force(-up * force)
 
 
 ## If it's on its roof and not moving, put it back on its wheels after 2 s.
