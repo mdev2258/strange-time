@@ -12,22 +12,33 @@ extends RefCounted
 ##    same red mug, same stain on the floor, same poster, both "Flat 2B".
 ##  - The car Kane is told to nick on "Mill Road" is parked outside Neil's door.
 
-const WallShader := preload("res://shaders/wall.gdshader")
 const RoadShader := preload("res://shaders/road.gdshader")
-const PavingShader := preload("res://shaders/paving.gdshader")
+
+## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
+const TEX_DIR := "res://assets/textures/"
+const TEX_BRICK := "red_brick_03"
+const TEX_RENDER := "plastered_wall_02"
+const TEX_ASPHALT := "asphalt_02"
+const TEX_PAVING := "concrete_pavement_02"
+const TEX_ROOF := "roof_slates_03"
+const TEX_SIZES := {
+    "red_brick_03": 1.0, "plastered_wall_02": 2.23, "asphalt_02": 3.0,
+    "concrete_pavement_02": 1.8, "roof_slates_03": 3.0,
+}
 
 const SPACING := 50.0
 const ROAD_W := 10.0
 const BLOCK_HALF := 20.0
 const PAVEMENT := 2.0
 
+# Tints multiplied over the textures, so each street isn't identical.
 const BRICKS := [
-    Color(0.45, 0.25, 0.2), Color(0.5, 0.3, 0.24), Color(0.38, 0.22, 0.18),
-    Color(0.52, 0.34, 0.26), Color(0.4, 0.28, 0.22),
+    Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.85), Color(0.8, 0.75, 0.72),
+    Color(1.0, 0.92, 0.82), Color(0.88, 0.82, 0.8),
 ]
 const RENDERS := [
-    Color(0.72, 0.69, 0.6), Color(0.62, 0.6, 0.55), Color(0.55, 0.58, 0.56),
-    Color(0.7, 0.66, 0.52), Color(0.6, 0.55, 0.5),
+    Color(1.0, 0.97, 0.88), Color(0.95, 0.95, 0.95), Color(0.85, 0.93, 0.88),
+    Color(0.86, 0.9, 1.0), Color(1.0, 0.88, 0.85),
 ]
 const DOORS := [
     Color(0.45, 0.07, 0.07), Color(0.08, 0.14, 0.32), Color(0.08, 0.22, 0.14),
@@ -39,7 +50,7 @@ const LIT_WINDOWS := [
 const PAVING := Color(0.45, 0.45, 0.46)
 const ASPHALT := Color(0.11, 0.11, 0.12)
 const HEDGE := Color(0.13, 0.22, 0.11)
-const PEBBLEDASH := Color(0.72, 0.69, 0.6)
+const PEBBLEDASH := Color(1.0, 0.96, 0.85)
 const SLATE := Color(0.16, 0.17, 0.2)
 const WHITE_PAINT := Color(0.85, 0.85, 0.82)
 const DARK_GLASS := Color(0.06, 0.07, 0.09)
@@ -99,14 +110,41 @@ func _mat(c: Color, emissive := false, energy := 1.6, rough := 0.9) -> StandardM
     return m
 
 
-func _wall_mat(c: Color, brick: bool) -> ShaderMaterial:
-    var key := "%s|%s" % [c.to_html(), brick]
+## Brick or painted render, tinted.
+func _wall_mat(tint: Color, brick: bool) -> Material:
+    return _tex_mat(TEX_BRICK if brick else TEX_RENDER, tint)
+
+
+func _tex_path(id: String, map: String) -> String:
+    return "%s%s/%s_%s_1k.jpg" % [TEX_DIR, id, id, map]
+
+
+## A world-space triplanar material from one of the Poly Haven texture sets, so
+## any box gets correctly-scaled texture without UVs. Falls back to a flat
+## colour if the texture files aren't there.
+func _tex_mat(id: String, tint := Color.WHITE, rough_mul := 1.0) -> Material:
+    var key := "%s|%s|%s" % [id, tint.to_html(), rough_mul]
     if _wall_mats.has(key):
         return _wall_mats[key]
-    var m := ShaderMaterial.new()
-    m.shader = WallShader
-    m.set_shader_parameter("base_color", c)
-    m.set_shader_parameter("brick", 1.0 if brick else 0.0)
+    var m := StandardMaterial3D.new()
+    m.albedo_color = tint
+    var diff := _tex_path(id, "diff")
+    if ResourceLoader.exists(diff):
+        m.albedo_texture = load(diff)
+        m.normal_enabled = true
+        m.normal_texture = load(_tex_path(id, "nor_gl"))
+        m.roughness_texture = load(_tex_path(id, "rough"))
+        m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+        m.roughness = rough_mul
+        m.uv1_triplanar = true
+        m.uv1_world_triplanar = true
+        var size: float = TEX_SIZES[id]
+        m.uv1_scale = Vector3.ONE / size
+        m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+    else:
+        push_warning("Missing texture %s, using flat colour" % diff)
+        m.albedo_color = tint * 0.5
+        m.roughness = 0.9
     _wall_mats[key] = m
     return m
 
@@ -351,9 +389,11 @@ func _noise_texture(frequency: float, size := 256) -> NoiseTexture2D:
 func _roads() -> void:
     var road_mat := ShaderMaterial.new()
     road_mat.shader = RoadShader
-    road_mat.set_shader_parameter("asphalt", ASPHALT)
+    road_mat.set_shader_parameter("asphalt_albedo", load(_tex_path(TEX_ASPHALT, "diff")))
+    road_mat.set_shader_parameter("asphalt_normal", load(_tex_path(TEX_ASPHALT, "nor_gl")))
+    road_mat.set_shader_parameter("asphalt_rough", load(_tex_path(TEX_ASPHALT, "rough")))
+    road_mat.set_shader_parameter("tile_size", TEX_SIZES[TEX_ASPHALT])
     road_mat.set_shader_parameter("puddle_noise", _noise_texture(0.035))
-    road_mat.set_shader_parameter("grain_noise", _noise_texture(0.12))
 
     var length := SPACING * 4.0 + ROAD_W
     var line := _mat(Color(0.8, 0.8, 0.75), false, 1.6, 0.6)
@@ -440,9 +480,7 @@ func _boundary() -> void:
 # ================================================================ blocks
 
 func _blocks() -> void:
-    var paving_mat := ShaderMaterial.new()
-    paving_mat.shader = PavingShader
-    paving_mat.set_shader_parameter("base_color", PAVING)
+    var paving_mat := _tex_mat(TEX_PAVING, Color(0.85, 0.85, 0.85), 0.7)
     var kerb := _mat(Color(0.55, 0.55, 0.54), false, 1.6, 0.7)
     for bx in [-75.0, -25.0, 25.0, 75.0]:
         for bz in [-75.0, -25.0, 25.0, 75.0]:
@@ -509,7 +547,7 @@ func _house(base: Vector3, normal: Vector3, tangent: Vector3, w: float, h: float
     # Pitched slate roof, ridge running along the street.
     var roof_h := depth * 0.32
     var roof_rot := PI * 0.5 if absf(tangent.x) > 0.5 else 0.0
-    _batch(_unit_prism, _mat(SLATE, false, 1.6, 0.55), _xf(base + Vector3.UP * (h + roof_h * 0.5), Vector3(depth + 0.3, roof_h, w), roof_rot), true)
+    _batch(_unit_prism, _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8), _xf(base + Vector3.UP * (h + roof_h * 0.5), Vector3(depth + 0.3, roof_h, w), roof_rot), true)
     if rng.randf() < 0.6:
         var along := rng.randf_range(-0.35, 0.35) * w
         var chimney := base + tangent * along + Vector3.UP * (h + roof_h * 0.75)
@@ -672,9 +710,9 @@ func _kane_block(c: Vector3) -> void:
 func _pub_block(c: Vector3) -> void:
     _terrace_block(c, ["n"])
     var front := c.z - 18.0
-    var green := Color(0.12, 0.22, 0.16)
+    var green := Color(0.3, 0.5, 0.38)
     _wall(Vector3(c.x, 4.0, front + 6.0), Vector3(16.0, 8.0, 12.0), green, false)
-    _batch(_unit_prism, _mat(SLATE, false, 1.6, 0.55), _xf(Vector3(c.x, 9.6, front + 6.0), Vector3(16.3, 3.2, 12.3), 0.0), true)
+    _batch(_unit_prism, _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8), _xf(Vector3(c.x, 9.6, front + 6.0), Vector3(16.3, 3.2, 12.3), 0.0), true)
     # Gold fascia board over the windows.
     _box(Vector3(c.x, 3.2, front - 0.08), Vector3(15.0, 0.6, 0.12), Color(0.08, 0.12, 0.09), false, false, null, PI)
     for x_off in [-5.5, -2.5, 2.5, 5.5]:
@@ -703,7 +741,7 @@ func _garage_block(c: Vector3) -> void:
     var doors := [Color(0.35, 0.4, 0.45), Color(0.45, 0.42, 0.3), Color(0.3, 0.33, 0.3), Color(0.5, 0.2, 0.15)]
     for i in range(8):
         var x: float = c.x - 15.75 + i * 4.5
-        _wall(Vector3(x, 1.5, back), Vector3(4.4, 3.0, 6.0), Color(0.5, 0.5, 0.47), false)
+        _wall(Vector3(x, 1.5, back), Vector3(4.4, 3.0, 6.0), Color(0.75, 0.75, 0.72), false)
         var door_col: Color = doors[i % doors.size()]
         _box(Vector3(x, 1.2, back + 3.02), Vector3(3.6, 2.4, 0.06), door_col, false)
         # Up-and-over door ribs.
@@ -760,7 +798,7 @@ func _shop_block(c: Vector3) -> void:
 func _police_block(c: Vector3) -> void:
     _terrace_block(c, ["s"])
     var front := c.z + BLOCK_HALF - PAVEMENT
-    _wall(Vector3(c.x, 3.5, front - 6.0), Vector3(18.0, 7.0, 12.0), Color(0.62, 0.5, 0.34), true)
+    _wall(Vector3(c.x, 3.5, front - 6.0), Vector3(18.0, 7.0, 12.0), Color(1.0, 0.85, 0.62), true)
     for x_off in [-6.0, -3.0, 3.0, 6.0]:
         var xo: float = x_off
         _box(Vector3(c.x + xo, 1.6, front + 0.04), Vector3(1.8, 1.3, 0.08), Color(0.85, 0.9, 1.0), false, true)
