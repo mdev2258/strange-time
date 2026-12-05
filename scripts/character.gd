@@ -35,6 +35,9 @@ var _visual: Node3D
 var _fist: MeshInstance3D
 var _fist_rest := Vector3.ZERO
 var _collision: CollisionShape3D
+var _settle_frames := 0          # physics frames to wait before re-enabling collision
+var _last_car = null             # car we just got out of
+var _car_ignore_time := 0.0      # keep ignoring that car for a moment after exiting
 
 
 func setup(data: Dictionary) -> void:
@@ -67,6 +70,20 @@ func _physics_process(delta: float) -> void:
     if vehicle != null:
         # Ride along so distance checks and switching know where we are.
         global_position = vehicle.global_position
+        return
+
+    if _car_ignore_time > 0.0:
+        _car_ignore_time -= delta
+        if _car_ignore_time <= 0.0 and _last_car != null:
+            remove_collision_exception_with(_last_car)
+            _last_car = null
+
+    # Just got out: let the physics server catch up with the teleport before we
+    # turn the capsule back on (see exit_vehicle).
+    if _settle_frames > 0:
+        _settle_frames -= 1
+        if _settle_frames == 0:
+            _collision.disabled = false
         return
 
     if not is_on_floor():
@@ -154,8 +171,14 @@ func _interact() -> void:
 
 
 func enter_vehicle(car) -> void:
+    if _last_car != null and _last_car != car:
+        remove_collision_exception_with(_last_car)
+    _last_car = null
+    _car_ignore_time = 0.0
+    _settle_frames = 0
     vehicle = car
     car.driver = self
+    add_collision_exception_with(car)
     _collision.disabled = true
     _visual.visible = false
     velocity = Vector3.ZERO
@@ -171,6 +194,14 @@ func exit_vehicle() -> void:
     var right: Vector3 = -car.global_transform.basis.x
     var car_pos: Vector3 = car.global_position
     global_position = car_pos + right * 2.0 + Vector3.UP * 0.5
-    _collision.disabled = false
     _visual.visible = true
     velocity = Vector3.ZERO
+    # Why the car used to go flying: a CharacterBody3D is kinematic, so a teleport
+    # only lands on the next physics step, and the body is given whatever speed
+    # covers that jump (2 m in 1/60 s = 120 m/s). If the capsule is re-enabled
+    # straight away it spends that step back inside the car at 120 m/s and
+    # launches it. So: keep the collision off for a couple of frames, and ignore
+    # this car for a second anyway in case it's still rolling.
+    _settle_frames = 2
+    _last_car = car
+    _car_ignore_time = 1.0
