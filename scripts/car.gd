@@ -16,8 +16,10 @@ var _rear_wheels: Array[VehicleWheel3D] = []
 var _flip_timer := 0.0
 
 
-func setup(paint: Color) -> void:
+func setup(paint: Color, police := false) -> void:
     add_to_group("vehicles")
+    collision_layer = 4   # vehicles: hit the world and players, not NPCs (see npc_util.gd)
+    collision_mask = 1
     mass = 1100.0
     center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
     center_of_mass = Vector3(0.0, 0.35, 0.0)
@@ -36,6 +38,12 @@ func setup(paint: Color) -> void:
         var sx: float = side
         _mesh(Vector3(0.35, 0.15, 0.05), Vector3(sx * 0.6, 0.85, 2.01), Color(1.0, 0.95, 0.8), true)
         _mesh(Vector3(0.3, 0.15, 0.05), Vector3(sx * 0.65, 0.85, -2.01), Color(0.8, 0.05, 0.05), true)
+
+    if police:
+        _mesh(Vector3(1.0, 0.12, 0.3), Vector3(0.0, 1.66, -0.25), Color(0.15, 0.35, 1.0), true)   # light bar
+        for side in [-1.0, 1.0]:
+            var sx: float = side
+            _mesh(Vector3(0.02, 0.18, 3.9), Vector3(sx * 0.885, 0.85, 0.0), Color(0.95, 0.85, 0.1))  # Battenburg-ish stripe
 
     var lamp := SpotLight3D.new()
     lamp.position = Vector3(0.0, 0.9, 2.1)

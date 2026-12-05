@@ -20,6 +20,10 @@ var _glitch_label: Label
 var _glitching := false
 var _glitch_tick := 0.0
 var _message_tween: Tween
+var _heat := 0
+var _heat_pips: Array[ColorRect] = []
+var _heat_label: Label
+var _heat_blink := 0.0
 
 
 func _ready() -> void:
@@ -67,6 +71,21 @@ func _ready() -> void:
     _root.add_child(_health_bar)
     _place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -40, 244, -26))
 
+    _heat_label = _label(18, Color(0.9, 0.9, 0.9))
+    _heat_label.text = "WANTED"
+    _heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _place(_heat_label, Vector4(1, 0, 1, 0), Vector4(-300, 62, -110, 88))
+    for i in range(3):
+        var pip := ColorRect.new()
+        pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        pip.size = Vector2(18, 18)
+        pip.pivot_offset = Vector2(9, 9)
+        pip.rotation = PI * 0.25
+        _root.add_child(pip)
+        _place(pip, Vector4(1, 0, 1, 0), Vector4(-96 + i * 26, 66, -78 + i * 26, 84))
+        _heat_pips.append(pip)
+    set_heat(0)
+
     _flash = _rect(Color(0.8, 0.0, 0.0, 0.0))
     _fade = _rect(Color(0.0, 0.0, 0.0, 0.0))
 
@@ -95,6 +114,13 @@ func _process(delta: float) -> void:
         else:
             _speed_label.visible = false
 
+    if _heat > 0:
+        _heat_blink += delta
+        var blue := int(_heat_blink * 4.0) % 2 == 0
+        for i in range(_heat_pips.size()):
+            if i < _heat:
+                _heat_pips[i].color = Color(0.2, 0.4, 1.0) if blue else Color(1.0, 0.2, 0.2)
+
     if _glitching:
         _glitch_tick -= delta
         if _glitch_tick <= 0.0:
@@ -108,6 +134,14 @@ func set_character(c) -> void:
     _name_label.text = c.display_name
     var col: Color = c.jacket_color
     _name_label.add_theme_color_override("font_color", col.lightened(0.35))
+
+
+func set_heat(level: int) -> void:
+    _heat = level
+    _heat_label.visible = level > 0
+    for i in range(_heat_pips.size()):
+        _heat_pips[i].visible = level > 0
+        _heat_pips[i].color = Color(1.0, 0.85, 0.2) if i < level else Color(0.2, 0.2, 0.2, 0.6)
 
 
 func set_objective(text: String) -> void:

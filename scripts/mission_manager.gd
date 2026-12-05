@@ -143,8 +143,7 @@ func _on_complete(id: String) -> void:
             # Kane walks away from the car... and Neil wakes up at home.
             if kane.vehicle != null:
                 kane.exit_vehicle()
-            neil.velocity = Vector3.ZERO
-            neil.global_position = locs["neil_spawn"]
+            neil.teleport(locs["neil_spawn"])
             await sm.blackout(sm.index_of(neil))
             sm.blackouts_enabled = true
 

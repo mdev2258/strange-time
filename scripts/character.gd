@@ -45,6 +45,8 @@ func setup(data: Dictionary) -> void:
         set(key, data[key])
     health = max_health
     add_to_group("player_chars")
+    collision_layer = 1
+    collision_mask = 1 | 2 | 4   # world + NPCs + vehicles (see npc_util.gd)
 
     _collision = CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
@@ -151,6 +153,16 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     if health <= 0.0:
         health = max_health
         knocked_out.emit(self)
+
+
+## Move somewhere instantly without upsetting the physics (see exit_vehicle).
+func teleport(pos: Vector3) -> void:
+    if vehicle != null:
+        exit_vehicle()
+    _collision.disabled = true
+    global_position = pos
+    velocity = Vector3.ZERO
+    _settle_frames = 2
 
 
 # --- cars ---

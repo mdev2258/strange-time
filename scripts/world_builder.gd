@@ -27,6 +27,7 @@ var root: Node3D
 var rng := RandomNumberGenerator.new()
 var locations := {}
 var _mats := {}
+var _ped_blocks: Array = []
 
 
 func build(parent: Node3D) -> Dictionary:
@@ -40,6 +41,7 @@ func build(parent: Node3D) -> Dictionary:
     _street_lamps()
     _blocks()
     _boundary()
+    locations["ped_blocks"] = _ped_blocks
     return locations
 
 
@@ -240,6 +242,7 @@ func _blocks() -> void:
         for bz in [-75.0, -25.0, 25.0, 75.0]:
             var c := Vector3(bx, 0.0, bz)
             _box(c + Vector3(0.0, 0.02, 0.0), Vector3(40.0, 0.04, 40.0), PAVING, false)
+            _ped_blocks.append(c)
             var key := Vector2(bx, bz)
             if key == Vector2(-75, 75):
                 _neil_block(c)
@@ -253,6 +256,8 @@ func _blocks() -> void:
                 _park_block(c)
             elif key == Vector2(75, 25):
                 _shop_block(c)
+            elif key == Vector2(-25, -25):
+                _police_block(c)
             else:
                 _terrace_block(c)
 
@@ -382,8 +387,8 @@ func _neil_block(c: Vector3) -> void:
     # His car, parked on the road out front.
     locations["car_spawn"] = Vector3(c.x + 5.0, 0.7, c.z - 22.5)
     locations["home_parking"] = Vector3(c.x + 5.0, 0.0, c.z - 22.5)
-    _box(Vector3(c.x - 12.5, 0.5, c.z - 18.5), Vector3(13.0, 1.0, 0.8), HEDGE)
-    _box(Vector3(c.x + 12.5, 0.5, c.z - 18.5), Vector3(13.0, 1.0, 0.8), HEDGE)
+    _box(Vector3(c.x - 12.5, 0.5, c.z - 17.6), Vector3(13.0, 1.0, 0.8), HEDGE)
+    _box(Vector3(c.x + 12.5, 0.5, c.z - 17.6), Vector3(13.0, 1.0, 0.8), HEDGE)
     _street_sign("MILL ROAD", Vector3(c.x + 8.0, 0.0, c.z - 19.3), PI)
 
 
@@ -393,7 +398,7 @@ func _kane_block(c: Vector3) -> void:
     locations["kane_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
     for i in range(3):
         var x: float = c.x + 6.0 + i * 0.9
-        _box(Vector3(x, 0.55, c.z + 18.6), Vector3(0.7, 1.1, 0.7), Color(0.1, 0.25, 0.12))  # wheelie bins
+        _box(Vector3(x, 0.55, c.z + 17.6), Vector3(0.7, 1.1, 0.7), Color(0.1, 0.25, 0.12))  # wheelie bins
 
 
 func _pub_block(c: Vector3) -> void:
@@ -417,8 +422,8 @@ func _garage_block(c: Vector3) -> void:
         _box(Vector3(x, 1.5, back), Vector3(4.4, 3.0, 6.0), Color(0.5, 0.5, 0.47))
         var door_col: Color = doors[i % doors.size()]
         _box(Vector3(x, 1.2, back + 3.02), Vector3(3.6, 2.4, 0.06), door_col, false)
-    _box(Vector3(c.x - 19.0, 0.9, c.z - 1.5), Vector3(0.4, 1.8, 33.0), Color(0.45, 0.28, 0.22))
-    _box(Vector3(c.x + 19.0, 0.9, c.z - 1.5), Vector3(0.4, 1.8, 33.0), Color(0.45, 0.28, 0.22))
+    _box(Vector3(c.x - 17.5, 0.9, c.z - 1.5), Vector3(0.4, 1.8, 33.0), Color(0.45, 0.28, 0.22))
+    _box(Vector3(c.x + 17.5, 0.9, c.z - 1.5), Vector3(0.4, 1.8, 33.0), Color(0.45, 0.28, 0.22))
     _box(Vector3(c.x + 10.0, 0.75, c.z + 4.0), Vector3(2.0, 1.5, 1.4), Color(0.75, 0.6, 0.1))  # skip
     _sign("LOCK-UPS", Vector3(c.x, 3.6, back + 3.1), 0.0, Color(0.9, 0.9, 0.9), 64)
     locations["garages"] = Vector3(c.x, 0.0, c.z + 3.0)
@@ -448,3 +453,18 @@ func _shop_block(c: Vector3) -> void:
     _box(Vector3(front - 0.04, 1.1, c.z - 4.5), Vector3(0.08, 2.2, 1.2), Color(0.15, 0.12, 0.1), false)
     _sign("HOLLIS LOCAL", Vector3(front - 0.1, 3.9, c.z), -PI * 0.5, Color(0.6, 0.85, 1.0))
     locations["shop"] = Vector3(front - 3.0, 0.0, c.z)
+
+
+func _police_block(c: Vector3) -> void:
+    _terrace_block(c, ["s"])
+    var front := c.z + BLOCK_HALF - PAVEMENT
+    _box(Vector3(c.x, 3.5, front - 6.0), Vector3(18.0, 7.0, 12.0), Color(0.6, 0.58, 0.52))
+    for x_off in [-6.0, -3.0, 3.0, 6.0]:
+        var xo: float = x_off
+        _box(Vector3(c.x + xo, 1.6, front + 0.04), Vector3(1.8, 1.3, 0.08), Color(0.85, 0.9, 1.0), false, true)
+        _box(Vector3(c.x + xo, 4.6, front + 0.04), Vector3(1.8, 1.3, 0.08), Color(0.12, 0.14, 0.18), false)
+    _box(Vector3(c.x, 1.15, front + 0.04), Vector3(1.8, 2.3, 0.08), Color(0.1, 0.12, 0.2), false)
+    _box(Vector3(c.x, 2.75, front + 0.15), Vector3(0.45, 0.45, 0.3), Color(0.2, 0.4, 1.0), false, true)  # blue lamp
+    _sign("POLICE", Vector3(c.x, 5.9, front + 0.1), 0.0, Color(0.85, 0.9, 1.0))
+    locations["station_spawn"] = Vector3(c.x + 2.0, 0.3, front + 1.2)
+    locations["police_car_spawn"] = Vector3(c.x - 8.0, 0.7, front + 4.5)

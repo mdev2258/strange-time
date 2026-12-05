@@ -13,6 +13,10 @@ const CameraRig := preload("res://scripts/camera_rig.gd")
 const Hud := preload("res://scripts/hud.gd")
 const SwitchManager := preload("res://scripts/switch_manager.gd")
 const MissionManager := preload("res://scripts/mission_manager.gd")
+const WantedManager := preload("res://scripts/wanted_manager.gd")
+const Pedestrian := preload("res://scripts/pedestrian.gd")
+
+const PEDS_PER_BLOCK := 3
 
 var neil = null
 var kane = null
@@ -22,6 +26,8 @@ var rig = null
 var hud = null
 var switcher = null
 var missions = null
+var police_car = null
+var wanted = null
 
 
 func _ready() -> void:
@@ -37,6 +43,16 @@ func _ready() -> void:
     car.rotation = Vector3(0.0, PI * 0.5, 0.0)
     car.setup(Color(0.66, 0.68, 0.7))
     add_child(car)
+
+    # A panda car outside the station. Go on then.
+    police_car = Car.new()
+    police_car.name = "PoliceCar"
+    police_car.position = locs["police_car_spawn"]
+    police_car.rotation = Vector3(0.0, PI * 0.5, 0.0)
+    police_car.setup(Color(0.9, 0.9, 0.92), true)
+    add_child(police_car)
+
+    _spawn_pedestrians(locs["ped_blocks"])
 
     dave = Thug.new()
     dave.name = "DodgyDave"
@@ -66,6 +82,11 @@ func _ready() -> void:
     add_child(missions)
     missions.start(switcher, hud, neil, kane, car, dave, locs)
 
+    wanted = WantedManager.new()
+    wanted.name = "WantedManager"
+    add_child(wanted)
+    wanted.start(switcher, hud, neil, police_car, locs)
+
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -87,6 +108,17 @@ func _spawn_character(data: Dictionary, at: Vector3):
     c.spawn_point = at
     add_child(c)
     return c
+
+
+func _spawn_pedestrians(blocks: Array) -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 2602
+    for centre in blocks:
+        var c: Vector3 = centre
+        for i in range(PEDS_PER_BLOCK):
+            var ped = Pedestrian.new()
+            ped.setup(c, rng)
+            add_child(ped)
 
 
 func _on_hurt(who, _amount) -> void:

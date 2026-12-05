@@ -44,6 +44,10 @@ scripts/
   switch_manager.gd       # sky-cam switching + blackouts
   car.gd                  # VehicleBody3D hatchback
   npc_thug.gd             # Dodgy Dave
+  pedestrian.gd           # people walking round the blocks
+  police.gd               # bobbies on foot
+  wanted_manager.gd       # shared wanted level, arrests
+  npc_util.gd             # collision layers, car hits, crime reports
   mission_manager.gd      # the slice's story steps
   hud.gd                  # UI, fades, glitch
   humanoid.gd             # greybox person mesh

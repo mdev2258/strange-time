@@ -23,6 +23,8 @@ var _label: Label3D
 
 func setup() -> void:
     add_to_group("damageable")
+    collision_layer = 2
+    collision_mask = 1
     var cs := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
     capsule.radius = 0.35

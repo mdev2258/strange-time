@@ -31,6 +31,18 @@ The name is a Fight Club reference. The game is not about time.
     Neil's car is stolen from outside his flat on Mill Road.
   - (Plus a few one-line barks, a glitchy blackout screen, and the clock jumping.)
 
+## Wanted level (shared)
+- Heat goes from 0 to 3. Punching pedestrians or police, running people over and
+  nicking the panda car all raise it.
+- **It belongs to the body, not the personality.** Kane kicks off, you switch to Neil,
+  and the police come for Neil. The first time it happens, Neil wonders why.
+- Bobbies on foot spawn on the nearest road and run at you. They're faster than Neil
+  and slower than Kane. Hold still near one for ~1 s and you're nicked: fade out, a few
+  hours gone, released from the station. The custody sergeant keeps calling you by the
+  *other* name.
+- Stay out of their sight for 12 s to drop a level.
+- No police cars chasing you yet. Driving AI is its own job.
+
 ## Slice story beats
 1. Neil at home. Nothing ever happens. Switch to Kane.
 2. Kane goes to The Anchor to collect from Dodgy Dave.
@@ -47,5 +59,6 @@ Max + Claude.
 ## Next up (after the slice plays well)
 - Tune car handling and the camera once you've actually played it.
 - Proper character models and animation (Mixamo-style rig).
-- Second district, more NPCs, pedestrians and traffic.
+- Police cars that chase you, and traffic.
+- Second district.
 - More hint layers: mirrors, CCTV, shop owners who recognise "both" of you.
