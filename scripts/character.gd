@@ -1,0 +1,176 @@
+extends CharacterBody3D
+## One of the two playable personalities. Both use this exact script and body;
+## only the stats from personalities.gd differ.
+
+const Humanoid := preload("res://scripts/humanoid.gd")
+
+signal knocked_out(who)
+signal hurt(who, amount)
+
+# --- personality (overwritten by setup) ---
+var display_name := "Nobody"
+var walk_speed := 3.5
+var sprint_speed := 6.0
+var jump_velocity := 4.5
+var punch_damage := 10.0
+var punch_cooldown := 0.6
+var punch_range := 1.9
+var drive_power := 1.0
+var top_speed := 30.0
+var max_health := 100.0
+var jacket_color := Color.GRAY
+var trouser_color := Color.DIM_GRAY
+
+# --- runtime ---
+var health := 100.0
+var is_active := false
+var controls_enabled := true
+var camera_rig = null
+var vehicle = null
+var spawn_point := Vector3.ZERO
+
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var _punch_timer := 0.0
+var _visual: Node3D
+var _fist: MeshInstance3D
+var _fist_rest := Vector3.ZERO
+var _collision: CollisionShape3D
+
+
+func setup(data: Dictionary) -> void:
+    for key in data:
+        set(key, data[key])
+    health = max_health
+    add_to_group("player_chars")
+
+    _collision = CollisionShape3D.new()
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = 0.35
+    capsule.height = 1.8
+    _collision.shape = capsule
+    _collision.position.y = 0.9
+    add_child(_collision)
+
+    var parts: Dictionary = Humanoid.build(self, jacket_color, trouser_color)
+    _visual = parts["root"]
+    _fist = parts["fist"]
+    _fist_rest = _fist.position
+
+
+func _physics_process(delta: float) -> void:
+    _punch_timer = maxf(_punch_timer - delta, 0.0)
+    var can_control := is_active and controls_enabled
+
+    if can_control and Input.is_action_just_pressed("interact"):
+        _interact()
+
+    if vehicle != null:
+        # Ride along so distance checks and switching know where we are.
+        global_position = vehicle.global_position
+        return
+
+    if not is_on_floor():
+        velocity.y -= _gravity * delta
+
+    var input := Vector2.ZERO
+    var sprinting := false
+    if can_control:
+        input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+        sprinting = Input.is_action_pressed("sprint")
+        if Input.is_action_just_pressed("jump") and is_on_floor():
+            velocity.y = jump_velocity
+        if Input.is_action_just_pressed("punch") and _punch_timer <= 0.0:
+            _punch()
+
+    var dir := Vector3.ZERO
+    if input.length() > 0.05 and camera_rig != null:
+        var yaw: float = camera_rig.yaw
+        dir = Basis(Vector3.UP, yaw) * Vector3(input.x, 0.0, input.y)
+        if dir.length() > 1.0:
+            dir = dir.normalized()
+
+    var speed := sprint_speed if sprinting else walk_speed
+    var grip := 10.0 if is_on_floor() else 2.0
+    var blend := 1.0 - exp(-grip * delta)
+    velocity.x = lerpf(velocity.x, dir.x * speed, blend)
+    velocity.z = lerpf(velocity.z, dir.z * speed, blend)
+
+    if dir.length() > 0.1:
+        var face := atan2(-dir.x, -dir.z)
+        _visual.rotation.y = lerp_angle(_visual.rotation.y, face, 1.0 - exp(-12.0 * delta))
+
+    move_and_slide()
+
+    if global_position.y < -30.0:
+        global_position = spawn_point
+        velocity = Vector3.ZERO
+
+
+func _punch() -> void:
+    _punch_timer = punch_cooldown
+    var tw := create_tween()
+    tw.tween_property(_fist, "position", _fist_rest + Vector3(-0.15, 0.15, -0.55), 0.07)
+    tw.tween_property(_fist, "position", _fist_rest, 0.14)
+
+    var forward: Vector3 = -_visual.global_transform.basis.z
+    forward.y = 0.0
+    forward = forward.normalized()
+    for target in get_tree().get_nodes_in_group("damageable"):
+        if target == self or not (target is Node3D):
+            continue
+        var to: Vector3 = target.global_position - global_position
+        to.y = 0.0
+        var d := to.length()
+        if d < punch_range and (d < 0.3 or forward.dot(to / d) > 0.35):
+            target.take_hit(punch_damage, forward)
+
+
+func take_hit(damage: float, from_dir: Vector3) -> void:
+    if vehicle != null:
+        return
+    health -= damage
+    velocity += from_dir * 5.0 + Vector3.UP * 2.0
+    hurt.emit(self, damage)
+    if health <= 0.0:
+        health = max_health
+        knocked_out.emit(self)
+
+
+# --- cars ---
+
+func _interact() -> void:
+    if vehicle != null:
+        exit_vehicle()
+        return
+    var best = null
+    var best_d := 3.8
+    for v in get_tree().get_nodes_in_group("vehicles"):
+        var d: float = global_position.distance_to(v.global_position)
+        if d < best_d and v.driver == null:
+            best = v
+            best_d = d
+    if best != null:
+        enter_vehicle(best)
+
+
+func enter_vehicle(car) -> void:
+    vehicle = car
+    car.driver = self
+    _collision.disabled = true
+    _visual.visible = false
+    velocity = Vector3.ZERO
+
+
+func exit_vehicle() -> void:
+    if vehicle == null:
+        return
+    var car = vehicle
+    vehicle = null
+    car.driver = null
+    # Car faces +Z, so its right-hand side is -X. British car, driver's door on the right.
+    var right: Vector3 = -car.global_transform.basis.x
+    var car_pos: Vector3 = car.global_position
+    global_position = car_pos + right * 2.0 + Vector3.UP * 0.5
+    _collision.disabled = false
+    _visual.visible = true
+    velocity = Vector3.ZERO
