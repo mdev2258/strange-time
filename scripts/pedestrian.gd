@@ -93,6 +93,14 @@ func _physics_process(delta: float) -> void:
         var car = NpcUtil.incoming_car(self)
         if car != null:
             _hit_by_car(car)
+        elif state != State.FLEE:
+            # Seen it coming: jump out of the way (sideways, off its line).
+            var coming = NpcUtil.car_coming(self)
+            if coming != null:
+                var xf: Transform3D = coming.global_transform
+                var fwd := Vector3(xf.basis.z.x, 0.0, xf.basis.z.z).normalized()
+                var on_line: Vector3 = xf.origin + fwd * (global_position - xf.origin).dot(fwd)
+                _flee(on_line, 1.2)
 
     var dir := Vector3.ZERO
     var speed := walk_speed

@@ -25,18 +25,39 @@ const HAIR := [
 ]
 
 
-## Returns the vehicle about to hit `body`, or null.
+## Returns the vehicle about to hit `body`, or null. Uses the car's footprint, not a
+## circle round its middle: a circle wide enough for the bumper also took out everyone
+## on the pavement you drove past.
 static func incoming_car(body: Node3D):
+    return _car_in_path(body, 5.0, 0.0, 0.15)
+
+
+## A car that'll be on top of `body` within `seconds` (so they can jump out of the way).
+static func car_coming(body: Node3D, seconds := 0.9):
+    return _car_in_path(body, 3.0, seconds, 1.0)
+
+
+static func _car_in_path(body: Node3D, min_speed: float, seconds: float, margin: float):
     for v in body.get_tree().get_nodes_in_group("vehicles"):
         var vel: Vector3 = v.linear_velocity
         vel.y = 0.0
         var speed := vel.length()
-        if speed < 5.0:
+        if speed < min_speed:
             continue
-        var car_pos: Vector3 = v.global_position
-        var rel := body.global_position - car_pos
+        var xf: Transform3D = v.global_transform
+        var rel := body.global_position - xf.origin
         rel.y = 0.0
-        if rel.length() < 2.3 + speed * 0.06 and rel.dot(vel) > 0.0:
+        if rel.dot(vel) <= 0.0:
+            continue
+        var fwd := Vector3(xf.basis.z.x, 0.0, xf.basis.z.z).normalized()
+        var right := Vector3(xf.basis.x.x, 0.0, xf.basis.x.z).normalized()
+        var he: Vector2 = v.half_extents if "half_extents" in v else Vector2(0.9, 2.15)
+        var along := rel.dot(fwd)
+        if vel.dot(fwd) < 0.0:
+            along = -along                       # reversing: the back's the front
+        var side := absf(rel.dot(right))
+        var reach := he.y + 0.3 + speed * (0.025 + seconds)
+        if side < he.x + margin and along > -he.y and along < reach:
             return v
     return null
 

@@ -20,6 +20,10 @@ func run() -> void:
     kane.set_present(false)
     play_as(neil)
     place(neil, locs["shop_till"], locs["shop_yaw"])
+    # Open on his face across the counter, not the back of his head against the fags.
+    sm.rig.yaw = locs["shop_yaw"] + PI
+    sm.rig.pitch = -0.2
+    sm.rig.snap()
     park(car, locs["shop_parking"], locs["shop_parking_rot"])
     hud.clock_minutes = 22.0 * 60.0 + 58.0
     hud.show_who(5.0)

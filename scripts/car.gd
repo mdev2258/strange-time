@@ -27,6 +27,8 @@ var driver = null
 var passenger = null
 var plate := "KN19 NEL"
 var model_name := ""
+## Half the width and half the length of the body (for running people over).
+var half_extents := Vector2(0.9, 2.15)
 
 ## Missions: hold the car under this speed whoever's driving (m/s). Kane's corner.
 var speed_cap := INF
@@ -169,6 +171,8 @@ func setup(paint: Color, police := false, model := "a02city") -> void:
 
     model_name = model
     var info: Dictionary = models().get(model, {})
+    if info.has("width") and info.has("length"):
+        half_extents = Vector2(float(info["width"]) * 0.5, float(info["length"]) * 0.5)
     var built := info.has("boxes") and _build_generated(info, paint, police)
     if not built:
         var scene = load(MODEL_PATH) if ResourceLoader.exists(MODEL_PATH) else null
