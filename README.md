@@ -26,14 +26,18 @@ slowly, press **F3** to turn off the expensive effects.
 |---|---|---|
 | Move / drive | WASD | Left stick |
 | Look | Mouse | Right stick |
-| Sprint | Shift | L3 |
+| Run | Shift | L3 |
 | Jump / handbrake | Space | A |
 | Punch | Left click | X |
 | Get in / out of car | E | Y |
 | Switch character | Tab | D-pad down |
-| Big map (scroll to zoom) | M | Back / View |
+| Big map | M | Back / View |
+| Map: move / zoom | Drag or WASD / scroll or +- | Left stick / triggers |
+| Map: set or remove waypoint | Right-click, double-click or Enter | A |
+| Map: back | M or Esc | B |
 | Free / capture mouse | Esc | |
 | Graphics high / low | F3 | |
+| Controls help | F1 | |
 
 ## Layout
 
@@ -53,7 +57,8 @@ scripts/
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
   props.gd                # parked cars, trees, chimneys, bins, benches (instanced)
   minimap.gd              # GTA-style radar
-  map_view.gd             # the big map (M)
+  map_view.gd             # the big map (M): pan, zoom, waypoints
+  gps.gd                  # sat nav: shortest route along the roads
   personalities.gd        # Neil and Kane's stats (edit me)
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera

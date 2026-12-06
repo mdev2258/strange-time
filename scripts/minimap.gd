@@ -1,16 +1,24 @@
 extends Control
 ## GTA-style radar, bottom left. A round window onto pompey_minimap.png that
 ## follows whoever you're playing and turns with the camera. On top: you (arrow),
-## the mission waypoint (yellow, pinned to the rim when it's off the edge),
-## coppers (flashing red/blue) and N for north.
+## the sat-nav route, your own waypoint (purple) or the mission's (yellow), pinned
+## to the rim when off the edge, coppers (flashing red/blue) and N for north.
+## The big map reads the waypoints and route from here.
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
+const Gps := preload("res://scripts/gps.gd")
+const YELLOW := Color(1.0, 0.85, 0.2)
+const PURPLE := Color(0.72, 0.38, 0.95)
+const ARRIVED := 15.0          # metres: close enough to your own waypoint to clear it
 const MAP_TEXTURE := "res://assets/map/pompey_minimap.png"
 const RANGE_ON_FOOT := 110.0   # metres from centre to rim
 const RANGE_DRIVING := 220.0
 
 var character = null           # set by the HUD
-var waypoint = null            # Vector3 or null
+var waypoint = null            # mission waypoint: Vector3 or null
+var user_waypoint = null       # set on the big map: Vector3 or null
+var route := PackedVector2Array()   # world x/z, to user_waypoint if set, else waypoint
+var _route_timer := 0.0
 var map_texture: Texture2D     # the whole map picture (the big map uses it too)
 
 var _map: ColorRect
@@ -85,12 +93,51 @@ func _process(delta: float) -> void:
         var flat := Vector2(f.x, f.z)
         if flat.length() > 0.05:
             _fwd = flat.normalized()
+    _update_route(delta)
     var want := RANGE_DRIVING if character.vehicle != null else RANGE_ON_FOOT
     _range = lerpf(_range, want, 1.0 - exp(-2.0 * delta))
     _mat.set_shader_parameter("centre", _centre)
     _mat.set_shader_parameter("fwd", _fwd)
     _mat.set_shader_parameter("range_m", _range)
     queue_redraw()
+
+
+## Where the sat nav is taking you, or null.
+func target():
+    return user_waypoint if user_waypoint != null else waypoint
+
+
+func route_colour() -> Color:
+    return PURPLE if user_waypoint != null else YELLOW
+
+
+func set_user_waypoint(at) -> void:
+    user_waypoint = at
+    refresh_route()
+
+
+func refresh_route() -> void:
+    _route_timer = 0.0
+    _update_route(0.0)
+
+
+func _update_route(delta: float) -> void:
+    if user_waypoint != null:
+        var u: Vector3 = user_waypoint
+        if Vector2(u.x, u.z).distance_to(_centre) < ARRIVED:
+            user_waypoint = null
+            _route_timer = 0.0
+    _route_timer -= delta
+    if _route_timer > 0.0:
+        return
+    _route_timer = 0.5
+    var t = target()
+    if t == null or character == null or not is_instance_valid(character):
+        route = PackedVector2Array()
+        return
+    var to: Vector3 = t
+    var from: Vector3 = character.global_position
+    route = Gps.route(Vector2(from.x, from.z), Vector2(to.x, to.z))
 
 
 ## World x/z -> point on the radar, relative to its centre, in pixels.
@@ -121,18 +168,38 @@ func _draw() -> void:
         if at.length() < rim:
             draw_circle(c + at, 4.0, Color(0.95, 0.15, 0.15) if flash else Color(0.25, 0.45, 1.0))
 
-    # Waypoint: on the map if it's in range, otherwise pinned to the rim.
-    if waypoint != null:
-        var wp: Vector3 = waypoint
+    # Sat-nav route, clipped to the circle.
+    if route.size() > 1:
+        var col := route_colour()
+        var prev := _to_radar(route[0])
+        for i in range(1, route.size()):
+            var cur := _to_radar(route[i])
+            var a := prev
+            var b := cur
+            prev = cur
+            if a.length() > rim and b.length() > rim:
+                continue
+            if a.length() > rim:
+                a = _clip(b, a, rim)
+            if b.length() > rim:
+                b = _clip(a, b, rim)
+            draw_line(c + a, c + b, Color(0, 0, 0, 0.6), 6.0)
+            draw_line(c + a, c + b, col, 3.5)
+
+    # Waypoints: on the map if in range, otherwise pinned to the rim.
+    for wp_col in [[waypoint, YELLOW], [user_waypoint, PURPLE]]:
+        if wp_col[0] == null:
+            continue
+        var wp: Vector3 = wp_col[0]
         var at := _to_radar(Vector2(wp.x, wp.z))
-        var yellow := Color(1.0, 0.85, 0.2)
+        var colour: Color = wp_col[1]
         if at.length() > rim:
             at = at.normalized() * rim
             draw_circle(c + at, 7.0, Color(0, 0, 0, 0.8))
-            draw_circle(c + at, 5.0, yellow)
+            draw_circle(c + at, 5.0, colour)
         else:
             draw_circle(c + at, 7.0, Color(0, 0, 0, 0.8))
-            draw_circle(c + at, 5.5, yellow)
+            draw_circle(c + at, 5.5, colour)
             draw_circle(c + at, 2.0, Color(0, 0, 0, 0.8))
 
     # You.
@@ -152,3 +219,13 @@ func _draw() -> void:
     for p in pts:
         inner.append(c + (p - c) * 0.72)
     draw_colored_polygon(inner, Color(1, 1, 1))
+
+
+## Point where the segment from inside (|inside| <= r) to outside crosses the circle.
+func _clip(inside: Vector2, outside: Vector2, r: float) -> Vector2:
+    var d := outside - inside
+    var a := d.dot(d)
+    var b := 2.0 * inside.dot(d)
+    var cc := inside.dot(inside) - r * r
+    var t := (-b + sqrt(maxf(b * b - 4.0 * a * cc, 0.0))) / (2.0 * maxf(a, 0.0001))
+    return inside + d * clampf(t, 0.0, 1.0)

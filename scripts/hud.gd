@@ -1,6 +1,9 @@
 extends CanvasLayer
-## On-screen stuff: who you are, the clock, objective, messages, health,
-## speedo, plus the fade / glitch used by blackouts.
+## On-screen stuff, kept out of the way like GTA's: the radar and health bar stay;
+## your name and the time show when you switch and then fade; objectives show when
+## they change and then fade (the big map keeps them); wanted level is stars.
+## The controls are a help box at the start and on F1. Plus the fade / glitch used
+## by blackouts.
 
 const GLITCH_WORDS := ["NEIL", "KANE", "N E I L", "K A N E", "WHO", "2B", "????", "KANEIL"]
 
@@ -12,7 +15,11 @@ var _name_label: Label
 var _clock_label: Label
 var _objective_label: Label
 var _message_label: Label
-var _speed_label: Label
+var _help_box: PanelContainer
+var _objective := ""
+var _who_tween: Tween
+var _objective_tween: Tween
+var _help_tween: Tween
 var _health_bar: ProgressBar
 var _fade: ColorRect
 var _flash: ColorRect
@@ -21,8 +28,7 @@ var _glitching := false
 var _glitch_tick := 0.0
 var _message_tween: Tween
 var _heat := 0
-var _heat_pips: Array[ColorRect] = []
-var _heat_label: Label
+var _stars: Control
 var _minimap: Control
 var _heat_blink := 0.0
 
@@ -34,16 +40,17 @@ func _ready() -> void:
     add_child(_root)
     _root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-    _name_label = _label(34)
-    _place(_name_label, Vector4(0, 0, 0, 0), Vector4(24, 14, 600, 60))
-
-    var help := _label(15, Color(0.8, 0.8, 0.8))
-    help.text = "Tab switch  ·  E car  ·  LMB punch  ·  Shift sprint  ·  Space jump/handbrake  ·  M map  ·  Esc mouse  ·  F3 graphics"
-    _place(help, Vector4(0, 0, 0, 0), Vector4(24, 58, 1000, 84))
-
-    _clock_label = _label(30)
+    # Who and when: bottom right, shown on a switch, then gone.
+    _name_label = _label(40)
+    _name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _place(_name_label, Vector4(1, 1, 1, 1), Vector4(-500, -120, -32, -68))
+    _clock_label = _label(24, Color(0.9, 0.9, 0.9))
     _clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    _place(_clock_label, Vector4(1, 0, 1, 0), Vector4(-220, 14, -24, 60))
+    _place(_clock_label, Vector4(1, 1, 1, 1), Vector4(-500, -70, -32, -36))
+    _name_label.modulate.a = 0.0
+    _clock_label.modulate.a = 0.0
+
+    _help_box = _make_help()
 
     _objective_label = _label(22, Color(1.0, 0.92, 0.6))
     _objective_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -55,11 +62,6 @@ func _ready() -> void:
     _message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     _place(_message_label, Vector4(0, 0, 1, 0), Vector4(80, 120, -80, 260))
 
-    _speed_label = _label(30)
-    _speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    _place(_speed_label, Vector4(1, 1, 1, 1), Vector4(-300, -90, -24, -24))
-    _speed_label.visible = false
-
     _health_bar = ProgressBar.new()
     _health_bar.show_percentage = false
     _health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -70,26 +72,18 @@ func _ready() -> void:
     _health_bar.add_theme_stylebox_override("background", bg)
     _health_bar.add_theme_stylebox_override("fill", fill)
     _root.add_child(_health_bar)
-    _place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -40, 244, -26))
+    _place(_health_bar, Vector4(0, 1, 0, 1), Vector4(30, -50, 238, -42))
 
     _minimap = preload("res://scripts/minimap.gd").new()
     _minimap.name = "Minimap"
     _root.add_child(_minimap)
     _place(_minimap, Vector4(0, 1, 0, 1), Vector4(24, -280, 244, -60))
 
-    _heat_label = _label(18, Color(0.9, 0.9, 0.9))
-    _heat_label.text = "WANTED"
-    _heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-    _place(_heat_label, Vector4(1, 0, 1, 0), Vector4(-300, 62, -110, 88))
-    for i in range(3):
-        var pip := ColorRect.new()
-        pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        pip.size = Vector2(18, 18)
-        pip.pivot_offset = Vector2(9, 9)
-        pip.rotation = PI * 0.25
-        _root.add_child(pip)
-        _place(pip, Vector4(1, 0, 1, 0), Vector4(-96 + i * 26, 66, -78 + i * 26, 84))
-        _heat_pips.append(pip)
+    _stars = Control.new()
+    _stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _stars.draw.connect(_draw_stars)
+    _root.add_child(_stars)
+    _place(_stars, Vector4(1, 0, 1, 0), Vector4(-200, 24, -32, 64))
     set_heat(0)
 
     _flash = _rect(Color(0.8, 0.0, 0.0, 0.0))
@@ -106,34 +100,22 @@ func _ready() -> void:
     big.name = "MapView"
     big.texture = _minimap.map_texture
     big.minimap = _minimap
+    big.hud = self
     _root.add_child(big)
     _place(big, Vector4(0, 0, 1, 1), Vector4(0, 0, 0, 0))
 
 
 func _process(delta: float) -> void:
     clock_minutes += delta  # one real second = one in-game minute
-    var total := int(clock_minutes)
-    _clock_label.text = "%02d:%02d" % [(total / 60) % 24, total % 60]
+    _clock_label.text = clock_text()
 
     if _character != null:
         _health_bar.max_value = _character.max_health
         _health_bar.value = _character.health
-        if _character.vehicle != null:
-            var vel: Vector3 = _character.vehicle.linear_velocity
-            var txt := "%d mph" % int(vel.length() * 2.237)
-            if _character.top_speed < 20.0:
-                txt += "\nlimiter on"
-            _speed_label.text = txt
-            _speed_label.visible = true
-        else:
-            _speed_label.visible = false
 
     if _heat > 0:
         _heat_blink += delta
-        var blue := int(_heat_blink * 4.0) % 2 == 0
-        for i in range(_heat_pips.size()):
-            if i < _heat:
-                _heat_pips[i].color = Color(0.2, 0.4, 1.0) if blue else Color(1.0, 0.2, 0.2)
+        _stars.queue_redraw()
 
     if _glitching:
         _glitch_tick -= delta
@@ -145,10 +127,39 @@ func _process(delta: float) -> void:
 
 func set_character(c) -> void:
     _minimap.character = c
+    _minimap.refresh_route()
     _character = c
     _name_label.text = c.display_name
     var col: Color = c.jacket_color
     _name_label.add_theme_color_override("font_color", col.lightened(0.35))
+    show_who()
+
+
+## Name and time, bottom right, for a few seconds.
+func show_who(duration := 4.0) -> void:
+    if _who_tween != null and _who_tween.is_valid():
+        _who_tween.kill()
+    _name_label.modulate.a = 1.0
+    _clock_label.modulate.a = 1.0
+    _who_tween = create_tween()
+    _who_tween.tween_interval(duration)
+    _who_tween.set_parallel(true)
+    _who_tween.tween_property(_name_label, "modulate:a", 0.0, 1.0)
+    _who_tween.tween_property(_clock_label, "modulate:a", 0.0, 1.0)
+
+
+func clock_text() -> String:
+    var total := int(clock_minutes)
+    return "%02d:%02d" % [(total / 60) % 24, total % 60]
+
+
+func objective_text() -> String:
+    return _objective
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("show_help"):
+        _show_help(not (_help_box.visible and _help_box.modulate.a > 0.5), 0.0)
 
 
 ## Mission waypoint for the minimap (Vector3), or null for none.
@@ -158,14 +169,42 @@ func set_waypoint(at) -> void:
 
 func set_heat(level: int) -> void:
     _heat = level
-    _heat_label.visible = level > 0
-    for i in range(_heat_pips.size()):
-        _heat_pips[i].visible = level > 0
-        _heat_pips[i].color = Color(1.0, 0.85, 0.2) if i < level else Color(0.2, 0.2, 0.2, 0.6)
+    _heat_blink = 0.0
+    _stars.visible = level > 0
+    _stars.queue_redraw()
+
+
+## Wanted stars, right-aligned, like GTA's: lit ones white, the rest faint.
+## They flash for the first couple of seconds after the level changes.
+func _draw_stars() -> void:
+    var count := 3
+    var r := 15.0
+    var flashing := _heat_blink < 2.5 and int(_heat_blink * 6.0) % 2 == 1
+    for i in range(count):
+        var c := Vector2(_stars.size.x - r - 4.0 - (count - 1 - i) * (r * 2.4), _stars.size.y * 0.5)
+        var pts := PackedVector2Array()
+        for k in range(10):
+            var a := -PI * 0.5 + k * PI / 5.0
+            pts.append(c + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.45))
+        var lit := i < _heat and not flashing
+        var outline := pts.duplicate()
+        outline.append(pts[0])
+        _stars.draw_colored_polygon(pts, Color(1, 1, 1, 0.95) if lit else Color(0, 0, 0, 0.35))
+        _stars.draw_polyline(outline, Color(0, 0, 0, 0.85), 2.5, true)
 
 
 func set_objective(text: String) -> void:
+    if text == _objective:
+        return
+    _objective = text
     _objective_label.text = text
+    if _objective_tween != null and _objective_tween.is_valid():
+        _objective_tween.kill()
+    _objective_label.modulate.a = 1.0 if text != "" else 0.0
+    if text != "":
+        _objective_tween = create_tween()
+        _objective_tween.tween_interval(8.0)
+        _objective_tween.tween_property(_objective_label, "modulate:a", 0.0, 1.0)
 
 
 func show_message(text: String, duration := 4.0) -> void:
@@ -180,6 +219,7 @@ func show_message(text: String, duration := 4.0) -> void:
 
 func advance_clock(minutes: float) -> void:
     clock_minutes += minutes
+    show_who(6.0)    # make them notice the time
 
 
 func damage_flash() -> void:
@@ -208,6 +248,56 @@ func fade_from_black(duration: float) -> void:
 
 
 # ---------------------------------------------------------------- helpers
+
+## GTA-style help box, top left: the controls. Shown at the start, then on F1.
+func _make_help() -> PanelContainer:
+    var box := PanelContainer.new()
+    box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var sb := StyleBoxFlat.new()
+    sb.bg_color = Color(0, 0, 0, 0.75)
+    sb.content_margin_left = 16
+    sb.content_margin_right = 16
+    sb.content_margin_top = 12
+    sb.content_margin_bottom = 12
+    box.add_theme_stylebox_override("panel", sb)
+    var grid := GridContainer.new()
+    grid.columns = 4
+    grid.add_theme_constant_override("h_separation", 12)
+    grid.add_theme_constant_override("v_separation", 4)
+    var rows := [["WASD", "move", "Shift", "run"], ["Mouse", "look", "Click", "punch"],
+            ["E", "get in / out", "Space", "jump / handbrake"], ["Tab", "switch", "M", "map"],
+            ["Esc", "free the mouse", "F3", "graphics"], ["F1", "this help", "", ""]]
+    for row in rows:
+        for i in row.size():
+            var l := Label.new()
+            l.text = row[i]
+            l.add_theme_font_size_override("font_size", 16)
+            if i % 2 == 0:
+                l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+                l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
+            else:
+                l.custom_minimum_size.x = 120
+            grid.add_child(l)
+    box.add_child(grid)
+    _root.add_child(box)
+    _place(box, Vector4(0, 0, 0, 0), Vector4(24, 24, 24, 24))
+    box.modulate.a = 0.0
+    box.visible = false
+    _show_help.call_deferred(true, 12.0)
+    return box
+
+
+## Show the help box; hide it again after `hold` seconds (0: until F1 again).
+func _show_help(on: bool, hold: float) -> void:
+    if _help_tween != null and _help_tween.is_valid():
+        _help_tween.kill()
+    _help_box.visible = true
+    _help_tween = create_tween()
+    _help_tween.tween_property(_help_box, "modulate:a", 1.0 if on else 0.0, 0.25)
+    if on and hold > 0.0:
+        _help_tween.tween_interval(hold)
+        _help_tween.tween_property(_help_box, "modulate:a", 0.0, 0.6)
+
 
 func _pulse(colour: Color, strength: float, duration: float) -> void:
     _flash.color = Color(colour.r, colour.g, colour.b, strength)
