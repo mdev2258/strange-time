@@ -230,7 +230,7 @@ These pay into the shared wallet and keep the overlap going between story missio
 | **Hollis deliveries** | Neil | Timed drops, don't break anything | Doors get slammed by people Kane's hurt |
 | **Collections** | Kane | Pick a name off Tully's list, then chase and fight | Some of the names are Neil's delivery customers |
 | **Seafront runs** | Kane | Street races along Clarence Esplanade | The finale road. Kane always brakes for one corner and doesn't know why. |
-| **Kev's favours** | Neil | Cat, sofa, a lift to the tip | Kev keeps mentioning "your mate in the red jacket" |
+| **Kev's favours** | Neil | Cat, sofa, a lift to the tip | Kev keeps asking who you were talking to. He never sees anyone else. |
 
 ## Hints that pay off
 
