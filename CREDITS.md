@@ -18,6 +18,8 @@ All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but th
 | Roads | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
 | Pavements | [Concrete Pavement 02](https://polyhaven.com/a/concrete_pavement_02) | Charlotte Baglioni |
 | Roofs | [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) | Rob Tuytel |
+| Parks, the Common | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
+| Shingle beach | [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) | Amal Kumar |
 
 ## People: Quaternius (CC0)
 - [Universal Base Characters](https://quaternius.com) (free version), plus the rigged-to-head hairstyles.

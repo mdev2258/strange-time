@@ -416,6 +416,13 @@ def main():
     osm_tree = shapely.STRtree([p for _, p, _ in buildings])
     osm_polys = [p for _, p, _ in buildings]
     blocks = land.difference(corridor).difference(clear_geom)
+    # The seafront: anything between the last road and the sea. Never houses;
+    # if OSM hasn't put anything there either, it's shingle.
+    coast_geom = land.boundary.difference(bounds.exterior.buffer(1.0))
+    beach_land = [unary_union(beach_polys).intersection(land)] if beach_polys else []
+    green_pre = unary_union([to_poly(proj_all(w["coords"])) for w in ways if w["closed"]
+                             and any(w["tags"].get(k) in v for k, v in GREEN.items())
+                             and to_poly(proj_all(w["coords"])) is not None])
     filled = 0
     rng_k = 0
     for blk in polys_of(blocks):
@@ -423,6 +430,11 @@ def main():
             continue
         blk = shapely.geometry.polygon.orient(blk.simplify(0.8), 1.0)
         if blk.is_empty or not isinstance(blk, Polygon):
+            continue
+        if blk.distance(coast_geom) < 3.0:
+            osm_cover = sum(osm_polys[int(i)].intersection(blk).area for i in osm_tree.query(blk))
+            if osm_cover < 0.15 * blk.area and blk.intersection(green_pre).area < 0.5 * blk.area:
+                beach_land.append(blk)
             continue
         storeys = 3 if h01("st", round(blk.centroid.x), round(blk.centroid.y)) < 0.15 else 2
         used = []
@@ -461,10 +473,11 @@ def main():
                                   Polygon(lot.simplify(0.05).exterior), 1_000_000 + rng_k))
                 filled += 1
     print(f"filled {filled} made-up terraced houses")
+    beach_land = unary_union(beach_land).buffer(0) if beach_land else Polygon()
 
     # ---- ground layers
     land_all = land.union(piers)
-    pave = land.difference(road_surface)
+    pave = land.difference(road_surface).difference(beach_land)
     green = []
     for w in ways:
         t = w["tags"]
@@ -512,7 +525,7 @@ def main():
 
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
-              ("beach", beach, BEACH_Y), ("pier", piers.difference(road_surface), PAVE_H)]
+              ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H), ("pier", piers.difference(road_surface), PAVE_H)]
     for ix in range(nx_):
         for iz in range(nz_):
             cb = box(x0 + ix * CHUNK, z0 + iz * CHUNK, x0 + (ix + 1) * CHUNK, z0 + (iz + 1) * CHUNK)
@@ -666,7 +679,7 @@ def main():
         ((50, 74, 48), green, None),
         ((40, 64, 82), water, None),
         ((58, 54, 50), rail, None),
-        ((112, 102, 82), beach, None),
+        ((112, 102, 82), beach.union(beach_land.difference(road_surface)), None),
         ((92, 76, 60), piers, None),
         ((40, 41, 45), unary_union([p for _, p, _ in buildings]), None),
     ], land_colour=(66, 68, 70))

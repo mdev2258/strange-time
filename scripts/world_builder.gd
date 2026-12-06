@@ -26,9 +26,12 @@ const TEX_RENDER := "plastered_wall_02"
 const TEX_ASPHALT := "asphalt_02"
 const TEX_PAVING := "concrete_pavement_02"
 const TEX_ROOF := "roof_slates_03"
+const TEX_GRASS := "leafy_grass"
+const TEX_SHINGLE := "dry_river_pebbles"
 const TEX_SIZES := {
     "red_brick_03": 1.0, "plastered_wall_02": 2.23, "asphalt_02": 3.0,
     "concrete_pavement_02": 1.8, "roof_slates_03": 3.0,
+    "leafy_grass": 2.0, "dry_river_pebbles": 1.2,
 }
 
 const SEA_LEVEL := -0.55
@@ -148,9 +151,9 @@ func _map_materials() -> Dictionary:
     walls.set_shader_parameter("render_size", TEX_SIZES[TEX_RENDER])
     walls.set_shader_parameter("ground", _pave_h)
 
-    var grass := _tex_mat(TEX_PAVING, Color(0.2, 0.3, 0.16), 1.0)
+    var grass := _tex_mat(TEX_GRASS, Color(0.6, 0.85, 0.5), 1.0)
     var water := _mat(Color(0.04, 0.06, 0.07), false, 1.6, 0.05)
-    var shingle := _tex_mat(TEX_PAVING, Color(0.5, 0.46, 0.4), 1.0)
+    var shingle := _tex_mat(TEX_SHINGLE, Color(0.85, 0.82, 0.78), 1.0)
     var planks := _mat(Color(0.3, 0.22, 0.15), false, 1.6, 0.8)
     return {
         "road": road,
