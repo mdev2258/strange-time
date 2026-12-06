@@ -29,10 +29,12 @@ const HAIR_DIR := "res://assets/characters/Hairstyles/Rigged to Head Bone/glTF (
 const MALE_HAIR := ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Long", ""]
 const FEMALE_HAIR := ["Hair_Long", "Hair_Buns", "Hair_BuzzedFemale", "Hair_SimpleParted"]
 const ANIM_PATH := "res://assets/animations/Unreal-Godot/UAL1_Standard.glb"
+## Godot strips the "_Loop" off the end of these on import (and loops them).
 const ANIMS := [
-    "Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Punch_Jab", "Punch_Cross",
-    "Hit_Chest", "Hit_Head", "Death01", "Driving_Loop",
+    "Idle", "Walk", "Jog_Fwd", "Sprint", "Punch_Jab", "Punch_Cross",
+    "Hit_Chest", "Hit_Head", "Death01", "Driving",
 ]
+const LOOPS := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Driving"]
 ## Speeds the loops were authored at (from the root-motion version of the library), m/s.
 const WALK_SPEED := 0.975
 const JOG_SPEED := 5.36
@@ -67,17 +69,17 @@ static func animate(parts: Dictionary, speed: float, delta: float) -> void:
         parts["busy"] = maxf(busy - delta, 0.0)
         return
 
-    var anim := "Idle_Loop"
+    var anim := "Idle"
     var rate := 1.0
     if speed > 0.2:
         if speed < 2.4:
-            anim = "Walk_Loop"
+            anim = "Walk"
             rate = clampf(speed / WALK_SPEED, 0.6, 2.4)
         elif speed < 6.8:
-            anim = "Jog_Fwd_Loop"
+            anim = "Jog_Fwd"
             rate = clampf(speed / JOG_SPEED, 0.55, 1.4)
         else:
-            anim = "Sprint_Loop"
+            anim = "Sprint"
             rate = clampf(speed / SPRINT_SPEED, 0.8, 1.3)
     var ap: AnimationPlayer = parts["anim"]
     if parts["state"] != anim:
@@ -126,10 +128,10 @@ static func get_up(parts: Dictionary) -> void:
         return
     parts["down"] = false
     parts["busy"] = 0.7
-    parts["state"] = "Idle_Loop"
+    parts["state"] = "Idle"
     var ap: AnimationPlayer = parts["anim"]
     ap.speed_scale = 1.0
-    ap.play("Idle_Loop", 0.7)   # a long blend reads as hauling yourself up
+    ap.play("Idle", 0.7)   # a long blend reads as hauling yourself up
 
 
 ## Stick something to the head (police helmet). offset is from the base of the skull.
@@ -206,8 +208,8 @@ static func _build_model(parent: Node3D, jacket: Color, trousers: Color, hair: C
     skel.get_parent().add_child(ap)
     ap.add_animation_library("", lib)
     parts["anim"] = ap
-    ap.autoplay = "Idle_Loop"   # starts when it enters the tree
-    parts["state"] = "Idle_Loop"
+    ap.autoplay = "Idle"   # starts when it enters the tree
+    parts["state"] = "Idle"
     return parts
 
 
@@ -420,10 +422,10 @@ static func _library(body: String, skel: Skeleton3D) -> AnimationLibrary:
                 a.track_set_path(i, NodePath("Skeleton3D:" + bone))
             else:
                 a.remove_track(i)
-        a.loop_mode = Animation.LOOP_LINEAR if anim_name.ends_with("_Loop") else Animation.LOOP_NONE
+        a.loop_mode = Animation.LOOP_LINEAR if anim_name in LOOPS else Animation.LOOP_NONE
         lib.add_animation(anim_name, a)
     ual.free()
-    if not lib.has_animation("Idle_Loop"):
+    if not lib.has_animation("Idle"):
         return null
     _libs[body] = lib
     return lib

@@ -60,14 +60,17 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
     model.position = MODEL_OFFSET
     add_child(model)
 
+    # Godot's importer turns nodes named "*_Wheel" into VehicleWheel3Ds holding the mesh.
+    # Those don't work outside a VehicleBody3D, so we take the meshes and make our own.
     var wheels := {}
     for n in model.find_children("*", "MeshInstance3D", true, false):
         var mi: MeshInstance3D = n
         var key := String(mi.name)
-        if key.ends_with("_Wheel"):
+        if mi.get_parent() is VehicleWheel3D or key.ends_with("_Wheel"):
             wheels[key] = mi
         elif key == "Car" or key == "Mirrors":
-            _restyle(mi, paint, 0.45, 0.28, Color.BLACK, 0.0)
+            # The texture's panels are mid-grey, so brighten the tint to land on the paint colour.
+            _restyle(mi, Color(paint.r * 1.35, paint.g * 1.35, paint.b * 1.35), 0.45, 0.28, Color.BLACK, 0.0)
         elif key in ["Windshield", "Windows", "RearWindow"]:
             _restyle(mi, Color(0.35, 0.38, 0.42), 0.8, 0.04, Color.BLACK, 0.0)
         elif key == "FrontLights":
@@ -87,13 +90,19 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
     for key in wheels:
         var mi: MeshInstance3D = wheels[key]
         var box: AABB = mi.get_aabb()
-        var centre: Vector3 = model.transform * (mi.transform * box.get_center())
+        var holder := mi.get_parent() as Node3D
+        var local := mi.transform
+        if holder != model:
+            local = holder.transform * local
+        var centre: Vector3 = model.transform * (local * box.get_center())
         var radius := box.size.y * 0.5
         var front := centre.z > 0.0
         # Hang the suspension a bit above the hub so it settles at the model's ride height.
         var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, radius, mi)
         if not front:
             _rear_wheels.append(w)
+        if holder != model:
+            holder.free()
 
     _headlamp(Vector3(0.0, 0.62, 1.62))
     var f := 1.875 + MODEL_OFFSET.z
@@ -108,9 +117,9 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         # Battenburg, roughly. Yellow and blue blocks down each side.
         for side in [-1.0, 1.0]:
             var sx: float = side
-            for i in range(7):
+            for i in range(6):
                 var col := Color(0.95, 0.85, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.7)
-                _mesh(Vector3(0.02, 0.18, 0.4), Vector3(sx * 0.705, 0.62, -1.2 + i * 0.4), col, false, 0.4)
+                _mesh(Vector3(0.02, 0.18, 0.38), Vector3(sx * 0.705, 0.62, -1.15 + i * 0.38), col, false, 0.4)
     return true
 
 
