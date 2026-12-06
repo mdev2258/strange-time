@@ -2,3 +2,7 @@
 .godot/
 *.tmp
 export/
+# Godot's import metadata and textures it extracts from .glb files. Every machine
+# regenerates these on open, so committing them only causes pull conflicts.
+*.import
+assets/cars/A02City_*.png
