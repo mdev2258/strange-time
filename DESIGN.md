@@ -11,7 +11,8 @@ The name is a Fight Club reference. The game is not about time.
   - **Kane:** reckless and chaotic. Hits hard, fast, drives like a lunatic.
   - Same body, same height, same face. Only the clothes differ.
 - **Switching:** a mix of
-  - free switching (Tab), with a sky-cam transition across town, and
+  - in Act 1, a whip-pan between Neil and Kane standing side by side (the buddy phase),
+  - from Act 2, free switching (Tab), with a sky-cam transition across town, and
   - involuntary blackouts: fade to black, a few hours lost, wake up as the other one.
     These get more frequent every time. Getting knocked out also triggers one.
 
@@ -51,14 +52,11 @@ The name is a Fight Club reference. The game is not about time.
 - No police cars chasing you yet. Driving AI is its own job.
 
 ## Slice story beats
-1. Neil at home. Nothing ever happens. Switch to Kane.
-2. Kane goes to The Anchor to collect from Dodgy Dave.
-3. Dave's skint. Fight.
-4. Dave points Kane at a car on Walmer Road. Kane takes it.
-5. Kane dumps it at the lock-ups, then **forced blackout**.
-6. Neil wakes up and his car's gone. Kev saw "a nutter in a red jacket, built just like you".
-7. Neil finds it at the lock-ups and drives it home.
-8. Neil's knuckles are split and bleeding. He doesn't remember hitting anything.
+The slice is being reworked so Neil starts alone and meets Kane outside The Anchor.
+Kane then follows him round as a buddy for Act 1. The full mission list is in
+[STORY.md](STORY.md). The current build still plays the old version: Neil at home,
+Kane collects from Dave and nicks a car, then Neil finds his car gone. That moves to
+Act 2 (mission 16).
 
 ## Team
 Max + Claude.
