@@ -3,8 +3,10 @@
 strange-time: build the whole cast in MakeHuman in one go.
 
 HOW TO RUN (MakeHuman 1.1, 1.2 or 1.3):
-  1. Utilities > Scripting > Load...  and pick this file (or paste it into the box).
-  2. Utilities > Execute > Execute.
+  1. Settings > User Plugins > Install Plugin File, pick this file, restart MakeHuman.
+  2. Utilities > strange-time > Build cast.
+     (Or, if you have them: Utilities > Scripting > Load + Execute, or paste
+      exec(open(r"<path to this file>").read()) into Utilities > Shell.)
   3. Wait. It builds each character, dresses them, and saves them to
        <your MakeHuman documents>/models/strange-time/<name>.mhm
   4. Files > Load, open the strange-time folder: they're all there with thumbnails.
@@ -21,6 +23,8 @@ Neil and Kane share BODY_NK on purpose. Same body, same face, same hair. Only th
 clothes differ. Don't "fix" that.
 """
 from __future__ import print_function
+
+import os
 
 
 # Everything lives inside _run(): MakeHuman's Execute button exec()s this script
@@ -413,7 +417,10 @@ def _run(inside_makehuman):
 
         msg = "Built %d characters in %s." % (len(CAST), out_dir)
         if missing:
-            msg += "\n\nCouldn't find (skipped):\n  " + "\n  ".join(missing)
+            log.message("strange-time: couldn't find (skipped):\n  " + "\n  ".join(missing))
+            msg += "\n\n%d bits couldn't be found and were skipped, e.g.:\n  %s" % (
+                len(missing), "\n  ".join(missing[:8]))
+            msg += "\n\nFull list: Utilities > Logs."
         log.message("strange-time: " + msg)
         try:
             import gui
@@ -438,11 +445,39 @@ def _run(inside_makehuman):
         _write_body_only()
 
 
-try:
-    from core import G as _G  # only importable inside MakeHuman
-    _inside = _G.app is not None
-except Exception:
-    _inside = False
+# Three ways in:
+#   plain python3            -> body-only .mhm files next to this file
+#   installed as a plugin    -> adds Utilities > strange-time with a "Build cast" button
+#   Scripting tab / Shell    -> builds straight away
+_this = os.path.basename(globals().get("__file__", "") or "")
+_as_plugin = __name__ != "__main__" and _this.startswith("build_cast")
 
-if _inside or __name__ == "__main__":
-    _run(_inside)
+if _as_plugin:
+    def load(app):
+        import gui3d
+        import gui
+
+        class CastTaskView(gui3d.TaskView):
+            def __init__(self, category):
+                gui3d.TaskView.__init__(self, category, "strange-time")
+                box = self.addLeftWidget(gui.GroupBox("strange-time cast"))
+                self.button = box.addWidget(gui.Button("Build cast"))
+
+                @self.button.mhEvent
+                def onClicked(event):
+                    _run(True)
+
+        category = app.getCategory("Utilities")
+        category.addTask(CastTaskView(category))
+
+    def unload(app):
+        pass
+else:
+    try:
+        from core import G as _G  # only importable inside MakeHuman
+        _inside = _G.app is not None
+    except Exception:
+        _inside = False
+
+    if _inside or __name__ == "__main__":
+        _run(_inside)

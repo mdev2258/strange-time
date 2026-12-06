@@ -4,10 +4,13 @@
 two PCs, Raj from the corner shop, Shell behind the bar at The Anchor, and seven
 pedestrians.
 
-## Build them (one click)
-1. MakeHuman: **Utilities > Scripting > Load...** and pick `build_cast.py`.
-2. **Utilities > Execute > Execute**.
-3. **Files > Load** and open the `strange-time` folder. Everyone's there, dressed.
+## Build them
+1. MakeHuman: **Settings > User Plugins > Install Plugin File**, pick `build_cast.py`.
+2. Restart MakeHuman.
+3. **Utilities > strange-time > Build cast**. Takes a minute.
+4. **Files > Load** and open the `strange-time` folder. Everyone's there, dressed.
+
+(Got the Scripting or Shell tabs? Those work too, see the top of the script.)
 
 Anything it couldn't find on your install is listed in the popup and skipped. Edit
 the `CAST` list at the top of the script and run it again; it overwrites.
