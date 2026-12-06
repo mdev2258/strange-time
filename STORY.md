@@ -9,10 +9,15 @@ environment, and one-line barks.
 
 ## The problem this story has to solve
 
-Players will guess "they're the same person" inside ten minutes. The README quotes Fight
-Club, they've got the same face, and they live in the same flat. You can't hide that, so
-**don't make it the ending.** It's the midpoint. The question for the second half is
-*why* there are two of them, and who Kane really is.
+Players will guess "Kane isn't real" almost straight away. The README quotes Fight Club,
+Kane has Neil's face, and nobody else talks to him. So **don't try to hide it.** Play it
+as dramatic irony: the player knows before Neil does, and spotting the hints is the
+fun. The real twist comes after that reveal (Act 4): **who Kane is, and who was
+driving.**
+
+Keep it away from a beat-for-beat Fight Club too. The sparring is two men behind some
+garages, not a club. The bonding is driving fast, not fighting. And the second half is
+about a brother, not an anarchist.
 
 ## The truth (what the player doesn't know yet)
 
@@ -27,144 +32,172 @@ Club, they've got the same face, and they live in the same flat. You can't hide 
 
 ## The cast
 
-| | Who | First mission |
-|---|---|---|
-| **Neil** | Timid. Works at Hollis Local. Pays two rents. | 1 |
-| **Kane** | Neil being Danny. Red jacket. | 2 |
-| **Dodgy Dave** | Small-time. Went to Danny's funeral, so Kane scares him stiff. | 2 |
-| **Kev** | Neil's neighbour. Nosy, harmless, always losing his cat. | 6 |
-| **Tully** | Runs the lock-ups. Danny owed him. He knows exactly who Kane is and uses him anyway. The villain. | 8 |
-| **Lou** | Neil and Danny's sister. A nurse. She's been covering for Neil for two years. | 9 |
-| **The sergeant** | Calls him "Mr Kane". Correct, as it turns out. | 13 |
+| | Who |
+|---|---|
+| **Neil** | Timid. Works nights at Hollis Local. Lives alone on Walmer Road. |
+| **Kane** | Turns up out of an alley in a red jacket and becomes his best mate. Actually Neil being Danny. |
+| **Dodgy Dave** | Small-time. Went to Danny's funeral, so the man who decks him outside The Anchor scares him stiff. |
+| **Kev** | Neil's neighbour. Nosy, harmless, always losing his cat. |
+| **Tully** | Runs the lock-ups. Danny owed him. He knows exactly what's going on with Neil and uses it anyway. The villain. |
+| **Lou** | Neil and Danny's sister. A nurse. She's been covering for Neil for two years. |
+| **The sergeant** | Calls him "Mr Kane". Correct, as it turns out. |
 
 ## Systems the missions lean on
 
 All of these belong to the **body**, like the wanted level already does:
 
-- **Wallet.** One shared pot of money. Neil earns it and Kane spends it. Neil keeps
-  finding it short and doesn't know why. Cheap to build, and it's a hint every time.
-- **Grudges.** Anyone Kane beats up remembers the face. If Neil walks past them later,
-  they flinch, swear at him or leg it. Start with named people, then add pedestrians.
-- **Blackouts** get more frequent through the story. In Act 3 they turn into a timed
-  tug of war.
+- **Wallet.** One shared pot of money. Neil earns it and Kane spends it.
+- **Grudges.** Anyone Kane beats up remembers the face, and has a go at Neil later.
+- **Enemies only fight the active character.** This is already true in the code:
+  `npc_thug.gd` asks the switcher who's active and only swings at them. In the buddy
+  phase it's a hint: nobody ever throws a punch at Kane while you're playing Neil.
+- **Two kinds of switching.** In Act 1 it's a quick whip-pan between two people
+  standing next to each other. From Act 2 it's the sky-cam across town.
+- **Neil's punch grows.** Each sparring session with Kane bumps Neil's punch up a
+  notch. He's learning Kane's moves, which were always his own moves. It pays off in
+  Act 4.
 
-## Act 1: Two lives (the slice, already built)
+## Act 1: The Meeting (the new slice)
 
-| # | Mission | Who | What you do |
-|---|---|---|---|
-| 1 | **Another Tuesday** | Neil | Wander the flat. Press Tab. |
-| 2 | **Collecting** | Kane | Find Dave outside The Anchor and fight him. |
-| 3 | **Motor** | Kane | Nick the silver hatchback on Walmer Road and dump it at the lock-ups. Forced blackout. |
-| 4 | **Who Took It** | Neil | Kev saw "a nutter in a red jacket". Find the car and drive it home. Your knuckles are bleeding. |
+Neil starts alone. Kane walks into his life as a separate person you can see, and he
+stays beside you for the whole act.
 
-## Act 2: The overlap gets closer
+**1. Late Shift (Neil).** Clock off at Hollis Local on Fratton Road. Drive down to
+Albert Road for a takeaway with the 30 mph limiter on. Teaches walking and driving.
 
-**5. Delivery Boy (Neil).** Hollis Local gives Neil a delivery round: four drops,
-on a timer, with a damage meter for the eggs. The 30 mph limiter makes the timer
-tight, so you have to pick your route. *New: timed deliveries.* The last drop is
-**Flat 2B, Napier Road**. Nobody answers, but the door's open. You leave the bag on
-the mat.
-> Overlap: mission 7 opens with Kane finding shopping on his doormat. "Didn't order this."
+**2. The Anchor (Neil, then Kane).** Dodgy Dave and two mates are blocking the pavement
+outside The Anchor and start on Neil over a scraped bumper. You can try fighting, but
+Neil's punches barely land and you go down. Before Dave can kick him, **Kane steps out
+of the alley** in the red jacket. The camera stays tight so you don't get a good look
+at his face. **First switch:** a whip-pan snap to Kane, who floors Dave in two hits.
+As Dave gets up he stares at Kane like he's seen a ghost.
+Kane: "Come on, mate. Let's get a pint."
+Inside, Neil orders two pints. The barman puts down one: "Just the one, yeah, Neil?"
+Kane's already in the corner booth with a glass.
 
-**6. Kev's Cat (Neil, optional).** Kev's lost Biscuit again. Search the back alleys
-of Walmer Road. It's a breather and teaches the alley shortcuts you'll need for
-mission 12. Biscuit hisses at you, which it never used to do.
+**3. Lessons (both).** Kane takes Neil out on the seafront at night. "Go on. Faster."
+Neil's capped at 30, so switch to Kane to drive. Look across and the passenger seat
+is empty, or Neil's asleep against the window. He wakes up when you switch back. Kane
+drives like a lunatic but **always brakes for one corner by the Castle**, and won't
+say why. Kane's driving raises heat, so switch back to Neil to cruise past the police.
+> The bonding activity is Kane making Neil go faster, which is exactly what Danny did
+> the night he died. The game is setting up the finale from mission 3.
 
-**7. Debts (Kane).** Tully's introduction. He sends Kane round Albert Road to
-collect from three people, and each plays differently:
-- One **runs**, so you chase him on foot. *New: foot chases.*
-- One has **two mates**, so you fight three at once.
-- One pays straight away, white as a sheet: "I thought you were... sorry. Sorry."
+**4. Sparring (both, repeatable).** Kane trains Neil behind the Orchard Road lock-ups,
+one on one. Tully's lads lean on the shutters and laugh. You assume it's because
+Neil's getting battered. Each session, Neil's punch gets a little better.
 
-Your wallet goes up. Then Kane spends half of it in The Anchor.
-> Overlap: these three hold grudges. They'll turn up again on Neil's delivery rounds.
+**5. Two on Three (both).** Dave's back with mates. It's a proper street brawl with
+both of you, snapping between them. Watch closely and nobody ever swings at whoever
+you're not playing. Win, and Kane says: "Told you, mate."
 
-**8. Matchday (Neil).** Lou turns up with two tickets to Fratton Park. Walk there with
-her through the crowd. At the turnstile, Neil's ticket reads **D. KANE**. Afterwards
-in the pub, a lad from mission 7 squares up to Neil. **You can't win this.** Neil
-hits like a wet flannel. Walk away, or get knocked out. Either way it ends in a
-blackout.
-> Pays off the existing "knocked out = blackout" rule.
+**6. Home (Neil).** Drive home. Kane gets out on Albert Road: "See you tomorrow,
+Neily." Kev's on the doorstep at Walmer Road: "Who were you shouting at out there?"
+**End of the slice.**
 
-**9. Afters (Kane).** You wake up as Kane, mid-fight, outside the same pub. He wins.
-Heat goes to 2, so lose the police on foot and get back to Napier Road.
+## Act 2: The Drift
 
-**10. Tail (Kane).** Tully wants to know who's been asking about him round the lock-ups.
-Follow a small blue car across town without being spotted. *New: tailing.* It
-parks on **Walmer Road**. A woman gets out and lets herself into **Neil's flat** with
-her own key. Kane stops dead. The bark is just: "**Lou?**"
-> Why does Kane know Neil's sister? This is the biggest hint before the midpoint.
+**7. Flood (Neil).** The first blackout. Neil wakes up to the bath overflowing and the
+ceiling down in Kev's flat below. He doesn't remember running it. The landlord evicts
+him on the spot.
 
-**11. Tidy Up (Neil).** Lou's coming round tonight. Tidy the flat before she arrives:
-pick up five things. One is in the washing basket: **a red jacket**. You choose
-whether to hang it up or bin it. If you bin it, Kane wears a hoodie until mission 15,
-when the jacket turns up again on Napier Road anyway.
+**8. Napier Road (both).** Kane takes Neil to his "squat": Flat 2B, Napier Road, the
+same layout as Neil's old flat but damp and trashed. The second bedroom is **locked**.
+Kane: "Leave that one." There's a letter on the mat addressed to **"Mr Kane"**, so you
+read it as Kane's post. The electric's paid by a standing order. If you look at the
+statement, it's from Neil's account.
+> This becomes the hub. The locked door sits there for the rest of the game.
 
-**12. Night Shift (Neil).** Work the till at Hollis Local. Serve people, restock, and
-chase off a shoplifter. You won't catch them, because Neil is slow, and that's the
-joke. Halfway through the shift there's a **forced blackout.**
+From here **Kane stops hanging around.** He's out on "errands", and Tab becomes the
+sky-cam switch across town, because Neil thinks Kane's off doing his own thing.
 
-**13. The Till (Kane).** You wake up as Kane, *in the same shop*, with a balaclava in
-your hand and Tully's voice in your ear. Empty the till and get out. Heat 3 is
-guaranteed, so this is the first proper **getaway drive**. Lose them, and the game
-cuts to black.
-> Neil comes round in a cell, still in his Hollis Local uniform. The sergeant says:
-> "Again, Mr Kane?"
+**9. Errands (Kane).** Tully gives Kane a list of people who owe money round Albert
+Road. One runs (a foot chase), one has mates (a fight), and one pays straight away,
+white as a sheet: "I thought you were... sorry. Sorry." The wallet goes up, then Kane
+spends half of it in The Anchor.
 
-### Midpoint: 14. Footage (Neil)
+**10. Delivery Boy (Neil).** A Hollis Local delivery round: timed drops with a damage
+meter for the eggs. One customer is a man from mission 9. He slams the door on Neil.
+The wallet's short again.
 
-Neil's manager makes him watch the CCTV "to see who did this to us". **You scrub
-through it yourself**: A and D to rewind and fast-forward, looking for the frame where
-the robber's face is visible. *New: CCTV scrubbing.* He takes off the balaclava and
-looks up, and it's Neil's face.
+**11. Matchday (Neil).** Lou turns up with two tickets to Fratton Park. The ticket at
+the turnstile reads **D. KANE**. Afterwards, one of Dave's mates squares up to Neil in
+the pub. Neil's better than he was, but not enough. Get knocked out and you black
+out...
 
-Press Tab, and for the first time **it doesn't work.** Both names glitch over each
-other on the HUD.
+**12. Afters (Kane).** ...and wake up as Kane outside the same pub, mid-fight. Win it,
+then lose the police.
 
-## Act 3: Who's real?
+**13. Tail (Kane).** Tully wants to know who's been asking about him. Follow a small
+blue car without being spotted. It parks outside Neil's old place on Walmer Road and a
+woman goes up to see Kev about the flood. Kane stops dead: "**Lou?**"
+> Why does Kane know Neil's sister?
 
-Tab still works after this, but blackouts come much more often, and Kane starts taking
-control *during Neil's missions*.
+**14. Night Shift (Neil).** Work the till at Hollis Local. You get a forced blackout
+mid-shift...
 
-**15. Flat 2B (Neil).** Drive to Napier Road as Neil for the first time. The key's on
-his ring and always has been. Explore the flat. It's the same layout as his, but the
-second bedroom has been kept exactly as it was. Find four things:
+**15. The Till (Kane).** ...and you're Kane, in the same shop, holding a balaclava.
+Empty the till and get away with heat 3.
+
+**16. The Overlap (Neil).** Neil wakes up in Flat 2B with split knuckles, and his car's
+gone. This is the current slice's car-theft mission moved here, and most of the code
+gets reused. Kev rings: he saw Neil "screaming at thin air outside The Anchor".
+
+## Act 3: "Why do people think I'm you?"
+
+**17. Gunwharf (Kane).** Tully's job: torch a debt collector's car near Gunwharf.
+Petrol can, lighter, and a getaway with heat 3.
+
+**18. Custody (Neil).** Neil gets nicked on Winston Churchill Avenue. The sergeant
+doesn't bother asking about anyone else. On the monitor behind the desk is a CCTV
+still: **Neil, in the red jacket, holding the petrol can. Alone.** "Sign here, Mr
+Kane."
+
+**19. Walk Home (Neil).** Walk back to Napier Road in the rain. Every press of Tab now
+snaps the sky-cam to a scene from earlier, **replayed without Kane in it**:
+- Outside The Anchor: Neil decking Dave on his own.
+- In the car: Neil driving like a maniac, talking to an empty passenger seat.
+- At the lock-ups: Neil shadowboxing alone while Tully's lads wet themselves laughing.
+  *That's* what they were laughing at.
+
+Build these as short staged scenes on the real locations, not a replay system.
+
+**20. The Sofa (both).** Kane is sitting on the sofa in Flat 2B, smoking. Walk at him.
+Every time you try to grab or hit him, control snaps between the two of you, faster
+and faster, until the two models merge into one. Neil is alone in the flat, and
+blue lights are flashing on the street below. Get out with heat 3.
+
+## Act 4: Danny
+
+There's **no Tab any more**. The one character wears the red jacket over the Hollis
+Local polo, and Kane only comes back through blackouts, which happen more and more often.
+
+**21. The Locked Room (Neil).** Kick the bedroom door in. You can do it now because
+Neil's punch is as strong as Kane's, which is the payoff for all that sparring. Inside
+is a room kept exactly as it was. Find four things:
 - a photo of two brothers at Fratton Park
 - Danny's season ticket
 - a newspaper cutting: "Southsea man, 27, dies in seafront crash". It doesn't name the driver.
-- the red jacket on the back of the door
+- an empty coat hook where the red jacket used to hang
 
-The hall mirror shows the jacket on you for one frame.
+**22. Dave Talks (Neil).** Dave panics and runs, so chase him down Albert Road. When
+you catch him he cracks: *"You're Danny's brother. You've been walking round in his
+jacket for two years, and Tully's been selling tickets to watch."* If you were nasty
+to Dave in free roam, he's harder to catch and won't say as much.
 
-**16. Dave Talks (Neil).** Neil goes looking for Dave, and Dave panics and runs.
-Chase him as **Neil**. You're slow, but Dave's knackered too, so it's a comedy chase
-down Albert Road. When you catch him he cracks: *"You're Danny's brother. You've
-been walking round in his jacket for two years, and Tully's been laughing at you."*
-> If you've been nasty to Dave as Kane (mission 2, plus any free-roam hassle),
-> he's harder to catch and won't say as much.
+**23. Lift Home (Neil, then Kane).** Pick Lou up after her shift. She tells him about
+Danny as you drive, but she won't say who was driving. On Clarence Esplanade comes a
+**forced blackout**. You're Kane, at the wheel, with Lou in the passenger seat and no
+limiter. Lou: "Not again. Please, not again." The mission only ends if you slow down
+and stop.
 
-**17. Lift Home (Neil, then Kane).** Pick Lou up after her shift and drive her home
-along the seafront. She tells him about Danny in barks as you drive, but won't say
-who was driving. On Clarence Esplanade comes a **forced blackout**. You're Kane
-now, still driving, with **Lou in the passenger seat** and no limiter. Lou: "Not
-again. Please, not again." The mission only ends if you slow down and stop. Floor
-it and Lou grabs the wheel, and you get a fail screen and a retry.
-> A rehearsal for the finale. The player learns that braking can be the brave thing.
+**24. Last Job (both).** Tully's big one: load a van at the lock-ups and torch the
+place. He calls you **"Danny"** by mistake. Then the tug of war starts: control flips
+every 20 to 30 seconds. When Kane's driving, the waypoint is Tully's drop at the ferry
+terminal. When Neil's driving, it's the nick. Whoever's at the wheel when you arrive
+decides whether Tully gets arrested or gets paid.
 
-**18. Last Job, part 1 (Kane).** Tully's big one: load a van with knocked-off gear
-at the lock-ups, then torch the place for the insurance. When you arrive he calls
-you **"Danny"** by mistake. Load the van as the tug of war starts: **control flips
-between Neil and Kane every 20 to 30 seconds** whether you like it or not.
-
-**19. Last Job, part 2 (both).** Drive the van out. When Kane's in control, the waypoint
-is Tully's drop at the ferry terminal. When Neil's in control, it's the nick on
-Winston Churchill Avenue. Whoever is driving when you reach one of them decides it:
-- **The nick:** Tully gets arrested. The sergeant: "Didn't think you had it in you,
-  Mr Kane."
-- **The drop:** Tully gets paid, Kane gets a cut, and the wallet gets fat. Tully owns
-  you from now on, so his barks turn up in the ending.
-
-## Finale: 20. Clarence Esplanade (Neil and Kane)
+## Finale: 25. Clarence Esplanade (Neil and Kane)
 
 One last drive along the seafront, at night, in the rain, past the Castle. Same car,
 same route. **There's no switching.** The jacket on the model is half red and half beige.
@@ -175,7 +208,9 @@ same route. **There's no switching.** The jacket on the model is half red and ha
   passenger seat of the night two years ago, and the driver turns to look at you. It's
   Neil. That's the second twist.
 - **Ending A, "Let him go":** stop the car before the corner. Neil gets out and walks
-  to the sea wall, and Kane walks the other way down the prom. The HUD shows one name:
+  to the sea wall, and **Kane gets out of the passenger side**. It's the first time
+  since Act 3 you've seen him as a separate person, like in the buddy phase. He walks
+  the other way down the prom without looking back. The HUD shows one name:
   **NEIL KANE.** Free roam carries on, Tab does nothing any more, and the limiter's gone.
   He can drive normally now.
 - **Ending B, "Keep him":** you take the corner flat out and make it this time. Kane
@@ -201,29 +236,40 @@ These pay into the shared wallet and keep the overlap going between story missio
 
 | Where | What it means |
 |---|---|
-| The sergeant calls you "Mr Kane" (slice, 13) | It's just your surname. |
-| Neil's 30 mph limiter | He's been scared of speed since the crash. |
-| Both flats are Flat 2B with the same mug and poster | Napier Road was the flat the brothers shared. |
-| Dave's fear (2, 16) | He went to Danny's funeral. |
-| Shopping on Kane's mat (5, 7) | Neil delivered it to his own door. |
-| "I thought you were..." (7) | ...dead. |
-| D. KANE on the ticket (8) | Danny's season ticket. |
-| "Lou?" (10) | Kane knows her because Danny's her brother too. |
+| Dave stares at Kane like he's seen a ghost (2) | He went to Danny's funeral. |
+| "Just the one, yeah, Neil?" (2) | There's only one of you at the bar. |
+| Empty passenger seat, or Neil asleep (3) | There's only one of you in the car. |
+| Kane brakes for one corner by the Castle (3) | The crash site. |
+| Tully's lads laughing at the sparring (4, 19) | Neil is boxing thin air. |
+| Nobody swings at the other one (5) | There's only one of you in the fight. |
+| "Who were you shouting at?" (6) | Kev only saw Neil. |
+| Letter to "Mr Kane" on the Napier Road mat (8) | It's Neil's post. Kane is his surname. |
+| Neil's account pays Kane's electric (8) | It's been Neil's flat all along: the brothers' flat. |
+| "I thought you were..." (9) | ...dead. |
 | The wallet always being short | Kane spends what Neil earns. |
-| Kane braking for one corner on the seafront runs | The crash site. |
+| D. KANE on the ticket (11) | Danny's season ticket. |
+| "Lou?" (13) | Danny's her brother too. |
+| The sergeant's "Mr Kane" | Just his name. |
+| Neil's 30 mph limiter | He's been scared of speed since the crash. |
 
 ## Build order
 
-1. **Shared wallet + grudges.** Small, systemic, and they make every later mission
-   hint for free.
-2. **Missions 5 to 9.** These need: a delivery timer, foot chases, Tully and Lou as
-   NPCs, and a crowd at Fratton Park (it can be a small one).
-3. **Missions 10 to 14.** These need: tailing AI on the road graph, the shop interior,
-   a cell, and the CCTV scrubber.
-4. **Act 3.** These need: a passenger NPC in the car, a van, and the timed tug of war
-   (the blackout code is most of it).
-5. **The finale last.** It's the most expensive part and depends on everything else
-   feeling right.
+1. **Rework the slice (missions 1 to 6).** New things needed:
+   - a follower AI that walks beside you and fights
+   - a passenger seat in the car, including Neil "asleep" in it
+   - the whip-pan switch between two people standing close together
+   - Kane hidden from the world: NPCs act as though only the active character exists
+     (Dave's targeting already works this way)
+   - sparring that bumps Neil's punch up
 
-The current `mission_manager.gd` is one long list of steps. Before mission 5 it wants
-splitting into one mission per file, with a shared runner, so the steps stop piling up.
+   The current sky-cam switch, blackouts and car theft aren't wasted: they move to Act 2.
+2. **Wallet and grudges.** Small and systemic, and they make every later mission drop
+   hints without extra work.
+3. **Act 2 (7 to 16).** New things: the flood, the Napier Road hub with its locked door,
+   a delivery timer, foot chases, Tully, Lou, tailing, the shop interior.
+4. **Act 3 (17 to 20).** New things: a car fire, the custody scene, the staged flashback
+   scenes, the merge.
+5. **Act 4 and the finale last.**
+
+The current `mission_manager.gd` is one long list of steps. Before any of this it wants
+splitting into one mission per file, with a shared runner.
