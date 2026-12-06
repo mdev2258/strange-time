@@ -32,7 +32,7 @@ func _ready() -> void:
     _pitch_node.add_child(spring)
     camera = Camera3D.new()
     camera.fov = 70.0
-    camera.far = 600.0
+    camera.far = 4500.0
     spring.add_child(camera)
     camera.make_current()
 

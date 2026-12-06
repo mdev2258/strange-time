@@ -1,5 +1,13 @@
 # Credits
 
+## Map: OpenStreetMap (ODbL)
+Portsmouth (Southsea, Fratton, Old Portsmouth, Gunwharf) is built from
+**© OpenStreetMap contributors**, available under the
+[Open Database Licence](https://www.openstreetmap.org/copyright). The roads and
+buildings in `assets/map/pompey.glb` and `data/pompey.json` are a derived database,
+also under the ODbL. It's been squashed to 60% across and has made-up terraces
+added where OSM has no building outlines.
+
 ## Textures: Poly Haven (CC0)
 All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but they deserve it.
 

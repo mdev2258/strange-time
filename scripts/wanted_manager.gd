@@ -4,6 +4,7 @@ extends Node
 ## Police spawn around whoever's active, on the nearest road. Stay out of sight
 ## of them for long enough and the heat drops a level.
 
+const PompeyMap := preload("res://scripts/pompey_map.gd")
 const Police := preload("res://scripts/police.gd")
 
 const MAX_HEAT := 3
@@ -106,18 +107,15 @@ func _process(delta: float) -> void:
 
 
 func _spawn_officer(centre: Vector3) -> void:
-    var angle := _rng.randf() * TAU
-    var p := centre + Vector3(cos(angle), 0.0, sin(angle)) * _rng.randf_range(38.0, 50.0)
-    # Snap onto the nearest road so nobody spawns inside a house.
-    var road_x := roundf(p.x / 50.0) * 50.0
-    var road_z := roundf(p.z / 50.0) * 50.0
-    if absf(p.x - road_x) < absf(p.z - road_z):
-        p.x = road_x + _rng.randf_range(-3.0, 3.0)
+    # Somewhere on a real road 38-50 m away, so nobody spawns inside a house.
+    var spot := PompeyMap.random_road_spot(Vector2(centre.x, centre.z), 38.0, 50.0, _rng)
+    var p: Vector3
+    if spot.is_empty():
+        var angle := _rng.randf() * TAU
+        var q := PompeyMap.nearest_road_point(Vector2(centre.x, centre.z) + Vector2(cos(angle), sin(angle)) * 45.0)
+        p = Vector3(q.x, 0.5, q.y)
     else:
-        p.z = road_z + _rng.randf_range(-3.0, 3.0)
-    p.x = clampf(p.x, -100.0, 100.0)
-    p.z = clampf(p.z, -100.0, 100.0)
-    p.y = 0.5
+        p = Vector3(spot[0].x, 0.5, spot[0].y)
 
     var cop = Police.new()
     cop.setup()

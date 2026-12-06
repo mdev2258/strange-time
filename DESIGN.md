@@ -16,8 +16,15 @@ The name is a Fight Club reference. The game is not about time.
     These get more frequent every time. Getting knocked out also triggers one.
 
 ## World
-- Grim British town (Portsmouth/Southsea energy): terraces, a pub, lock-ups, a corner shop,
-  a sea wall, constant drizzle.
+- **Actually Portsmouth.** Southsea, Fratton, Old Pompey and Gunwharf from
+  OpenStreetMap: the real street layout, squashed to 60% across so it's quicker to get
+  round (heights and road widths stay real, so it doesn't feel like a model village).
+  Terraces, the Spinnaker on the skyline, the seafront, constant drizzle.
+- Where OSM has no building outlines (a lot of Southsea), the map builder fills street
+  frontage with made-up terraced houses.
+- Story locations sit on real streets: Neil on Walmer Road, Kane on Napier Road, The
+  Anchor on Albert Road, Hollis Local on Fratton Road, the nick on Winston Churchill
+  Avenue, the lock-ups off Orchard Road.
 - **End goal:** full open world. **Plan:** grow it outward from the vertical slice.
 - **Engine:** Godot 4, third-person camera, realistic-ish art eventually. Greybox until
   the mechanics feel right. If we use asset packs, keep them to one consistent source.
@@ -27,8 +34,8 @@ The name is a Fight Club reference. The game is not about time.
 - **No dialogue system or clue items.** Hints come from:
   - **The environment:** both flats share the same layout, mug, stain, poster and
     "Flat 2B" door sign.
-  - **Mission design:** missions overlap. Kane is told to steal a car on Mill Road;
-    Neil's car is stolen from outside his flat on Mill Road.
+  - **Mission design:** missions overlap. Kane is told to steal a car on Walmer Road;
+    Neil's car is stolen from outside his flat on Walmer Road.
   - (Plus a few one-line barks, a glitchy blackout screen, and the clock jumping.)
 
 ## Wanted level (shared)
@@ -47,7 +54,7 @@ The name is a Fight Club reference. The game is not about time.
 1. Neil at home. Nothing ever happens. Switch to Kane.
 2. Kane goes to The Anchor to collect from Dodgy Dave.
 3. Dave's skint. Fight.
-4. Dave points Kane at a car on Mill Road. Kane takes it.
+4. Dave points Kane at a car on Walmer Road. Kane takes it.
 5. Kane dumps it at the lock-ups, then **forced blackout**.
 6. Neil wakes up and his car's gone. Kev saw "a nutter in a red jacket, built just like you".
 7. Neil finds it at the lock-ups and drives it home.
@@ -60,5 +67,5 @@ Max + Claude.
 - Tune car handling and the camera once you've actually played it.
 - Proper character models and animation (Mixamo-style rig).
 - Police cars that chase you, and traffic.
-- Second district.
+- North of Fratton (Kingston, North End, the harbour) if the map needs to grow.
 - More hint layers: mirrors, CCTV, shop owners who recognise "both" of you.

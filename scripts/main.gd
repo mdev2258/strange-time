@@ -16,7 +16,11 @@ const MissionManager := preload("res://scripts/mission_manager.gd")
 const WantedManager := preload("res://scripts/wanted_manager.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 
-const PEDS_PER_BLOCK := 3
+const PompeyMap := preload("res://scripts/pompey_map.gd")
+
+const PED_COUNT := 24        # people out walking near whoever you're playing
+const PED_SPAWN := Vector2(35.0, 90.0)
+const PED_DESPAWN := 130.0
 
 var neil = null
 var kane = null
@@ -30,6 +34,8 @@ var police_car = null
 var wanted = null
 var environment: Environment
 var high_graphics := true
+var _ped_rng := RandomNumberGenerator.new()
+var _ped_timer := 0.0
 
 
 func _ready() -> void:
@@ -43,7 +49,7 @@ func _ready() -> void:
     car = Car.new()
     car.name = "Hatchback"
     car.position = locs["car_spawn"]
-    car.rotation = Vector3(0.0, PI * 0.5, 0.0)
+    car.rotation = Vector3(0.0, locs.get("car_rot", 0.0), 0.0)
     car.setup(Color(0.66, 0.68, 0.7))
     add_child(car)
 
@@ -51,12 +57,13 @@ func _ready() -> void:
     police_car = Car.new()
     police_car.name = "PoliceCar"
     police_car.position = locs["police_car_spawn"]
-    police_car.rotation = Vector3(0.0, PI * 0.5, 0.0)
+    police_car.rotation = Vector3(0.0, locs.get("police_car_rot", 0.0), 0.0)
     police_car.plate = "HN07 PLC"
     police_car.setup(Color(0.9, 0.9, 0.92), true)
     add_child(police_car)
 
-    _spawn_pedestrians(locs["ped_blocks"])
+    _ped_rng.seed = 2602
+    _top_up_pedestrians(neil.global_position if neil.is_inside_tree() else locs["neil_spawn"], Vector2(6.0, 80.0))
 
     dave = Thug.new()
     dave.name = "DodgyDave"
@@ -125,15 +132,37 @@ func _spawn_character(data: Dictionary, at: Vector3):
     return c
 
 
-func _spawn_pedestrians(blocks: Array) -> void:
-    var rng := RandomNumberGenerator.new()
-    rng.seed = 2602
-    for centre in blocks:
-        var c: Vector3 = centre
-        for i in range(PEDS_PER_BLOCK):
-            var ped = Pedestrian.new()
-            ped.setup(c, rng)
-            add_child(ped)
+func _process(delta: float) -> void:
+    _ped_timer -= delta
+    if _ped_timer > 0.0 or switcher == null:
+        return
+    _ped_timer = 1.0
+    var active = switcher.get_active()
+    if active == null:
+        return
+    var centre: Vector3 = active.global_position
+    for p in get_tree().get_nodes_in_group("pedestrians"):
+        if (p as Node3D).global_position.distance_to(centre) > PED_DESPAWN:
+            p.queue_free()
+    _top_up_pedestrians(centre, PED_SPAWN)
+
+
+## Keep PED_COUNT people about, spawning them on pavements out of the way.
+func _top_up_pedestrians(centre: Vector3, ring: Vector2) -> void:
+    var have := 0
+    for p in get_tree().get_nodes_in_group("pedestrians"):
+        if not p.is_queued_for_deletion():
+            have += 1
+    var tries := 0
+    while have < PED_COUNT and tries < PED_COUNT * 2:
+        tries += 1
+        var spot := PompeyMap.random_road_spot(Vector2(centre.x, centre.z), ring.x, ring.y, _ped_rng, true)
+        if spot.is_empty():
+            continue
+        var ped = Pedestrian.new()
+        ped.setup(spot, _ped_rng)
+        add_child(ped)
+        have += 1
 
 
 func _on_hurt(who, _amount) -> void:

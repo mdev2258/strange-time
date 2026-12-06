@@ -1,18 +1,23 @@
 extends RefCounted
-## The town. Roads every 50 m in a 4x4 grid of blocks. Most blocks are terraced
-## houses; a few special blocks hold the story locations. Returns a Dictionary of
-## named positions the missions use (plus the Environment, for the F3 toggle).
+## Pompey. Southsea, Fratton and Old Portsmouth from OpenStreetMap, squashed to
+## 60% across (heights and road widths kept), built offline by
+## tools/pompey/build_map.py into assets/map/pompey.glb + data/pompey.json.
 ##
-## Rendering: anything static and non-interactive goes into MultiMeshes (one
-## draw call per material) via _batch(). Collision is separate, invisible bodies.
-## Flats are the exception: they're built from real nodes so they can be messy.
+## This script loads that, dresses it (materials, sea, lamps, the Spinnaker) and
+## builds the story buildings on the plots the map builder cleared for them.
+## Returns a Dictionary of named positions the missions use (plus the
+## Environment, for the F3 toggle).
 ##
 ## Hints planted here (keep them subtle when adding art later):
 ##  - Neil's flat and Kane's flat are built by the SAME function: same layout,
 ##    same red mug, same stain on the floor, same poster, both "Flat 2B".
-##  - The car Kane is told to nick on "Mill Road" is parked outside Neil's door.
+##  - The car Kane is told to nick on Walmer Road is parked outside Neil's door.
 
 const RoadShader := preload("res://shaders/road.gdshader")
+const BuildingShader := preload("res://shaders/building.gdshader")
+const PompeyMap := preload("res://scripts/pompey_map.gd")
+const LampLights := preload("res://scripts/lamp_lights.gd")
+const MAP_SCENE := "res://assets/map/pompey.glb"
 
 ## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
 const TEX_DIR := "res://assets/textures/"
@@ -26,12 +31,9 @@ const TEX_SIZES := {
     "concrete_pavement_02": 1.8, "roof_slates_03": 3.0,
 }
 
-const SPACING := 50.0
-const ROAD_W := 10.0
-const BLOCK_HALF := 20.0
-const PAVEMENT := 2.0
+const SEA_LEVEL := -0.55
+const SEA_FLOOR := -1.7
 
-# Tints multiplied over the textures, so each street isn't identical.
 const BRICKS := [
     Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.85), Color(0.8, 0.75, 0.72),
     Color(1.0, 0.92, 0.82), Color(0.88, 0.82, 0.8),
@@ -40,18 +42,8 @@ const RENDERS := [
     Color(1.0, 0.97, 0.88), Color(0.95, 0.95, 0.95), Color(0.85, 0.93, 0.88),
     Color(0.86, 0.9, 1.0), Color(1.0, 0.88, 0.85),
 ]
-const DOORS := [
-    Color(0.45, 0.07, 0.07), Color(0.08, 0.14, 0.32), Color(0.08, 0.22, 0.14),
-    Color(0.05, 0.05, 0.05), Color(0.82, 0.82, 0.78), Color(0.4, 0.3, 0.1),
-]
-const LIT_WINDOWS := [
-    Color(1.0, 0.78, 0.45), Color(1.0, 0.85, 0.6), Color(0.55, 0.65, 1.0), Color(1.0, 0.6, 0.35),
-]
-const PAVING := Color(0.45, 0.45, 0.46)
-const ASPHALT := Color(0.11, 0.11, 0.12)
 const HEDGE := Color(0.13, 0.22, 0.11)
 const PEBBLEDASH := Color(1.0, 0.96, 0.85)
-const SLATE := Color(0.16, 0.17, 0.2)
 const WHITE_PAINT := Color(0.85, 0.85, 0.82)
 const DARK_GLASS := Color(0.06, 0.07, 0.09)
 const IRON := Color(0.12, 0.12, 0.13)
@@ -64,11 +56,11 @@ var environment: Environment
 var _mats := {}
 var _wall_mats := {}
 var _batches := {}
-var _ped_blocks: Array = []
 var _unit_box := BoxMesh.new()
 var _unit_cyl := CylinderMesh.new()
 var _unit_sphere := SphereMesh.new()
 var _unit_prism := PrismMesh.new()
+var _pave_h := 0.12
 
 
 func build(parent: Node3D) -> Dictionary:
@@ -79,18 +71,399 @@ func build(parent: Node3D) -> Dictionary:
     _unit_cyl.height = 1.0
     _unit_cyl.top_radius = 0.5
     _unit_cyl.bottom_radius = 0.5
+    PompeyMap.load_data()
+    _pave_h = PompeyMap.pave_h()
 
     _environment()
-    _ground()
-    _roads()
+    _map()
+    _sea()
+    _map_edges()
     _street_lamps()
-    _blocks()
-    _boundary()
+    _spinnaker(PompeyMap.v2(PompeyMap.data["landmarks"]["spinnaker"]))
+    _isle_of_wight()
+
+    _neil_home()
+    _kane_home()
+    _pub()
+    _shop()
+    _police_station()
+    _garages()
     _flush_batches()
 
-    locations["ped_blocks"] = _ped_blocks
     locations["environment"] = environment
     return locations
+
+
+# ================================================================ the map
+
+## The big glb: ground, kerbs, sea wall, buildings and roofs in 200 m chunks.
+## Materials come in as named placeholders; swap in the real ones here.
+func _map() -> void:
+    var scene: PackedScene = load(MAP_SCENE)
+    if scene == null:
+        push_error("Missing %s - run tools/pompey/build_map.py" % MAP_SCENE)
+        return
+    var map := scene.instantiate()
+    map.name = "Pompey"
+    root.add_child(map)
+    var mats := _map_materials()
+    var shadowless := ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"]
+    for mi in map.find_children("*", "MeshInstance3D", true, false):
+        var m := mi as MeshInstance3D
+        var ground := true
+        for i in range(m.mesh.get_surface_count()):
+            var key := _surface_key(m.mesh, i)
+            if mats.has(key):
+                m.set_surface_override_material(i, mats[key])
+            if not key in shadowless:
+                ground = false
+        if ground:
+            m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        m.visibility_range_end = 1000.0
+
+
+func _surface_key(mesh: Mesh, i: int) -> String:
+    var mat := mesh.surface_get_material(i)
+    if mat != null and mat.resource_name != "":
+        return mat.resource_name
+    return (mesh as ArrayMesh).surface_get_name(i) if mesh is ArrayMesh else ""
+
+
+func _map_materials() -> Dictionary:
+    var road := ShaderMaterial.new()
+    road.shader = RoadShader
+    road.set_shader_parameter("asphalt_albedo", load(_tex_path(TEX_ASPHALT, "diff")))
+    road.set_shader_parameter("asphalt_normal", load(_tex_path(TEX_ASPHALT, "nor_gl")))
+    road.set_shader_parameter("asphalt_rough", load(_tex_path(TEX_ASPHALT, "rough")))
+    road.set_shader_parameter("tile_size", TEX_SIZES[TEX_ASPHALT])
+    road.set_shader_parameter("puddle_noise", _noise_texture(0.035))
+
+    var walls := ShaderMaterial.new()
+    walls.shader = BuildingShader
+    walls.set_shader_parameter("brick_albedo", load(_tex_path(TEX_BRICK, "diff")))
+    walls.set_shader_parameter("brick_normal", load(_tex_path(TEX_BRICK, "nor_gl")))
+    walls.set_shader_parameter("render_albedo", load(_tex_path(TEX_RENDER, "diff")))
+    walls.set_shader_parameter("render_normal", load(_tex_path(TEX_RENDER, "nor_gl")))
+    walls.set_shader_parameter("brick_size", TEX_SIZES[TEX_BRICK])
+    walls.set_shader_parameter("render_size", TEX_SIZES[TEX_RENDER])
+    walls.set_shader_parameter("ground", _pave_h)
+
+    var grass := _tex_mat(TEX_PAVING, Color(0.2, 0.3, 0.16), 1.0)
+    var water := _mat(Color(0.04, 0.06, 0.07), false, 1.6, 0.05)
+    var shingle := _tex_mat(TEX_PAVING, Color(0.5, 0.46, 0.4), 1.0)
+    var planks := _mat(Color(0.3, 0.22, 0.15), false, 1.6, 0.8)
+    return {
+        "road": road,
+        "pave": _tex_mat(TEX_PAVING, Color(0.85, 0.85, 0.85), 0.7),
+        "kerb": _mat(Color(0.55, 0.55, 0.54), false, 1.6, 0.7),
+        "grass": grass,
+        "water": water,
+        "rail": _mat(Color(0.2, 0.18, 0.16), false, 1.6, 0.95),
+        "beach": shingle,
+        "pier": planks,
+        "seawall": _tex_mat(TEX_RENDER, Color(0.55, 0.55, 0.53), 1.0),
+        "walls": walls,
+        "roof": _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8),
+        "roof_flat": _mat(Color(0.14, 0.14, 0.15), false, 1.6, 0.85),
+    }
+
+
+## The Solent: one big dark plane, and a floor under it so you can wade in.
+func _sea() -> void:
+    var sea := MeshInstance3D.new()
+    sea.name = "Sea"
+    var pm := PlaneMesh.new()
+    pm.size = Vector2(9000.0, 9000.0)
+    sea.mesh = pm
+    var water := StandardMaterial3D.new()
+    water.albedo_color = Color(0.05, 0.075, 0.085)
+    water.roughness = 0.06
+    water.metallic = 0.15
+    sea.material_override = water
+    sea.position = Vector3(0.0, SEA_LEVEL, 0.0)
+    sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(sea)
+
+    var b := PompeyMap.bounds()
+    var floor_body := StaticBody3D.new()
+    floor_body.name = "SeaBed"
+    var cs := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(b.size.x + 200.0, 2.0, b.size.y + 200.0)
+    cs.shape = shape
+    floor_body.add_child(cs)
+    floor_body.position = Vector3(b.get_center().x, SEA_FLOOR - 1.0, b.get_center().y)
+    root.add_child(floor_body)
+
+
+## Invisible walls where the map stops.
+func _map_edges() -> void:
+    var b := PompeyMap.bounds()
+    var c := b.get_center()
+    var h := 60.0
+    _collider_box(Vector3(c.x, h * 0.5 - 2.0, b.position.y - 0.5), Vector3(b.size.x + 2.0, h, 1.0))
+    _collider_box(Vector3(c.x, h * 0.5 - 2.0, b.end.y + 0.5), Vector3(b.size.x + 2.0, h, 1.0))
+    _collider_box(Vector3(b.position.x - 0.5, h * 0.5 - 2.0, c.y), Vector3(1.0, h, b.size.y + 2.0))
+    _collider_box(Vector3(b.end.x + 0.5, h * 0.5 - 2.0, c.y), Vector3(1.0, h, b.size.y + 2.0))
+
+
+# ================================================================ street lamps
+
+## Every lamp is a batched post; only the ones nearest the camera get a real
+## light (see lamp_lights.gd), otherwise it's thousands of OmniLights.
+func _street_lamps() -> void:
+    var steel := _mat(Color(0.2, 0.21, 0.22), false, 1.6, 0.5)
+    var glow := _mat(Color(1.0, 0.62, 0.28), true, 6.0)
+    var body := StaticBody3D.new()
+    body.name = "LampPosts"
+    root.add_child(body)
+    var post_shape := CylinderShape3D.new()
+    post_shape.radius = 0.09
+    post_shape.height = 5.2
+    var heads := PackedVector3Array()
+    for l in PompeyMap.data["lamps"]:
+        var p := Vector3(l[0], _pave_h, l[1])
+        var toward := Vector3(l[2], 0.0, l[3])
+        var rot := atan2(toward.x, toward.z)
+        var cs := CollisionShape3D.new()
+        cs.shape = post_shape
+        cs.position = p + Vector3.UP * 2.6
+        body.add_child(cs)
+        _batch(_unit_cyl, steel, _xf(p + Vector3.UP * 2.6, Vector3(0.16, 5.2, 0.16)), true)
+        _batch(_unit_cyl, steel, _xf(p + Vector3.UP * 0.3, Vector3(0.26, 0.6, 0.26)), true)
+        var arm_end := p + toward * 0.9 + Vector3.UP * 5.15
+        _batch(_unit_box, steel, _xf(p + toward * 0.45 + Vector3.UP * 5.15, Vector3(0.08, 0.08, 0.9), rot), true)
+        _batch(_unit_box, steel, _xf(arm_end + Vector3.UP * 0.05, Vector3(0.5, 0.12, 0.5), rot), true)
+        _batch(_unit_box, glow, _xf(arm_end - Vector3.UP * 0.04, Vector3(0.4, 0.05, 0.4), rot))
+        heads.append(arm_end - Vector3.UP * 0.3)
+    var lights = LampLights.new()
+    lights.name = "LampLights"
+    lights.positions = heads
+    root.add_child(lights)
+
+
+# ================================================================ landmarks
+
+## The Spinnaker Tower: 170 m, white, shaped like a sail. You can see it from
+## everywhere, which is the point.
+func _spinnaker(at: Vector2) -> void:
+    var t := Node3D.new()
+    t.name = "SpinnakerTower"
+    t.position = Vector3(at.x, 0.0, at.y)
+    t.rotation.y = 0.5
+    root.add_child(t)
+    var white := _mat(Color(0.92, 0.93, 0.95), false, 1.6, 0.35)
+    var steel := _mat(Color(0.75, 0.77, 0.8), false, 1.6, 0.3)
+    var glass := _mat(Color(0.25, 0.35, 0.45), true, 0.6, 0.1)
+    # Two curved white "booms" meeting at the top, and a straight mast.
+    var segs := 24
+    for side in [-1.0, 1.0]:
+        var prev := Vector3(side * 9.0, 0.0, 0.0)
+        for i in range(1, segs + 1):
+            var k := float(i) / segs
+            var y := k * 150.0
+            var bulge := sin(k * PI) * 22.0
+            var p := Vector3(side * 9.0 * (1.0 - k) + side * bulge * 0.25, y, bulge)
+            _strut(t, prev, p, 2.6 * (1.0 - k * 0.5), white)
+            prev = p
+    _strut(t, Vector3(0, 0, -4), Vector3(0, 170, 0), 1.4, steel)
+    # The sail: horizontal ribs between the booms.
+    for i in range(1, segs):
+        var k := float(i) / segs
+        var y := k * 150.0
+        var bulge := sin(k * PI) * 22.0
+        var a := Vector3(-9.0 * (1.0 - k) - bulge * 0.25, y, bulge)
+        var b := Vector3(9.0 * (1.0 - k) + bulge * 0.25, y, bulge)
+        _strut(t, a, b, 0.35, white)
+    # Viewing decks around 100-110 m.
+    for d in range(3):
+        var y := 100.0 + d * 5.5
+        _box(Vector3(0, y, 8.0), Vector3(20.0 - d * 3.0, 4.2, 12.0), Color.WHITE, false, false, t, 0.0, glass)
+        _box(Vector3(0, y + 2.3, 8.0), Vector3(21.0 - d * 3.0, 0.5, 13.0), Color.WHITE, false, false, t, 0.0, white)
+    # Collide with the base only.
+    _box(Vector3(0, 6.0, 0), Vector3(20.0, 12.0, 10.0), Color.WHITE, true, false, t, 0.0, white)
+    var red := OmniLight3D.new()
+    red.position = Vector3(0, 171, 0)
+    red.light_color = Color(1.0, 0.1, 0.05)
+    red.omni_range = 6.0
+    t.add_child(red)
+    _box(Vector3(0, 170.5, 0), Vector3(0.8, 0.8, 0.8), Color(1.0, 0.1, 0.05), false, true, t)
+
+
+func _strut(parent: Node3D, a: Vector3, b: Vector3, thickness: float, mat: Material) -> void:
+    var mi := MeshInstance3D.new()
+    var bm := BoxMesh.new()
+    var length := a.distance_to(b)
+    bm.size = Vector3(thickness, length, thickness)
+    mi.mesh = bm
+    mi.material_override = mat
+    mi.position = (a + b) * 0.5
+    var dir := (b - a).normalized()
+    var side := dir.cross(Vector3.FORWARD if absf(dir.z) < 0.9 else Vector3.RIGHT).normalized()
+    mi.basis = Basis(side, dir, side.cross(dir)).orthonormalized()
+    parent.add_child(mi)
+
+
+## The Isle of Wight on the horizon, dark against the sky. Past the fog.
+func _isle_of_wight() -> void:
+    var mat := ShaderMaterial.new()
+    var sh := Shader.new()
+    sh.code = "shader_type spatial;\nrender_mode unshaded, fog_disabled;\nvoid fragment() { ALBEDO = vec3(0.07, 0.075, 0.09); }\n"
+    mat.shader = sh
+    var hills := [[-2600.0, 0.0, 70.0], [-800.0, 400.0, 110.0], [1200.0, 0.0, 90.0], [3000.0, -300.0, 60.0]]
+    for h in hills:
+        var mi := MeshInstance3D.new()
+        var sm := SphereMesh.new()
+        sm.radius = 1.0
+        sm.height = 2.0
+        mi.mesh = sm
+        mi.material_override = mat
+        mi.scale = Vector3(1700.0, h[2], 500.0)
+        mi.position = Vector3(h[0], SEA_LEVEL - 2.0, 4200.0 + h[1])
+        mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(mi)
+
+
+# ================================================================ story buildings
+
+## A Node3D sitting on a story plot: origin at the front-centre of the plot on
+## the pavement, local -Z faces the road.
+func _plot_node(key: String) -> Node3D:
+    var n := Node3D.new()
+    n.name = key.capitalize().replace(" ", "")
+    n.transform = PompeyMap.plot_transform(key)
+    root.add_child(n)
+    return n
+
+
+func _kerb(key: String) -> Vector3:
+    var k: Array = PompeyMap.plot(key)["kerb"]
+    return Vector3(k[0], 0.0, k[1])
+
+
+func _prism(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
+    var mi := MeshInstance3D.new()
+    var pm := PrismMesh.new()
+    pm.size = size
+    mi.mesh = pm
+    mi.material_override = mat
+    mi.position = pos
+    parent.add_child(mi)
+
+
+func _neil_home() -> void:
+    var key := "neil_flat"
+    var flat := _flat(PompeyMap.plot_transform(key).origin, float(PompeyMap.plot(key)["rot"]), false)
+    locations["neil_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
+    # His car, parked at the kerb out front.
+    var kerb := _kerb(key)
+    var along := float(PompeyMap.plot(key)["kerb_rot"])
+    locations["car_spawn"] = kerb + Vector3.UP * 0.7
+    locations["car_rot"] = along
+    locations["home_parking"] = kerb
+    _box(Vector3(-8.0, 0.5, 0.4), Vector3(6.0, 1.0, 0.8), HEDGE, true, false, flat)
+    _box(Vector3(8.0, 0.5, 0.4), Vector3(6.0, 1.0, 0.8), HEDGE, true, false, flat)
+    _street_sign_local(flat, "WALMER ROAD", Vector3(5.5, 0.0, -1.0))
+
+
+func _kane_home() -> void:
+    var key := "kane_flat"
+    var flat := _flat(PompeyMap.plot_transform(key).origin, float(PompeyMap.plot(key)["rot"]), true)
+    locations["kane_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
+    for i in range(3):
+        _box(Vector3(6.0 + i * 0.9, 0.55, -0.6), Vector3(0.7, 1.1, 0.7), Color(0.1, 0.25, 0.12), true, false, flat)  # wheelie bins
+    _street_sign_local(flat, "NAPIER ROAD", Vector3(-6.0, 0.0, -1.0))
+
+
+func _street_sign_local(parent: Node3D, text: String, local_pos: Vector3) -> void:
+    var xf := parent.transform
+    _street_sign(text, xf * local_pos, parent.rotation.y + PI)
+
+
+func _pub() -> void:
+    var n := _plot_node("pub")
+    var green := _wall_mat(Color(0.3, 0.5, 0.38), false)
+    _box(Vector3(0, 4.0, 6.0), Vector3(16.0, 8.0, 12.0), Color.WHITE, true, false, n, 0.0, green)
+    _prism(n, Vector3(0, 9.6, 6.0), Vector3(16.3, 3.2, 12.3), _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8))
+    # Gold fascia board over the windows.
+    _box(Vector3(0, 3.2, -0.08), Vector3(15.0, 0.6, 0.12), Color(0.08, 0.12, 0.09), false, false, n)
+    for xo in [-5.5, -2.5, 2.5, 5.5]:
+        var wpos := Vector3(xo, 1.7, 0.0)
+        _box(wpos - Vector3(0, 0, 0.03), Vector3(2.3, 1.7, 0.04), Color(0.7, 0.55, 0.2), false, false, n)
+        _box(wpos - Vector3(0, 0, 0.05), Vector3(2.1, 1.5, 0.04), Color(1.0, 0.72, 0.38), false, true, n)
+    _box(Vector3(0, 1.15, -0.04), Vector3(1.4, 2.3, 0.08), Color(0.25, 0.12, 0.05), false, false, n)
+    _sign("THE ANCHOR", Vector3(0, 3.2, -0.16), PI, Color(0.95, 0.82, 0.45), 64, n)
+    # Hanging sign.
+    _box(Vector3(7.2, 4.6, -0.6), Vector3(0.06, 0.06, 1.2), IRON, false, false, n)
+    _box(Vector3(7.2, 4.0, -1.0), Vector3(0.05, 1.0, 0.8), Color(0.15, 0.2, 0.3), false, false, n)
+    var lamp := OmniLight3D.new()
+    lamp.position = Vector3(0, 2.5, -1.5)
+    lamp.light_color = Color(1.0, 0.75, 0.45)
+    lamp.omni_range = 8.0
+    lamp.light_energy = 1.2
+    n.add_child(lamp)
+    _phone_box(n.transform * Vector3(-10.0, 0.0, -1.2), n.rotation.y)
+    locations["pub"] = n.transform * Vector3(0, 0.0, -2.0)
+    locations["dave_spawn"] = n.transform * Vector3(3.0, 0.3, -1.0)
+
+
+func _shop() -> void:
+    var n := _plot_node("shop")
+    _box(Vector3(0, 3.0, 6.0), Vector3(10.0, 6.0, 12.0), Color.WHITE, true, false, n, 0.0, _wall_mat(RENDERS[1], false))
+    _box(Vector3(1.5, 1.4, -0.04), Vector3(6.0, 1.8, 0.08), Color(0.85, 0.92, 1.0), false, true, n)
+    _box(Vector3(-3.5, 1.1, -0.04), Vector3(1.2, 2.2, 0.08), Color(0.15, 0.12, 0.1), false, false, n)
+    _box(Vector3(0, 3.9, -0.1), Vector3(9.6, 0.9, 0.12), Color(0.05, 0.15, 0.35), false, false, n)
+    _sign("HOLLIS LOCAL", Vector3(0, 3.9, -0.18), PI, Color(0.6, 0.85, 1.0), 96, n)
+    _post_box(n.transform * Vector3(4.5, 0.0, -1.2))
+    locations["shop"] = n.transform * Vector3(0, 0.0, -2.0)
+
+
+func _police_station() -> void:
+    var n := _plot_node("police")
+    _box(Vector3(0, 3.5, 6.0), Vector3(18.0, 7.0, 12.0), Color.WHITE, true, false, n, 0.0, _wall_mat(Color(1.0, 0.85, 0.62), true))
+    for xo in [-6.0, -3.0, 3.0, 6.0]:
+        _box(Vector3(xo, 1.6, -0.04), Vector3(1.8, 1.3, 0.08), Color(0.85, 0.9, 1.0), false, true, n)
+        _box(Vector3(xo, 4.6, -0.04), Vector3(1.8, 1.3, 0.08), DARK_GLASS, false, false, n)
+    _box(Vector3(0, 1.15, -0.04), Vector3(1.8, 2.3, 0.08), Color(0.1, 0.12, 0.2), false, false, n)
+    _box(Vector3(0, 2.75, -0.15), Vector3(0.45, 0.45, 0.3), Color(0.2, 0.4, 1.0), false, true, n)  # blue lamp
+    var blue := OmniLight3D.new()
+    blue.position = Vector3(0, 2.75, -0.8)
+    blue.light_color = Color(0.3, 0.5, 1.0)
+    blue.omni_range = 6.0
+    blue.light_energy = 1.0
+    n.add_child(blue)
+    _sign("POLICE", Vector3(0, 5.9, -0.1), PI, Color(0.85, 0.9, 1.0), 96, n)
+    _post_box(n.transform * Vector3(7.0, 0.0, -1.2))
+    locations["station_spawn"] = n.transform * Vector3(2.0, 0.3, -1.0)
+    var kerb := _kerb("police")
+    var along := float(PompeyMap.plot("police")["kerb_rot"])
+    locations["police_car_spawn"] = kerb + Basis(Vector3.UP, along) * Vector3(0, 0.7, 7.0)
+    locations["police_car_rot"] = along
+
+
+func _garages() -> void:
+    var n := _plot_node("garages")
+    var doors := [Color(0.35, 0.4, 0.45), Color(0.45, 0.42, 0.3), Color(0.3, 0.33, 0.3), Color(0.5, 0.2, 0.15)]
+    var concrete := _wall_mat(Color(0.75, 0.75, 0.72), false)
+    for i in range(6):
+        var x: float = -11.0 + i * 4.4
+        _box(Vector3(x, 1.5, 11.0), Vector3(4.4, 3.0, 6.0), Color.WHITE, true, false, n, 0.0, concrete)
+        var door_col: Color = doors[i % doors.size()]
+        _box(Vector3(x, 1.2, 7.97), Vector3(3.6, 2.4, 0.06), door_col, false, false, n)
+        for r in range(4):
+            _box(Vector3(x, 0.4 + r * 0.55, 7.93), Vector3(3.5, 0.03, 0.03), door_col.darkened(0.3), false, false, n)
+    var brick := _wall_mat(BRICKS[1], true)
+    _box(Vector3(-13.8, 0.9, 6.0), Vector3(0.4, 1.8, 12.0), Color.WHITE, true, false, n, 0.0, brick)
+    _box(Vector3(13.8, 0.9, 6.0), Vector3(0.4, 1.8, 12.0), Color.WHITE, true, false, n, 0.0, brick)
+    _box(Vector3(9.0, 0.75, 3.0), Vector3(2.0, 1.5, 1.4), Color(0.75, 0.6, 0.1), true, false, n)  # skip
+    _sign("LOCK-UPS", Vector3(0, 3.6, 7.9), PI, Color(0.9, 0.9, 0.9), 64, n)
+    var flood := OmniLight3D.new()
+    flood.position = Vector3(0, 3.4, 6.5)
+    flood.light_color = Color(0.8, 0.9, 1.0)
+    flood.omni_range = 14.0
+    flood.light_energy = 1.0
+    n.add_child(flood)
+    locations["garages"] = n.transform * Vector3(0, 0.0, 4.0)
 
 
 # ================================================================ materials
@@ -260,10 +633,6 @@ func _cylinder(pos: Vector3, radius: float, height: float, color: Color, collide
 
 
 ## A building wall block: brick or render shader, batched, with collision.
-func _wall(pos: Vector3, size: Vector3, color: Color, brick: bool) -> void:
-    _batch(_unit_box, _wall_mat(color, brick), _xf(pos, size), true)
-    _collider_box(pos, size)
-
 
 func _sign(text: String, pos: Vector3, rot_y: float, color := Color.WHITE, size := 96, parent: Node3D = null) -> Label3D:
     var p: Node3D = parent if parent != null else root
@@ -280,19 +649,6 @@ func _sign(text: String, pos: Vector3, rot_y: float, color := Color.WHITE, size 
     return l
 
 
-## Size of a box whose long side runs along `tangent` (X or Z).
-func _axis_size(tangent: Vector3, along: float, height: float, depth: float) -> Vector3:
-    if absf(tangent.x) > 0.5:
-        return Vector3(along, height, depth)
-    return Vector3(depth, height, along)
-
-
-## Rotation that turns a Z-facing thing to face along `normal`.
-func _face_rot(normal: Vector3) -> float:
-    return atan2(normal.x, normal.z)
-
-
-# ================================================================ environment
 
 func _environment() -> void:
     var env := Environment.new()
@@ -316,7 +672,7 @@ func _environment() -> void:
     # Halos round the lamps.
     env.fog_enabled = true
     env.fog_light_color = Color(0.32, 0.33, 0.37)
-    env.fog_density = 0.004
+    env.fog_density = 0.002
     env.volumetric_fog_enabled = true
     env.volumetric_fog_density = 0.012
     env.volumetric_fog_albedo = Color(0.7, 0.7, 0.75)
@@ -354,23 +710,6 @@ func _environment() -> void:
     root.add_child(sun)
 
 
-func _ground() -> void:
-    var body := StaticBody3D.new()
-    body.name = "Ground"
-    var cs := CollisionShape3D.new()
-    var shape := BoxShape3D.new()
-    shape.size = Vector3(600.0, 2.0, 600.0)
-    cs.shape = shape
-    cs.position.y = -1.0
-    body.add_child(cs)
-    var mi := MeshInstance3D.new()
-    var pm := PlaneMesh.new()
-    pm.size = Vector2(600.0, 600.0)
-    mi.mesh = pm
-    mi.material_override = _mat(Color(0.2, 0.22, 0.19))
-    body.add_child(mi)
-    root.add_child(body)
-
 
 func _noise_texture(frequency: float, size := 256) -> NoiseTexture2D:
     var noise := FastNoiseLite.new()
@@ -385,217 +724,6 @@ func _noise_texture(frequency: float, size := 256) -> NoiseTexture2D:
     tex.noise = noise
     return tex
 
-
-func _roads() -> void:
-    var road_mat := ShaderMaterial.new()
-    road_mat.shader = RoadShader
-    road_mat.set_shader_parameter("asphalt_albedo", load(_tex_path(TEX_ASPHALT, "diff")))
-    road_mat.set_shader_parameter("asphalt_normal", load(_tex_path(TEX_ASPHALT, "nor_gl")))
-    road_mat.set_shader_parameter("asphalt_rough", load(_tex_path(TEX_ASPHALT, "rough")))
-    road_mat.set_shader_parameter("tile_size", TEX_SIZES[TEX_ASPHALT])
-    road_mat.set_shader_parameter("puddle_noise", _noise_texture(0.035))
-
-    var length := SPACING * 4.0 + ROAD_W
-    var line := _mat(Color(0.8, 0.8, 0.75), false, 1.6, 0.6)
-    for i in range(-2, 3):
-        var c: float = i * SPACING
-        _road_strip(Vector3(c, 0.01, 0.0), Vector3(ROAD_W, 0.02, length), road_mat)
-        _road_strip(Vector3(0.0, 0.012, c), Vector3(length, 0.02, ROAD_W), road_mat)
-        for j in range(-20, 21):
-            var d: float = j * 5.0
-            # Skip the dashes in the middle of junctions.
-            if absf(fposmod(d + 25.0, SPACING) - 25.0) < 6.0:
-                continue
-            _batch(_unit_box, line, _xf(Vector3(c, 0.025, d), Vector3(0.15, 0.01, 2.0)))
-            _batch(_unit_box, line, _xf(Vector3(d, 0.026, c), Vector3(2.0, 0.01, 0.15)))
-
-
-func _road_strip(pos: Vector3, size: Vector3, mat: Material) -> void:
-    var mi := MeshInstance3D.new()
-    var bm := BoxMesh.new()
-    bm.size = size
-    mi.mesh = bm
-    mi.material_override = mat
-    mi.position = pos
-    mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    root.add_child(mi)
-
-
-func _street_lamps() -> void:
-    var offset := ROAD_W * 0.5 + 0.8
-    for i in range(-2, 3):
-        var c: float = i * SPACING
-        for k in range(-2, 2):
-            var a: float = k * SPACING + 12.5
-            var b: float = k * SPACING + 37.5
-            _lamp(Vector3(c + offset, 0.0, a), Vector3(-1, 0, 0))
-            _lamp(Vector3(c - offset, 0.0, b), Vector3(1, 0, 0))
-            _lamp(Vector3(a, 0.0, c + offset), Vector3(0, 0, -1))
-            _lamp(Vector3(b, 0.0, c - offset), Vector3(0, 0, 1))
-
-
-## A street lamp at `p` whose arm leans out over the road (`toward`).
-func _lamp(p: Vector3, toward: Vector3) -> void:
-    _collider_cyl(p + Vector3(0.0, 2.6, 0.0), 0.09, 5.2)
-    var steel := _mat(Color(0.2, 0.21, 0.22), false, 1.6, 0.5)
-    _batch(_unit_cyl, steel, _xf(p + Vector3(0.0, 2.6, 0.0), Vector3(0.16, 5.2, 0.16)), true)
-    _batch(_unit_cyl, steel, _xf(p + Vector3(0.0, 0.3, 0.0), Vector3(0.26, 0.6, 0.26)), true)
-    var arm_end := p + toward * 0.9 + Vector3.UP * 5.15
-    _batch(_unit_box, steel, _xf(p + toward * 0.45 + Vector3.UP * 5.15, _axis_size(toward, 0.9, 0.08, 0.08)), true)
-    _batch(_unit_box, steel, _xf(arm_end + Vector3.UP * 0.05, Vector3(0.5, 0.12, 0.5)), true)
-    _batch(_unit_box, _mat(Color(1.0, 0.62, 0.28), true, 6.0), _xf(arm_end - Vector3.UP * 0.04, Vector3(0.4, 0.05, 0.4)))
-    var light := OmniLight3D.new()
-    light.position = arm_end - Vector3.UP * 0.3
-    light.light_color = Color(1.0, 0.66, 0.34)
-    light.omni_range = 12.0
-    light.light_energy = 1.8
-    light.light_volumetric_fog_energy = 1.5
-    root.add_child(light)
-
-
-func _boundary() -> void:
-    var concrete := Color(0.45, 0.45, 0.43)
-    _box(Vector3(0.0, 1.5, -108.0), Vector3(220.0, 3.0, 1.0), concrete)
-    _box(Vector3(-108.0, 1.5, 0.0), Vector3(1.0, 3.0, 220.0), concrete)
-    _box(Vector3(108.0, 1.5, 0.0), Vector3(1.0, 3.0, 220.0), concrete)
-    # Sea wall along the south, railings on top, and the grey Solent beyond it.
-    _box(Vector3(0.0, 1.1, 108.0), Vector3(220.0, 2.2, 1.2), concrete)
-    _box(Vector3(0.0, 2.95, 107.6), Vector3(220.0, 0.06, 0.06), IRON, false)
-    _box(Vector3(0.0, 2.6, 107.6), Vector3(220.0, 0.05, 0.05), IRON, false)
-    for i in range(111):
-        _box(Vector3(-110.0 + i * 2.0, 2.6, 107.6), Vector3(0.05, 0.75, 0.05), IRON, false)
-    var sea := MeshInstance3D.new()
-    var pm := PlaneMesh.new()
-    pm.size = Vector2(600.0, 190.0)
-    sea.mesh = pm
-    var water := StandardMaterial3D.new()
-    water.albedo_color = Color(0.06, 0.09, 0.1)
-    water.roughness = 0.08
-    water.metallic = 0.1
-    sea.material_override = water
-    sea.position = Vector3(0.0, 0.1, 204.0)
-    root.add_child(sea)
-
-
-# ================================================================ blocks
-
-func _blocks() -> void:
-    var paving_mat := _tex_mat(TEX_PAVING, Color(0.85, 0.85, 0.85), 0.7)
-    var kerb := _mat(Color(0.55, 0.55, 0.54), false, 1.6, 0.7)
-    for bx in [-75.0, -25.0, 25.0, 75.0]:
-        for bz in [-75.0, -25.0, 25.0, 75.0]:
-            var c := Vector3(bx, 0.0, bz)
-            _road_strip(c + Vector3(0.0, 0.03, 0.0), Vector3(40.0, 0.06, 40.0), paving_mat)
-            # Kerbs round the edge.
-            for side in [-1.0, 1.0]:
-                var s: float = side
-                _batch(_unit_box, kerb, _xf(c + Vector3(0.0, 0.05, s * 19.87), Vector3(40.0, 0.1, 0.26)))
-                _batch(_unit_box, kerb, _xf(c + Vector3(s * 19.87, 0.05, 0.0), Vector3(0.26, 0.1, 40.0)))
-            _ped_blocks.append(c)
-            var key := Vector2(bx, bz)
-            if key == Vector2(-75, 75):
-                _neil_block(c)
-            elif key == Vector2(75, -75):
-                _kane_block(c)
-            elif key == Vector2(25, 25):
-                _pub_block(c)
-            elif key == Vector2(-25, -75):
-                _garage_block(c)
-            elif key == Vector2(-25, 25):
-                _park_block(c)
-            elif key == Vector2(75, 25):
-                _shop_block(c)
-            elif key == Vector2(-25, -25):
-                _police_block(c)
-            else:
-                _terrace_block(c)
-
-
-## Rows of terraced houses round the edge of a block.
-## Edges: n = -Z side, s = +Z side, w = -X side, e = +X side.
-func _terrace_block(c: Vector3, skip: Array = []) -> void:
-    var edges := {
-        "n": [Vector3(0, 0, -1), Vector3(1, 0, 0), 18.0],
-        "s": [Vector3(0, 0, 1), Vector3(1, 0, 0), 18.0],
-        "w": [Vector3(-1, 0, 0), Vector3(0, 0, 1), 9.0],
-        "e": [Vector3(1, 0, 0), Vector3(0, 0, 1), 9.0],
-    }
-    var depth := 9.0
-    var dist := BLOCK_HALF - PAVEMENT - depth * 0.5
-    for edge in edges:
-        if edge in skip:
-            continue
-        var normal: Vector3 = edges[edge][0]
-        var tangent: Vector3 = edges[edge][1]
-        var half_len: float = edges[edge][2]
-        var t := -half_len
-        while t < half_len - 3.0:
-            # Real terraces: 5-7 m wide, two storeys (sometimes three) of ~2.7 m.
-            var w := minf(rng.randf_range(5.0, 7.0), half_len - t)
-            var storeys := 3 if rng.randf() < 0.2 else 2
-            var h := storeys * 2.7 + rng.randf_range(0.3, 0.7)
-            var base := c + tangent * (t + w * 0.5) + normal * dist
-            _house(base, normal, tangent, w, h, depth)
-            t += w
-            if rng.randf() < 0.1:
-                t += 3.0  # alleyway
-
-
-func _house(base: Vector3, normal: Vector3, tangent: Vector3, w: float, h: float, depth: float) -> void:
-    var brick := rng.randf() < 0.65
-    var colour: Color = BRICKS[rng.randi() % BRICKS.size()] if brick else RENDERS[rng.randi() % RENDERS.size()]
-    _wall(base + Vector3.UP * h * 0.5, _axis_size(tangent, w, h, depth), colour, brick)
-
-    # Pitched slate roof, ridge running along the street.
-    var roof_h := depth * 0.32
-    var roof_rot := PI * 0.5 if absf(tangent.x) > 0.5 else 0.0
-    _batch(_unit_prism, _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8), _xf(base + Vector3.UP * (h + roof_h * 0.5), Vector3(depth + 0.3, roof_h, w), roof_rot), true)
-    if rng.randf() < 0.6:
-        var along := rng.randf_range(-0.35, 0.35) * w
-        var chimney := base + tangent * along + Vector3.UP * (h + roof_h * 0.75)
-        _batch(_unit_box, _wall_mat(BRICKS[0], true), _xf(chimney, _axis_size(tangent, 0.7, roof_h * 0.9, 0.9)), true)
-        _batch(_unit_cyl, _mat(Color(0.35, 0.22, 0.15)), _xf(chimney + Vector3.UP * (roof_h * 0.45 + 0.15), Vector3(0.22, 0.3, 0.22)), true)
-
-    _facade(base, normal, tangent, w, h, depth)
-
-
-func _facade(base: Vector3, normal: Vector3, tangent: Vector3, w: float, h: float, depth: float) -> void:
-    var face := base + normal * (depth * 0.5)
-    var rot := _face_rot(normal)
-    var door_off := -w * 0.28
-
-    # Front door, frame, step.
-    var door_col: Color = DOORS[rng.randi() % DOORS.size()]
-    var door_pos := face + tangent * door_off
-    _box(door_pos + normal * 0.03 + Vector3.UP * 1.1, Vector3(1.2, 2.3, 0.04), WHITE_PAINT, false, false, null, rot)
-    _box(door_pos + normal * 0.05 + Vector3.UP * 1.05, Vector3(0.95, 2.1, 0.04), door_col, false, false, null, rot)
-    _box(door_pos + normal * 0.25 + Vector3.UP * 0.08, Vector3(1.3, 0.16, 0.5), Color(0.5, 0.5, 0.48), false, false, null, rot)
-
-    var floors := int(h / 2.7)
-    for f in range(floors):
-        var y: float = 1.55 + f * 2.7
-        if y + 0.8 > h:
-            break
-        for side in [-1.0, 1.0]:
-            if f == 0 and side < 0.0:
-                continue  # that's where the door is
-            var off: float = side * w * 0.28
-            var wpos := face + tangent * off + Vector3.UP * y
-            _window(wpos, normal, rot)
-
-
-func _window(pos: Vector3, normal: Vector3, rot: float) -> void:
-    var lit := rng.randf() < 0.3
-    _box(pos + normal * 0.03, Vector3(1.25, 1.45, 0.04), WHITE_PAINT, false, false, null, rot)
-    if lit:
-        var glow: Color = LIT_WINDOWS[rng.randi() % LIT_WINDOWS.size()]
-        _batch(_unit_box, _mat(glow, true, 2.2), _xf(pos + normal * 0.05, Vector3(1.05, 1.25, 0.04), rot))
-    else:
-        _batch(_unit_box, _mat(DARK_GLASS, false, 1.6, 0.05), _xf(pos + normal * 0.05, Vector3(1.05, 1.25, 0.04), rot))
-    # Glazing bars and a sill.
-    _box(pos + normal * 0.08, Vector3(0.05, 1.25, 0.03), WHITE_PAINT, false, false, null, rot)
-    _box(pos + normal * 0.08, Vector3(1.05, 0.05, 0.03), WHITE_PAINT, false, false, null, rot)
-    _box(pos + normal * 0.1 - Vector3.UP * 0.76, Vector3(1.4, 0.08, 0.2), Color(0.75, 0.74, 0.7), false, false, null, rot)
 
 
 ## The flat. Neil's and Kane's are both built with this. Room faces local -Z.
@@ -688,132 +816,3 @@ func _post_box(pos: Vector3) -> void:
     _batch(_unit_sphere, _mat(Color(0.6, 0.04, 0.03), false, 1.6, 0.35), _xf(pos + Vector3.UP * 1.3, Vector3(0.58, 0.3, 0.58)), true)
 
 
-func _neil_block(c: Vector3) -> void:
-    _terrace_block(c, ["n"])
-    var flat := _flat(Vector3(c.x, 0.0, c.z - 18.0), 0.0, false)
-    locations["neil_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
-    # His car, parked on the road out front.
-    locations["car_spawn"] = Vector3(c.x + 5.0, 0.7, c.z - 22.5)
-    locations["home_parking"] = Vector3(c.x + 5.0, 0.0, c.z - 22.5)
-    _box(Vector3(c.x - 12.5, 0.5, c.z - 17.6), Vector3(13.0, 1.0, 0.8), HEDGE)
-    _box(Vector3(c.x + 12.5, 0.5, c.z - 17.6), Vector3(13.0, 1.0, 0.8), HEDGE)
-    _street_sign("MILL ROAD", Vector3(c.x + 8.0, 0.0, c.z - 19.3), PI)
-
-
-func _kane_block(c: Vector3) -> void:
-    _terrace_block(c, ["s"])
-    var flat := _flat(Vector3(c.x, 0.0, c.z + 18.0), PI, true)
-    locations["kane_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
-    for i in range(3):
-        var x: float = c.x + 6.0 + i * 0.9
-        _box(Vector3(x, 0.55, c.z + 17.6), Vector3(0.7, 1.1, 0.7), Color(0.1, 0.25, 0.12))  # wheelie bins
-
-
-func _pub_block(c: Vector3) -> void:
-    _terrace_block(c, ["n"])
-    var front := c.z - 18.0
-    var green := Color(0.3, 0.5, 0.38)
-    _wall(Vector3(c.x, 4.0, front + 6.0), Vector3(16.0, 8.0, 12.0), green, false)
-    _batch(_unit_prism, _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8), _xf(Vector3(c.x, 9.6, front + 6.0), Vector3(16.3, 3.2, 12.3), 0.0), true)
-    # Gold fascia board over the windows.
-    _box(Vector3(c.x, 3.2, front - 0.08), Vector3(15.0, 0.6, 0.12), Color(0.08, 0.12, 0.09), false, false, null, PI)
-    for x_off in [-5.5, -2.5, 2.5, 5.5]:
-        var xo: float = x_off
-        var wpos := Vector3(c.x + xo, 1.7, front)
-        _box(wpos - Vector3(0, 0, 0.03), Vector3(2.3, 1.7, 0.04), Color(0.7, 0.55, 0.2), false, false, null, PI)
-        _batch(_unit_box, _mat(Color(1.0, 0.72, 0.38), true, 2.5), _xf(wpos - Vector3(0, 0, 0.05), Vector3(2.1, 1.5, 0.04), PI))
-    _box(Vector3(c.x, 1.15, front - 0.04), Vector3(1.4, 2.3, 0.08), Color(0.25, 0.12, 0.05), false, false, null, PI)
-    _sign("THE ANCHOR", Vector3(c.x, 3.2, front - 0.16), PI, Color(0.95, 0.82, 0.45), 64)
-    # Hanging sign.
-    _box(Vector3(c.x + 7.2, 4.6, front - 0.6), Vector3(0.06, 0.06, 1.2), IRON, false)
-    _box(Vector3(c.x + 7.2, 4.0, front - 1.0), Vector3(0.05, 1.0, 0.8), Color(0.15, 0.2, 0.3), false)
-    var lamp := OmniLight3D.new()
-    lamp.position = Vector3(c.x, 2.5, front - 1.5)
-    lamp.light_color = Color(1.0, 0.75, 0.45)
-    lamp.omni_range = 8.0
-    lamp.light_energy = 1.2
-    root.add_child(lamp)
-    _phone_box(Vector3(c.x - 10.0, 0.0, front - 1.4), 0.0)
-    locations["pub"] = Vector3(c.x, 0.0, front - 3.0)
-    locations["dave_spawn"] = Vector3(c.x + 3.0, 0.3, front - 1.2)
-
-
-func _garage_block(c: Vector3) -> void:
-    var back := c.z - BLOCK_HALF + PAVEMENT + 3.0
-    var doors := [Color(0.35, 0.4, 0.45), Color(0.45, 0.42, 0.3), Color(0.3, 0.33, 0.3), Color(0.5, 0.2, 0.15)]
-    for i in range(8):
-        var x: float = c.x - 15.75 + i * 4.5
-        _wall(Vector3(x, 1.5, back), Vector3(4.4, 3.0, 6.0), Color(0.75, 0.75, 0.72), false)
-        var door_col: Color = doors[i % doors.size()]
-        _box(Vector3(x, 1.2, back + 3.02), Vector3(3.6, 2.4, 0.06), door_col, false)
-        # Up-and-over door ribs.
-        for r in range(4):
-            var ry: float = 0.4 + r * 0.55
-            _box(Vector3(x, ry, back + 3.06), Vector3(3.5, 0.03, 0.03), door_col.darkened(0.3), false)
-    _wall(Vector3(c.x - 17.5, 0.9, c.z - 1.5), Vector3(0.4, 1.8, 33.0), BRICKS[1], true)
-    _wall(Vector3(c.x + 17.5, 0.9, c.z - 1.5), Vector3(0.4, 1.8, 33.0), BRICKS[1], true)
-    _box(Vector3(c.x + 10.0, 0.75, c.z + 4.0), Vector3(2.0, 1.5, 1.4), Color(0.75, 0.6, 0.1))  # skip
-    _sign("LOCK-UPS", Vector3(c.x, 3.6, back + 3.1), 0.0, Color(0.9, 0.9, 0.9), 64)
-    var flood := OmniLight3D.new()
-    flood.position = Vector3(c.x, 3.4, back + 4.0)
-    flood.light_color = Color(0.8, 0.9, 1.0)
-    flood.omni_range = 14.0
-    flood.light_energy = 1.0
-    root.add_child(flood)
-    locations["garages"] = Vector3(c.x, 0.0, c.z + 3.0)
-
-
-func _park_block(c: Vector3) -> void:
-    _box(c + Vector3(0.0, 0.07, 0.0), Vector3(36.0, 0.06, 36.0), Color(0.14, 0.24, 0.12), false)
-    # Railings round the park.
-    for side in [-1.0, 1.0]:
-        var s: float = side
-        _box(c + Vector3(0.0, 1.0, s * 17.8), Vector3(36.0, 0.05, 0.05), IRON, false)
-        _box(c + Vector3(s * 17.8, 1.0, 0.0), Vector3(0.05, 0.05, 36.0), IRON, false)
-    var leaves := _mat(Color(0.11, 0.2, 0.1))
-    var bark := _mat(Color(0.25, 0.18, 0.12))
-    for i in range(14):
-        var p := c + Vector3(rng.randf_range(-15.0, 15.0), 0.0, rng.randf_range(-15.0, 15.0))
-        var h := rng.randf_range(3.0, 4.5)
-        _collider_cyl(p + Vector3(0.0, h * 0.5, 0.0), 0.25, h)
-        _batch(_unit_cyl, bark, _xf(p + Vector3(0.0, h * 0.5, 0.0), Vector3(0.45, h, 0.45)), true)
-        for blob in range(3):
-            var off := Vector3(rng.randf_range(-1.0, 1.0), h + rng.randf_range(0.3, 1.5), rng.randf_range(-1.0, 1.0))
-            var r := rng.randf_range(2.2, 3.4)
-            _batch(_unit_sphere, leaves, _xf(p + off, Vector3(r, r * 0.85, r)), true)
-    _box(c + Vector3(0.0, 0.25, 4.0), Vector3(2.0, 0.5, 0.6), Color(0.35, 0.25, 0.15))  # bench
-    _box(c + Vector3(0.0, 0.7, 4.25), Vector3(2.0, 0.5, 0.08), Color(0.35, 0.25, 0.15), false)
-
-
-func _shop_block(c: Vector3) -> void:
-    _terrace_block(c, ["w"])
-    var front := c.x - BLOCK_HALF + PAVEMENT
-    _wall(Vector3(front + 4.5, 3.0, c.z), Vector3(9.0, 6.0, 14.0), RENDERS[1], false)
-    _box(Vector3(front - 0.04, 1.4, c.z + 2.5), Vector3(0.08, 1.8, 7.0), Color(0.85, 0.92, 1.0), false, true)
-    _box(Vector3(front - 0.04, 1.1, c.z - 4.5), Vector3(0.08, 2.2, 1.2), Color(0.15, 0.12, 0.1), false)
-    _box(Vector3(front - 0.1, 3.9, c.z), Vector3(0.12, 0.9, 12.0), Color(0.05, 0.15, 0.35), false)
-    _sign("HOLLIS LOCAL", Vector3(front - 0.18, 3.9, c.z), -PI * 0.5, Color(0.6, 0.85, 1.0))
-    _post_box(Vector3(front - 1.4, 0.0, c.z + 8.0))
-    locations["shop"] = Vector3(front - 3.0, 0.0, c.z)
-
-
-func _police_block(c: Vector3) -> void:
-    _terrace_block(c, ["s"])
-    var front := c.z + BLOCK_HALF - PAVEMENT
-    _wall(Vector3(c.x, 3.5, front - 6.0), Vector3(18.0, 7.0, 12.0), Color(1.0, 0.85, 0.62), true)
-    for x_off in [-6.0, -3.0, 3.0, 6.0]:
-        var xo: float = x_off
-        _box(Vector3(c.x + xo, 1.6, front + 0.04), Vector3(1.8, 1.3, 0.08), Color(0.85, 0.9, 1.0), false, true)
-        _box(Vector3(c.x + xo, 4.6, front + 0.04), Vector3(1.8, 1.3, 0.08), DARK_GLASS, false)
-    _box(Vector3(c.x, 1.15, front + 0.04), Vector3(1.8, 2.3, 0.08), Color(0.1, 0.12, 0.2), false)
-    _box(Vector3(c.x, 2.75, front + 0.15), Vector3(0.45, 0.45, 0.3), Color(0.2, 0.4, 1.0), false, true)  # blue lamp
-    var blue := OmniLight3D.new()
-    blue.position = Vector3(c.x, 2.75, front + 0.8)
-    blue.light_color = Color(0.3, 0.5, 1.0)
-    blue.omni_range = 6.0
-    blue.light_energy = 1.0
-    root.add_child(blue)
-    _sign("POLICE", Vector3(c.x, 5.9, front + 0.1), 0.0, Color(0.85, 0.9, 1.0))
-    _post_box(Vector3(c.x + 7.0, 0.0, front + 1.5))
-    locations["station_spawn"] = Vector3(c.x + 2.0, 0.3, front + 1.2)
-    locations["police_car_spawn"] = Vector3(c.x - 8.0, 0.7, front + 4.5)

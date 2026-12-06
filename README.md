@@ -6,7 +6,8 @@ A third-person, open-world psychological game set in a grim British town. You pl
 characters and switch between them GTA-style. Neil is timid and Kane is reckless, and the
 hints build until you find out they're the same person.
 
-This is **milestone 1, the vertical slice**: one district, both characters, switching
+This is **milestone 1, the vertical slice**: Portsmouth (Southsea, Fratton and Old
+Pompey, built from OpenStreetMap), both characters, switching
 (including blackouts), one drivable car, melee, and one pair of overlapping missions.
 
 ## Running it
@@ -38,17 +39,22 @@ slowly, press **F3** to turn off the expensive effects.
 ```
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
-shaders/                  # wall (brick/render), road (wet + puddles), paving
+shaders/                  # building (brick/render + windows), road (wet + puddles), clothes
+assets/map/pompey.glb     # the town: ground, kerbs, buildings, roofs (generated)
+data/pompey.json          # roads, walking graph, lamps, story plots (generated)
+tools/pompey/             # builds the two files above from OpenStreetMap
 scripts/
   main.gd                 # wires it all together
-  world_builder.gd        # greybox town + story locations
+  world_builder.gd        # loads Pompey, sea, lamps, Spinnaker + story buildings
+  pompey_map.gd           # map data: road graph, nearest road, plots
+  lamp_lights.gd          # moves a pool of lights to the lamps near the camera
   personalities.gd        # Neil and Kane's stats (edit me)
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera
   switch_manager.gd       # sky-cam switching + blackouts
   car.gd                  # VehicleBody3D hatchback
   npc_thug.gd             # Dodgy Dave
-  pedestrian.gd           # people walking round the blocks
+  pedestrian.gd           # people walking the pavements
   police.gd               # bobbies on foot
   wanted_manager.gd       # shared wanted level, arrests
   npc_util.gd             # collision layers, car hits, crime reports
@@ -59,3 +65,17 @@ scripts/
 ```
 
 See [DESIGN.md](DESIGN.md) for the design decisions.
+
+## Rebuilding the map
+
+The map is generated, so you only need this to change it (different area, wider
+roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
+
+1. Download OSM tiles for the box in `tools/pompey/build_map.py` (`BOX`) from
+   `https://api.openstreetmap.org/api/0.6/map?bbox=W,S,E,N`. Keep each tile small
+   (the API refuses big ones); about 0.005 x 0.0075 degrees works.
+2. Run `python tools/pompey/build_map.py . path/to/tiles/*.osm`
+
+Story locations (the flats, The Anchor, the shop, the nick, the lock-ups) are
+`make_plot(...)` calls in `build_map.py`: a lat/lon and a street. The builder clears
+those plots and the game builds the story buildings on them.

@@ -1,0 +1,138 @@
+extends RefCounted
+## Read-only access to data/pompey.json (made by tools/pompey/build_map.py):
+## roads, the walkable road graph, lamps, story plots and landmarks.
+## Loaded once and shared, so pedestrians and police can all ask it questions.
+##
+## Coordinates: x = east, z = south, metres, squashed to 60% horizontally.
+
+const PATH := "res://data/pompey.json"
+
+static var data: Dictionary = {}
+static var nodes: PackedVector2Array = PackedVector2Array()
+static var edges: Array = []            # [a, b, road_width, type, PackedVector2Array]
+static var adjacency: Array = []        # node index -> Array of edge indices
+static var _grid: Dictionary = {}       # Vector2i cell -> Array of edge indices
+const CELL := 50.0
+
+
+static func load_data() -> Dictionary:
+    if not data.is_empty():
+        return data
+    var f := FileAccess.open(PATH, FileAccess.READ)
+    if f == null:
+        push_error("Missing %s - run tools/pompey/build_map.py" % PATH)
+        return data
+    data = JSON.parse_string(f.get_as_text())
+    var g: Dictionary = data["graph"]
+    for n in g["nodes"]:
+        nodes.append(Vector2(n[0], n[1]))
+    adjacency.resize(nodes.size())
+    for i in range(nodes.size()):
+        adjacency[i] = []
+    for e in g["edges"]:
+        var flat: Array = e[4]
+        var pts := PackedVector2Array()
+        for i in range(0, flat.size(), 2):
+            pts.append(Vector2(flat[i], flat[i + 1]))
+        var idx := edges.size()
+        edges.append([int(e[0]), int(e[1]), float(e[2]), String(e[3]), pts])
+        adjacency[int(e[0])].append(idx)
+        adjacency[int(e[1])].append(idx)
+        for p in pts:
+            var c := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+            if not _grid.has(c):
+                _grid[c] = []
+            if not (_grid[c] as Array).has(idx):
+                _grid[c].append(idx)
+    return data
+
+
+static func bounds() -> Rect2:
+    var b: Array = load_data()["bounds"]
+    return Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+
+
+static func pave_h() -> float:
+    return float(load_data().get("pave_h", 0.12))
+
+
+## Edges with a point within roughly `radius` of p.
+static func edges_near(p: Vector2, radius: float) -> Array:
+    load_data()
+    var out := []
+    var r := ceili(radius / CELL)
+    var c := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+    for dx in range(-r, r + 1):
+        for dz in range(-r, r + 1):
+            for idx in _grid.get(c + Vector2i(dx, dz), []):
+                if not out.has(idx):
+                    out.append(idx)
+    return out
+
+
+## Closest point on any road centreline to p (within 150 m), or p itself.
+static func nearest_road_point(p: Vector2) -> Vector2:
+    var best := p
+    var best_d := INF
+    for idx in edges_near(p, 150.0):
+        var pts: PackedVector2Array = edges[idx][4]
+        for i in range(pts.size() - 1):
+            var q := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])
+            var d := q.distance_squared_to(p)
+            if d < best_d:
+                best_d = d
+                best = q
+    return best
+
+
+## A random spot on a road centreline between min_d and max_d from p.
+## Returns [point, edge index, segment index] or [] if nothing fits.
+static func random_road_spot(p: Vector2, min_d: float, max_d: float, rng: RandomNumberGenerator, walkable_only := false) -> Array:
+    var cands := edges_near(p, max_d)
+    if cands.is_empty():
+        return []
+    for attempt in range(30):
+        var idx: int = cands[rng.randi() % cands.size()]
+        var e: Array = edges[idx]
+        if walkable_only and String(e[3]) in ["trunk", "motorway", "primary"]:
+            continue
+        var pts: PackedVector2Array = e[4]
+        var seg := rng.randi() % (pts.size() - 1)
+        var q := pts[seg].lerp(pts[seg + 1], rng.randf())
+        var d := q.distance_to(p)
+        if d >= min_d and d <= max_d:
+            return [q, idx, seg]
+    return []
+
+
+## The far end node of edge `idx` when arriving from `from_node`.
+static func other_end(idx: int, from_node: int) -> int:
+    var e: Array = edges[idx]
+    return e[1] if int(e[0]) == from_node else e[0]
+
+
+## Edge points ordered starting from node `from_node`.
+static func edge_points_from(idx: int, from_node: int) -> PackedVector2Array:
+    var e: Array = edges[idx]
+    var pts: PackedVector2Array = e[4]
+    if int(e[0]) == from_node:
+        return pts
+    var rev := PackedVector2Array()
+    for i in range(pts.size() - 1, -1, -1):
+        rev.append(pts[i])
+    return rev
+
+
+static func plot(key: String) -> Dictionary:
+    return load_data()["plots"].get(key, {})
+
+
+## A plot's local -> world transform: origin is the front-centre of the plot at
+## pavement height, local +Z runs away from the road (into the plot).
+static func plot_transform(key: String) -> Transform3D:
+    var p := plot(key)
+    return Transform3D(Basis(Vector3.UP, float(p["rot"])), Vector3(p["x"], pave_h(), p["z"]))
+
+
+static func v2(a: Array) -> Vector2:
+    return Vector2(a[0], a[1])

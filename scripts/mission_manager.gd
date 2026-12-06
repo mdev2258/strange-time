@@ -1,7 +1,7 @@
 extends Node
 ## The slice's story: two missions that turn out to be the same event.
-##   Kane: collect from Dodgy Dave, he's skint, so nick a car off Mill Road and dump it.
-##   Neil: someone's nicked your car from outside your flat on Mill Road.
+##   Kane: collect from Dodgy Dave, he's skint, so nick a car off Walmer Road and dump it.
+##   Neil: someone's nicked your car from outside your flat on Walmer Road.
 ## Each step belongs to one of them. Play as the wrong one and you're told to switch.
 
 const STEPS := [
@@ -12,7 +12,7 @@ const STEPS := [
     {"id": "sort_dave", "owner": "kane",
         "text": "Dave says he's skint. Sort him out."},
     {"id": "take_car", "owner": "kane",
-        "text": "Dave's got nothing. Take the silver hatchback on Mill Road instead."},
+        "text": "Dave's got nothing. Take the silver hatchback on Walmer Road instead."},
     {"id": "dump_car", "owner": "kane",
         "text": "Dump it at the lock-ups."},
     {"id": "find_car", "owner": "neil",
@@ -130,7 +130,7 @@ func _on_enter(id: String) -> void:
             dave.hostile = true
             hud.show_message("Dave: \"I ain't got it, mate. Honest.\"", 4.0)
         "take_car":
-            hud.show_message("Dave: \"Leave it out... there's a motor on Mill Road, keys always in it...\"", 5.0)
+            hud.show_message("Dave: \"Leave it out... there's a motor on Walmer Road, keys always in it...\"", 5.0)
         "find_car":
             hud.show_message("Kev: \"Some nutter in a red jacket had it away. Built just like you, he was.\"", 6.0)
         "end":
