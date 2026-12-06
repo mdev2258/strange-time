@@ -190,8 +190,10 @@ func _build_generated(info: Dictionary, paint: Color, police: bool) -> bool:
             wheels[key] = mi
         elif key == "Car" or key == "Mirrors":
             _restyle(mi, paint, 0.45, 0.28, Color.BLACK, 0.0)
+            # Car carries baked ambient occlusion in its vertex colours.
+            (mi.get_surface_override_material(0) as StandardMaterial3D).vertex_color_use_as_albedo = key == "Car"
         elif key == "Windows":
-            _restyle(mi, Color(0.35, 0.38, 0.42), 0.8, 0.04, Color.BLACK, 0.0)
+            mi.material_override = glass_material()
         elif key == "FrontLights":
             _restyle(mi, Color.WHITE, 0.0, 0.2, Color(1.0, 0.95, 0.85), 2.5)
         elif key == "RearLights":
@@ -250,6 +252,21 @@ func _build_generated(info: Dictionary, paint: Color, police: bool) -> bool:
                 var z := -run / 2.0 + run * (i + 0.5) / n
                 _mesh(Vector3(0.02, h, run / n), Vector3(float(side) * x, y, z), col, false, 0.4)
     return true
+
+
+static var _glass: StandardMaterial3D = null
+
+
+## Tinted, see-through, shiny: the generated cars have interiors to see.
+static func glass_material() -> StandardMaterial3D:
+    if _glass == null:
+        _glass = StandardMaterial3D.new()
+        _glass.albedo_color = Color(0.08, 0.1, 0.12, 0.55)
+        _glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        _glass.metallic = 0.2
+        _glass.roughness = 0.04
+        _glass.metallic_specular = 0.9
+    return _glass
 
 
 static func _v3(a: Array) -> Vector3:

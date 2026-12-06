@@ -151,7 +151,13 @@ func _parked_cars(list: Array) -> void:
             if (k["items"][i] as Array).is_empty():
                 continue
             var small: bool = (parts[i][0] as Mesh).get_aabb().size.length() < 1.0
-            _instances("Parked_%s_%d" % [name, i], parts[i][0], parts[i][2], k["items"][i], 120.0 if small else 220.0, not small, parts[i][3])
+            var range_end := 120.0 if small else 220.0
+            match String(parts[i][4]):
+                "Interior":
+                    range_end = 45.0      # only seen through the glass, close up
+                "Trim", "Plastic", "FrontLights", "RearLights", "Mirrors":
+                    range_end = 110.0
+            _instances("Parked_%s_%d" % [name, i], parts[i][0], parts[i][2], k["items"][i], range_end, not small and parts[i][4] != "Interior", parts[i][3])
 
 
 ## Swap the nearest parked car within max_d of pos for a real, drivable one.
@@ -236,6 +242,8 @@ func _parked_kind(name: String, info: Dictionary) -> Dictionary:
             m.roughness = 0.28
             mat = m
             coloured = true
+        elif key == "Windows" and generated:
+            mat = CarScript.glass_material()
         elif key in ["Windshield", "Windows", "RearWindow"]:
             mat = _mat(Color(0.05, 0.06, 0.07), 0.05, 0.6)
         elif key in ["FrontLights", "RearLights"]:
@@ -243,7 +251,7 @@ func _parked_kind(name: String, info: Dictionary) -> Dictionary:
         elif mi.mesh.surface_get_material(0) == null:
             mat = _mat(Color(0.1, 0.1, 0.1))
         # Anything else (wheels, trim) keeps its own materials, one per surface.
-        parts.append([mi.mesh, to_car * rel, mat, coloured])
+        parts.append([mi.mesh, to_car * rel, mat, coloured, key])
     model.free()
     var items: Array = []
     for i in range(parts.size()):
