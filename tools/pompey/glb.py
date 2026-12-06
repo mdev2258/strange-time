@@ -78,9 +78,9 @@ def write_glb(path, meshes, materials):
             attrs = {
                 "POSITION": accessor(pos, "VEC3", 5126, True),
                 "NORMAL": accessor(np.concatenate(p.nrm), "VEC3", 5126),
-                "TEXCOORD_0": accessor(np.concatenate(p.uv0), "VEC2", 5126),
             }
-            if p.extra:
+            if p.extra:  # only walls use UVs; everything else is world-space textured
+                attrs["TEXCOORD_0"] = accessor(np.concatenate(p.uv0), "VEC2", 5126)
                 attrs["TEXCOORD_1"] = accessor(np.concatenate(p.uv1), "VEC2", 5126)
                 col = np.clip(np.round(np.concatenate(p.col) * 255.0), 0, 255).astype(np.uint8)
                 attrs["COLOR_0"] = accessor(col, "VEC4", 5121, normalized=True)

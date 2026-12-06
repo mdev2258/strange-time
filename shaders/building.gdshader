@@ -1,9 +1,11 @@
 // Every building wall in Pompey. The map builder gives each wall quad:
 //   UV    = (metres along this wall, height in metres)
 //   UV2   = (wall length, building height)
-//   COLOR = (per-building random, brick? 1/0, chance a window is lit, 1)
-// From that we paint brick or render, then a grid of sash windows (one row per
-// 2.8 m storey, roughly one every 2.6 m along), some lit, and a door per wall.
+//   COLOR = (per-building random, brick? 1/0, chance a window is lit, kind)
+//   kind (alpha * 3): 3 = ordinary wall, 2 = bay window, 1 = shopfront
+// From that we paint brick or render, sash windows with stone sills and lintels
+// (one row per 2.8 m storey), a front door with the odd porch light, rain
+// streaks and damp, and on shop streets a ground-floor shopfront.
 shader_type spatial;
 
 uniform sampler2D brick_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -19,15 +21,21 @@ uniform float lit_energy = 2.2;
 
 const vec3 BRICKS[4] = vec3[](vec3(1.0), vec3(0.92, 0.84, 0.8), vec3(0.78, 0.72, 0.7), vec3(1.0, 0.9, 0.8));
 const vec3 RENDERS[5] = vec3[](vec3(1.0, 0.97, 0.88), vec3(0.93), vec3(0.84, 0.92, 0.87), vec3(0.85, 0.89, 1.0), vec3(1.0, 0.87, 0.84));
-const vec3 LIT[4] = vec3[](vec3(1.0, 0.75, 0.42), vec3(1.0, 0.84, 0.6), vec3(0.6, 0.7, 1.0), vec3(1.0, 0.6, 0.35));
-const vec3 DOORS[5] = vec3[](vec3(0.42, 0.06, 0.06), vec3(0.07, 0.13, 0.3), vec3(0.07, 0.2, 0.12), vec3(0.04), vec3(0.8, 0.8, 0.76));
+const vec3 LIT[4] = vec3[](vec3(1.0, 0.75, 0.42), vec3(1.0, 0.84, 0.6), vec3(1.0, 0.68, 0.4), vec3(1.0, 0.6, 0.35));
+const vec3 DOORS[6] = vec3[](vec3(0.42, 0.06, 0.06), vec3(0.07, 0.13, 0.3), vec3(0.07, 0.2, 0.12), vec3(0.04), vec3(0.8, 0.8, 0.76), vec3(0.45, 0.3, 0.12));
+const vec3 FASCIAS[6] = vec3[](vec3(0.05, 0.12, 0.3), vec3(0.4, 0.05, 0.05), vec3(0.05, 0.25, 0.12), vec3(0.04), vec3(0.45, 0.35, 0.05), vec3(0.3, 0.08, 0.3));
+const vec3 SILL = vec3(0.72, 0.7, 0.64);
 
-// Inputs are whole numbers (see below), so this is the same for every pixel of
-// a window. A sin() hash on raw interpolated values flickers pixel to pixel.
+// Inputs are whole numbers, so this is the same for every pixel of a window.
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
     p3 += dot(p3, p3.yzx + 33.33);
     return fract((p3.x + p3.y) * p3.z);
+}
+
+float box(vec2 p, vec2 half_size) {
+    vec2 d = abs(p) - half_size;
+    return max(d.x, d.y);   // < 0 inside
 }
 
 void fragment() {
@@ -37,7 +45,10 @@ void fragment() {
     float height = UV2.y;
     float seed = floor(COLOR.r * 255.0 + 0.5);      // 0..255, per building
     float len_id = floor(len * 4.0 + 0.5);
+    float kind = floor(COLOR.a * 3.0 + 0.5);
     bool brick = COLOR.g > 0.5;
+    bool bay = kind > 1.5 && kind < 2.5;
+    bool shop = kind > 0.5 && kind < 1.5;
 
     vec3 tint = brick ? BRICKS[int(seed) % 4] : RENDERS[int(seed * 7.0) % 5];
     vec3 base;
@@ -54,59 +65,162 @@ void fragment() {
     vec3 albedo = base;
     float rough = 0.9;
     vec3 emit = vec3(0.0);
-
-    // Grime: darker near the pavement.
-    albedo *= mix(0.6, 1.0, smoothstep(0.0, 1.2, y - ground));
+    vec3 flat_n = vec3(0.5, 0.5, 1.0);
 
     float h = y - ground;
+    // Damp creeping up from the pavement, and a painted plinth on rendered houses.
+    albedo *= mix(0.55, 1.0, smoothstep(0.0, 1.1, h));
+    if (!brick && h < 0.45) {
+        albedo = mix(albedo, vec3(0.12, 0.12, 0.13), 0.8);
+    }
+
     float floor_i = floor(h / storey);
     float in_storey = h - floor_i * storey;
-    float cells = floor(len / window_spacing);
-    if (cells >= 1.0 && h > 0.0) {
-        float cw = len / cells;
-        float cell = floor(u / cw);
-        float x = u - (cell + 0.5) * cw;              // metres from cell centre
-        float door_cell = floor(hash(vec2(seed + 0.5, len_id + 17.0)) * cells);
-        bool is_door = floor_i < 0.5 && cell == door_cell;
-        float half_w = is_door ? 0.5 : min(0.55, cw * 0.32);
-        float y0 = is_door ? 0.0 : 0.85;
-        float y1 = is_door ? 2.1 : 2.25;
-        bool fits = floor_i * storey + y1 + 0.25 < height - ground;
-        float fr = 0.07;                               // frame width
-        if (fits && abs(x) < half_w + fr && in_storey > y0 - fr && in_storey < y1 + fr) {
-            bool pane = abs(x) < half_w && in_storey > y0 && in_storey < y1;
-            if (is_door) {
-                albedo = pane ? DOORS[int(seed * 3.0) % 5] : vec3(0.75);
-                rough = 0.5;
-                nrm = vec3(0.5, 0.5, 1.0);
-            } else if (!pane) {
-                albedo = vec3(0.78, 0.78, 0.75);       // white painted frame
-                rough = 0.6;
-                nrm = vec3(0.5, 0.5, 1.0);
+    float cells = len >= 0.6 ? max(1.0, floor(len / window_spacing)) : 0.0;
+
+    // ---- shopfront: the whole ground floor is glass under a painted fascia
+    if (shop && h < 3.35 && len > 2.0) {
+        float pil = 0.35;                                       // brick piers at each end
+        bool inner = u > pil && u < len - pil;
+        vec3 fascia = FASCIAS[int(seed * 5.0 + len_id) % 6];
+        float open_r = hash(vec2(seed + 7.0, len_id + 3.0));
+        if (h > 2.75 && inner) {
+            albedo = fascia;                                    // the sign board
+            rough = 0.4;
+            nrm = flat_n;
+            // A lit strip of "lettering" in the middle.
+            if (abs(h - 3.05) < 0.11 && abs(u - len * 0.5) < len * 0.3 && fract(u * 2.3) < 0.7) {
+                vec3 ink = mix(vec3(1.0, 0.95, 0.85), FASCIAS[(int(seed) + 3) % 6] * 2.5 + 0.3, 0.5);
+                emit = ink * (open_r < 0.6 ? 0.8 : 0.12);
+            }
+        } else if (h > 0.45 && h < 2.75 && inner) {
+            float door_x = len < 5.0 ? len - pil - 0.55 : len * 0.5;
+            bool is_door = abs(u - door_x) < 0.45 && h < 2.3;
+            bool mullion = fract((u - pil) / 1.3) < 0.04 || abs(h - 2.3) < 0.04;
+            nrm = flat_n;
+            if (mullion || (is_door && abs(abs(u - door_x) - 0.45) < 0.05)) {
+                albedo = vec3(0.12);
+                rough = 0.4;
+            } else if (open_r < 0.6) {
+                // Open: warm or fluorescent glow, with shelves.
+                vec3 glow = open_r < 0.3 ? vec3(1.0, 0.85, 0.6) : vec3(0.8, 0.92, 1.0);
+                // Shelves of stuff: dark bands and blocks of goods, brighter near the top.
+                float shelf = step(0.82, fract(h * 2.2));
+                float goods = hash(vec2(floor(u * 3.0) + seed, floor(h * 2.2)));
+                float lum = mix(0.25, 0.75, goods) * (1.0 - shelf * 0.8) * mix(0.7, 1.0, h / 2.75);
+                albedo = vec3(0.0);
+                emit = glow * lum;
+                rough = 0.1;
             } else {
-                float r = hash(vec2(cell + seed * 31.0 + 3.0, floor_i * 13.0 + len_id));
-                bool sash = abs(in_storey - (y0 + y1) * 0.5) < 0.03 || abs(x) < 0.025;
-                nrm = vec3(0.5, 0.5, 1.0);
-                if (sash) {
-                    albedo = vec3(0.75);
+                // Shut: roller shutter.
+                albedo = vec3(0.42, 0.43, 0.45) * (0.8 + 0.2 * step(0.5, fract(h * 12.0)));
+                rough = 0.6;
+                float tag = hash(vec2(floor(u * 1.5) + seed, 9.0));
+                if (h < 1.6 && tag < 0.12) {
+                    albedo = mix(albedo, vec3(0.6, 0.1, 0.4), 0.7);     // a bit of graffiti
+                }
+            }
+        } else if (h <= 0.45 && inner) {
+            albedo = vec3(0.15, 0.15, 0.16);                    // stall riser
+            nrm = flat_n;
+        }
+        ALBEDO = albedo; ROUGHNESS = rough; NORMAL_MAP = nrm; EMISSION = emit; SPECULAR = 0.5;
+    } else {
+        if (cells >= 1.0 && h > 0.0) {
+            float cw = len / cells;
+            float cell = floor(u / cw);
+            float x = u - (cell + 0.5) * cw;                    // metres from cell centre
+            float door_cell = floor(hash(vec2(seed + 0.5, len_id + 17.0)) * cells);
+            bool is_door = !bay && floor_i < 0.5 && cell == door_cell && cw > 1.4;
+            float half_w = bay ? cw * 0.38 : (is_door ? 0.5 : min(0.55, cw * 0.32));
+            float y0 = is_door ? 0.0 : 0.85;
+            float y1 = is_door ? 2.1 : 2.25;
+            bool fits = floor_i * storey + y1 + 0.25 < height - ground;
+            vec2 local = vec2(x, in_storey - (y0 + y1) * 0.5);
+            float hh = (y1 - y0) * 0.5;
+            float fr = 0.07;                                    // frame width
+            if (fits) {
+                float d = box(local, vec2(half_w, hh));
+                bool frame = d < fr;
+                bool pane = d < 0.0;
+                bool sill = !is_door && abs(x) < half_w + 0.14 && in_storey > y0 - fr - 0.1 && in_storey < y0 - fr;
+                bool lintel = abs(x) < half_w + 0.1 && in_storey > y1 + fr && in_storey < y1 + fr + 0.16 && brick;
+                // Rain streaks washing down from each sill.
+                if (!frame && !sill && abs(x) < half_w && in_storey < y0 - fr - 0.1) {
+                    float streak = hash(vec2(floor((x + half_w) * 9.0) + seed, cell + floor_i * 7.0));
+                    albedo *= 1.0 - 0.25 * step(0.6, streak) * smoothstep(-1.2, y0 - fr - 0.1, in_storey);
+                }
+                if (sill || lintel) {
+                    albedo = SILL * (brick ? 1.0 : 0.95);
+                    rough = 0.8;
+                    nrm = flat_n;
+                } else if (is_door && frame) {
+                    nrm = flat_n;
+                    rough = 0.5;
+                    albedo = pane ? DOORS[int(seed * 3.0) % 6] : vec3(0.75);
+                    // Fanlight over the door, sometimes lit from the hall.
+                    if (pane && local.y > hh - 0.35 && abs(x) < half_w - 0.06) {
+                        float hall = hash(vec2(seed + 2.0, len_id));
+                        albedo = vec3(0.02);
+                        emit = hall < 0.4 ? vec3(1.0, 0.8, 0.5) * 1.2 : vec3(0.0);
+                        rough = 0.1;
+                    }
+                    // Brass knocker / letterbox.
+                    if (abs(local.y + 0.05) < 0.03 && abs(x) < 0.15) {
+                        albedo = vec3(0.6, 0.45, 0.15);
+                        rough = 0.3;
+                    }
+                } else if (is_door && in_storey > y1 + fr && in_storey < y1 + fr + 0.18 && abs(x) < 0.12) {
+                    // Porch light above some doors.
+                    float porch = hash(vec2(seed + 4.0, len_id + 1.0));
+                    if (porch < 0.35) {
+                        albedo = vec3(0.0);
+                        emit = vec3(1.0, 0.75, 0.45) * 3.0;
+                    }
+                } else if (frame && !pane) {
+                    albedo = vec3(0.78, 0.78, 0.75);            // white painted frame
                     rough = 0.6;
-                } else if (r < COLOR.b) {
-                    vec3 c = LIT[int(r * 97.0) % 4];
-                    // Curtains: a darker band down one side.
-                    float curtain = step(half_w * 0.55, abs(x + (fract(r * 7.0) - 0.5) * 0.4));
-                    albedo = vec3(0.0);
-                    emit = c * lit_energy * mix(1.0, 0.35, curtain);
-                    rough = 0.2;
-                } else {
-                    albedo = vec3(0.02, 0.025, 0.03);
-                    rough = 0.05;                      // dark glass catches reflections
+                    nrm = flat_n;
+                } else if (pane) {
+                    nrm = flat_n;
+                    float r = hash(vec2(cell + seed * 31.0 + 3.0, floor_i * 13.0 + len_id));
+                    bool sash = abs(local.y) < 0.03 || abs(x) < 0.025;
+                    // Fake depth: the top and one side of the reveal are in shadow.
+                    float shade = 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.12, hh - local.y))
+                                      - 0.3 * (1.0 - smoothstep(0.0, 0.08, half_w + x));
+                    if (sash) {
+                        albedo = vec3(0.75);
+                        rough = 0.6;
+                    } else if (r < COLOR.b) {
+                        vec3 c = LIT[int(r * 97.0) % 4];
+                        float tv = hash(vec2(r * 991.0, seed));
+                        if (tv < 0.18) {
+                            // Someone's watching telly: cold flicker.
+                            float t = floor(TIME * 6.0 + tv * 50.0);
+                            float f = 0.45 + 0.55 * hash(vec2(t, seed + cell));
+                            c = vec3(0.45, 0.6, 1.0) * f;
+                        }
+                        // Curtains: a darker band down one side, nets on others.
+                        float curtain = step(half_w * 0.55, abs(x + (fract(r * 7.0) - 0.5) * 0.4));
+                        float nets = fract(r * 13.0) < 0.3 ? 0.75 + 0.25 * step(0.5, fract(x * 30.0)) : 1.0;
+                        albedo = vec3(0.0);
+                        emit = c * lit_energy * mix(1.0, 0.3, curtain) * nets * shade;
+                        rough = 0.2;
+                    } else {
+                        // Dark glass catches reflections; some have blinds or curtains drawn.
+                        float blind = fract(r * 17.0);
+                        albedo = blind < 0.3 ? vec3(0.25, 0.22, 0.2) * (0.8 + 0.2 * step(0.5, fract(local.y * 14.0)))
+                                             : vec3(0.02, 0.025, 0.03);
+                        rough = blind < 0.3 ? 0.7 : 0.05;
+                        albedo *= shade;
+                    }
                 }
             }
         }
+        ALBEDO = albedo;
+        ROUGHNESS = rough;
+        NORMAL_MAP = nrm;
+        EMISSION = emit;
+        SPECULAR = 0.5;
     }
-    ALBEDO = albedo;
-    ROUGHNESS = rough;
-    NORMAL_MAP = nrm;
-    EMISSION = emit;
-    SPECULAR = 0.5;
 }

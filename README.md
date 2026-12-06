@@ -39,7 +39,7 @@ slowly, press **F3** to turn off the expensive effects.
 ```
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
-shaders/                  # building (brick/render + windows), road (wet + puddles), clothes
+shaders/                  # building (brick/render, windows, doors, shopfronts), road (wet + puddles), clothes
 assets/map/pompey.glb     # the town: ground, kerbs, buildings, roofs (generated)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 tools/pompey/             # builds the two files above from OpenStreetMap
@@ -48,6 +48,8 @@ scripts/
   world_builder.gd        # loads Pompey, sea, lamps, Spinnaker + story buildings
   pompey_map.gd           # map data: road graph, nearest road, plots
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
+  props.gd                # parked cars, trees, chimneys, bins, benches (instanced)
+  minimap.gd              # GTA-style radar
   personalities.gd        # Neil and Kane's stats (edit me)
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera

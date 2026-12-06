@@ -17,6 +17,7 @@ const RoadShader := preload("res://shaders/road.gdshader")
 const BuildingShader := preload("res://shaders/building.gdshader")
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 const LampLights := preload("res://scripts/lamp_lights.gd")
+const Props := preload("res://scripts/props.gd")
 const MAP_SCENE := "res://assets/map/pompey.glb"
 
 ## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
@@ -82,6 +83,7 @@ func build(parent: Node3D) -> Dictionary:
     _sea()
     _map_edges()
     _street_lamps()
+    Props.new().build(root, PompeyMap.data, _tex_mat(TEX_BRICK, Color(0.9, 0.85, 0.82)))
     _spinnaker(PompeyMap.v2(PompeyMap.data["landmarks"]["spinnaker"]))
     _isle_of_wight()
 

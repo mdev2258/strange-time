@@ -1,0 +1,266 @@
+extends RefCounted
+## The clutter that makes Pompey look lived in: parked cars nose to tail down
+## every terraced street, wheelie bins out front, chimney stacks, trees on the
+## Common, benches on the seafront, litter bins on the main roads.
+##
+## Positions come from data/pompey.json. Everything is drawn as MultiMeshes
+## split into 100 m cells with a visibility range, so the GPU only draws the
+## clutter near you. Parked cars and tree trunks get collision.
+
+const CarScript := preload("res://scripts/car.gd")
+const CELL := 100.0
+
+const PAINTS := [
+    Color(0.62, 0.63, 0.65), Color(0.08, 0.08, 0.09), Color(0.85, 0.85, 0.84), Color(0.35, 0.05, 0.06),
+    Color(0.08, 0.14, 0.32), Color(0.32, 0.34, 0.36), Color(0.15, 0.25, 0.18), Color(0.55, 0.42, 0.18),
+]
+const BIN_COLOURS := [
+    Color(0.06, 0.06, 0.06), Color(0.08, 0.2, 0.1), Color(0.1, 0.15, 0.35), Color(0.3, 0.2, 0.1),
+]
+
+var root: Node3D
+var _mats := {}
+
+
+func build(parent: Node3D, data: Dictionary, brick: Material) -> void:
+    root = Node3D.new()
+    root.name = "Props"
+    parent.add_child(root)
+    _parked_cars(data.get("parked", []))
+    _trees(data.get("trees", []))
+    _chimneys(data.get("chimneys", []), brick)
+    _bins(data.get("bins", []))
+    _furniture(data.get("furniture", []))
+
+
+# ================================================================ helpers
+
+func _mat(c: Color, rough := 0.8, metal := 0.0, use_colour := false) -> StandardMaterial3D:
+    var key := "%s|%s|%s|%s" % [c.to_html(), rough, metal, use_colour]
+    if _mats.has(key):
+        return _mats[key]
+    var m := StandardMaterial3D.new()
+    m.albedo_color = c
+    m.roughness = rough
+    m.metallic = metal
+    m.vertex_color_use_as_albedo = use_colour
+    _mats[key] = m
+    return m
+
+
+func _cell(x: float, z: float) -> Vector2i:
+    return Vector2i(floori(x / CELL), floori(z / CELL))
+
+
+## One MultiMeshInstance per cell. `items` is an Array of [Transform3D, Color].
+func _instances(name: String, mesh: Mesh, mat: Material, items: Array, range_end: float, shadows := true, colours := false) -> void:
+    var cells := {}
+    for it in items:
+        var xf: Transform3D = it[0]
+        var c := _cell(xf.origin.x, xf.origin.z)
+        if not cells.has(c):
+            cells[c] = []
+        cells[c].append(it)
+    for c in cells:
+        var list: Array = cells[c]
+        var mm := MultiMesh.new()
+        mm.transform_format = MultiMesh.TRANSFORM_3D
+        mm.use_colors = colours
+        mm.mesh = mesh
+        mm.instance_count = list.size()
+        for i in range(list.size()):
+            mm.set_instance_transform(i, list[i][0])
+            if colours:
+                mm.set_instance_color(i, list[i][1])
+        var mmi := MultiMeshInstance3D.new()
+        mmi.name = "%s_%d_%d" % [name, c.x, c.y]
+        mmi.multimesh = mm
+        mmi.material_override = mat
+        mmi.visibility_range_end = range_end
+        mmi.visibility_range_end_margin = 20.0
+        if not shadows:
+            mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        root.add_child(mmi)
+
+
+func _box_mesh(size: Vector3) -> BoxMesh:
+    var b := BoxMesh.new()
+    b.size = size
+    return b
+
+
+func _cyl_mesh(r_top: float, r_bottom: float, h: float, segs := 10) -> CylinderMesh:
+    var c := CylinderMesh.new()
+    c.top_radius = r_top
+    c.bottom_radius = r_bottom
+    c.height = h
+    c.radial_segments = segs
+    c.rings = 1
+    return c
+
+
+# ================================================================ parked cars
+
+func _parked_cars(list: Array) -> void:
+    if list.is_empty():
+        return
+    var scene: PackedScene = load(CarScript.MODEL_PATH)
+    if scene == null:
+        return
+    var model := scene.instantiate() as Node3D
+    var to_car := Transform3D(Basis.from_scale(CarScript.MODEL_SCALE), CarScript.MODEL_OFFSET * CarScript.MODEL_SCALE)
+    to_car.origin.y += 0.02
+    var parts: Array = []   # [mesh, Transform3D relative to car, material, coloured?]
+    for n in model.find_children("*", "MeshInstance3D", true, false):
+        var mi: MeshInstance3D = n
+        var rel := mi.transform
+        var p := mi.get_parent()
+        while p != null and p != model:
+            if p is Node3D:
+                rel = (p as Node3D).transform * rel
+            p = p.get_parent()
+        var key := String(mi.name)
+        var mat: Material
+        var coloured := false
+        if key == "Car" or key == "Mirrors":
+            var src := mi.mesh.surface_get_material(0)
+            var m: StandardMaterial3D = src.duplicate() if src is StandardMaterial3D else StandardMaterial3D.new()
+            m.albedo_color = Color(1.35, 1.35, 1.35)
+            m.vertex_color_use_as_albedo = true
+            m.metallic = 0.45
+            m.roughness = 0.28
+            mat = m
+            coloured = true
+        elif key in ["Windshield", "Windows", "RearWindow"]:
+            mat = _mat(Color(0.05, 0.06, 0.07), 0.05, 0.6)
+        elif key in ["FrontLights", "RearLights"]:
+            mat = _mat(Color(0.5, 0.5, 0.5) if key == "FrontLights" else Color(0.35, 0.05, 0.05), 0.2)
+        else:
+            var src2 := mi.mesh.surface_get_material(0)
+            mat = src2 if src2 != null else _mat(Color(0.1, 0.1, 0.1))
+        parts.append([mi.mesh, to_car * rel, mat, coloured])
+    model.free()
+
+    var body := StaticBody3D.new()
+    body.name = "ParkedCars"
+    root.add_child(body)
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(1.8, 1.35, 4.2)
+    var per_part: Array = []
+    for i in range(parts.size()):
+        per_part.append([])
+    for c in list:
+        var xf := Transform3D(Basis(Vector3.UP, float(c[2])), Vector3(c[0], 0.0, c[1]))
+        var paint: Color = PAINTS[int(c[3]) % PAINTS.size()]
+        for i in range(parts.size()):
+            per_part[i].append([xf * (parts[i][1] as Transform3D), paint])
+        var cs := CollisionShape3D.new()
+        cs.shape = shape
+        cs.transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 0.75)
+        body.add_child(cs)
+    for i in range(parts.size()):
+        var small: bool = (parts[i][0] as Mesh).get_aabb().size.length() < 1.0
+        _instances("Parked%d" % i, parts[i][0], parts[i][2], per_part[i], 120.0 if small else 220.0, not small, parts[i][3])
+
+
+# ================================================================ trees
+
+func _trees(list: Array) -> void:
+    if list.is_empty():
+        return
+    var trunk_mesh := _cyl_mesh(0.14, 0.22, 1.0, 7)
+    var blob := SphereMesh.new()
+    blob.radius = 0.5
+    blob.height = 1.0
+    blob.radial_segments = 10
+    blob.rings = 6
+    var bark := _mat(Color(0.22, 0.17, 0.12), 0.95)
+    var leaves := _mat(Color(0.75, 0.85, 0.7), 0.95, 0.0, true)
+    var trunks: Array = []
+    var crowns: Array = []
+    var body := StaticBody3D.new()
+    body.name = "TreeTrunks"
+    root.add_child(body)
+    var shape := CylinderShape3D.new()
+    shape.radius = 0.25
+    shape.height = 4.0
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 77
+    for t in list:
+        var s: float = t[2]
+        var p := Vector3(t[0], 0.1, t[1])
+        var h := 3.5 * s
+        trunks.append([Transform3D(Basis.from_scale(Vector3(s, h, s)), p + Vector3.UP * h * 0.5), Color.WHITE])
+        var green := Color(0.13, 0.22, 0.11).lerp(Color(0.2, 0.26, 0.12), rng.randf())
+        for k in range(3):
+            var off := Vector3(rng.randf_range(-1.2, 1.2), h + rng.randf_range(0.2, 1.8), rng.randf_range(-1.2, 1.2)) * s
+            var r := rng.randf_range(2.6, 3.8) * s
+            var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(r, r * 0.85, r))
+            crowns.append([Transform3D(b, p + off), green])
+        var cs := CollisionShape3D.new()
+        cs.shape = shape
+        cs.position = p + Vector3.UP * 2.0
+        body.add_child(cs)
+    _instances("Trunks", trunk_mesh, bark, trunks, 500.0)
+    _instances("Crowns", blob, leaves, crowns, 700.0, true, true)
+
+
+# ================================================================ chimneys
+
+func _chimneys(list: Array, brick: Material) -> void:
+    var stacks: Array = []
+    var pots: Array = []
+    for c in list:
+        var y0: float = c[2]
+        var y1: float = c[3]
+        var b := Basis(Vector3.UP, float(c[4]))
+        var mid := Vector3(c[0], (y0 + y1) * 0.5, c[1])
+        stacks.append([Transform3D(b.scaled(Vector3(1.1, y1 - y0, 0.6)), mid), Color.WHITE])
+        for k in [-0.28, 0.0, 0.28]:
+            if absf(k) < 0.01 and int(c[0] * 7.0) % 2 == 0:
+                continue  # two pots or three
+            var pos := Vector3(c[0], y1 + 0.18, c[1]) + b * Vector3(k, 0, 0)
+            pots.append([Transform3D(Basis(), pos), Color.WHITE])
+    _instances("Chimneys", _box_mesh(Vector3.ONE), brick, stacks, 450.0)
+    _instances("Pots", _cyl_mesh(0.07, 0.09, 0.36, 6), _mat(Color(0.5, 0.25, 0.15), 0.9), pots, 200.0, false)
+
+
+# ================================================================ bins and furniture
+
+func _bins(list: Array) -> void:
+    var bodies: Array = []
+    var lids: Array = []
+    for i in range(list.size()):
+        var c: Array = list[i]
+        var b := Basis(Vector3.UP, float(c[2]) + (i % 5) * 0.08)
+        var p := Vector3(c[0], 0.12, c[1])
+        var col: Color = BIN_COLOURS[i % BIN_COLOURS.size()]
+        bodies.append([Transform3D(b, p + Vector3.UP * 0.5), col])
+        var lid := col.lightened(0.1) if i % 3 else Color(0.35, 0.05, 0.05).lerp(col, 0.3)
+        lids.append([Transform3D(b, p + Vector3.UP * 1.03), lid])
+    var plastic := _mat(Color.WHITE, 0.6, 0.0, true)
+    _instances("Bins", _box_mesh(Vector3(0.58, 1.0, 0.7)), plastic, bodies, 110.0, false, true)
+    _instances("BinLids", _box_mesh(Vector3(0.62, 0.06, 0.76)), plastic, lids, 110.0, false, true)
+
+
+func _furniture(list: Array) -> void:
+    var seats: Array = []
+    var backs: Array = []
+    var legs: Array = []
+    var litter: Array = []
+    for f in list:
+        var b := Basis(Vector3.UP, float(f[3]))
+        var p := Vector3(f[1], 0.12, f[2])
+        if f[0] == "bench":
+            seats.append([Transform3D(b, p + Vector3.UP * 0.45), Color.WHITE])
+            backs.append([Transform3D(b, p + b * Vector3(0, 0.8, 0.22)), Color.WHITE])
+            for k in [-0.7, 0.7]:
+                legs.append([Transform3D(b, p + b * Vector3(k, 0.22, 0)), Color.WHITE])
+        else:
+            litter.append([Transform3D(b, p + Vector3.UP * 0.5), Color.WHITE])
+    var wood := _mat(Color(0.35, 0.24, 0.15), 0.85)
+    var iron := _mat(Color(0.08, 0.1, 0.09), 0.5, 0.4)
+    _instances("BenchSeats", _box_mesh(Vector3(1.8, 0.06, 0.45)), wood, seats, 150.0)
+    _instances("BenchBacks", _box_mesh(Vector3(1.8, 0.4, 0.05)), wood, backs, 150.0)
+    _instances("BenchLegs", _box_mesh(Vector3(0.06, 0.45, 0.5)), iron, legs, 120.0, false)
+    _instances("LitterBins", _cyl_mesh(0.25, 0.22, 1.0, 10), iron, litter, 150.0)

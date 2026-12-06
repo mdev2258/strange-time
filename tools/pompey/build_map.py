@@ -163,6 +163,26 @@ def add_wall_strip(mesh, material, a, b, y0, y1, normal, uv1=None, col=None):
              col=None if col is None else np.tile(col, (4, 1)))
 
 
+def add_box(mesh, material, cx, cz, u, hu, hv, y0, y1, uv1=None, col=None, top="roof_flat"):
+    """Upright box centred on (cx, cz): half-sizes hu along unit vector u, hv across it."""
+    v = (-u[1], u[0])
+    pts = [(cx - u[0] * hu - v[0] * hv, cz - u[1] * hu - v[1] * hv),
+           (cx + u[0] * hu - v[0] * hv, cz + u[1] * hu - v[1] * hv),
+           (cx + u[0] * hu + v[0] * hv, cz + u[1] * hu + v[1] * hv),
+           (cx - u[0] * hu + v[0] * hv, cz - u[1] * hu + v[1] * hv)]
+    ring = Polygon(pts)
+    ring = shapely.geometry.polygon.orient(ring, 1.0)
+    c = list(ring.exterior.coords)
+    for i in range(4):
+        a, b = c[i], c[i + 1]
+        L = math.dist(a, b)
+        n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
+        add_wall_strip(mesh, material, a, b, y0, y1, n,
+                       uv1=None if uv1 is None else [L, uv1], col=col)
+    if top:
+        add_flat(mesh, top, ring, y1)
+
+
 def ring_segments(ring):
     c = list(ring.coords)
     return [(c[i], c[i + 1]) for i in range(len(c) - 1)]
@@ -564,6 +584,30 @@ def main():
                     continue
                 add_wall_strip(get(ground, chunk_of(mid.x, mid.y)), "seawall", a, b, -SEA_WALL_DEPTH, PAVE_H, (dz / L, -dx / L))
 
+    # Shops: named shop/amenity points from OSM.
+    SHOP_AMENITY = {"cafe", "pub", "bar", "restaurant", "fast_food", "bank", "pharmacy", "post_office",
+                    "bureau_de_change", "ice_cream", "takeaway", "betting", "dentist", "doctors", "veterinary"}
+    shop_pts = [Point(*proj(n["lon"], n["lat"])) for n in nodes
+                if "shop" in n["tags"] or n["tags"].get("amenity") in SHOP_AMENITY]
+    shop_tree = shapely.STRtree(shop_pts) if shop_pts else None
+    road_prep = shapely.prepared.prep(road_surface)
+    plot_kerbs = [tuple(v["kerb"]) for v in plots.values()]
+
+    def facing_road(a, b, n):
+        """The road this wall looks onto (within a few metres), or None."""
+        mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        for d in (2.6, 4.5, 6.5):
+            pt = Point(mx + n[0] * d, mz + n[1] * d)
+            if road_prep.contains(pt):
+                return roads[int(road_tree.nearest(pt))]
+        return None
+
+    BAY_KINDS = {"house", "terrace", "residential", "yes", "semidetached_house", "detached", "semi"}
+    SHOP_ROADS = {"primary", "secondary", "tertiary"}
+    BAY, SHOP = 170.0 / 255.0, 85.0 / 255.0
+    bins, furniture, chimneys = [], [], []
+    n_bays = n_shops = n_chimneys = 0
+
     # Buildings.
     flat_kinds = {"apartments", "flats", "hotel", "commercial", "retail", "office", "civic", "public", "school",
                   "college", "university", "hospital", "industrial", "warehouse", "train_station",
@@ -603,12 +647,48 @@ def main():
         c = p.centroid
         key = chunk_of(c.x, c.y)
         wm = get(walls, key)
+        made_up = src >= 1_000_000
+        house = kind in BAY_KINDS and hgt <= 12.0
+        shop = ("shop" in t or kind in ("retail", "commercial")) and hgt < 16.0
+        if not shop and shop_tree is not None and hgt < 20.0:
+            shop = len(shop_tree.query(p.buffer(3.0), predicate="intersects")) > 0
+        wants_bay = house and not shop and h01("bay", src) < (0.7 if made_up else 0.45)
+        bay_top = PAVE_H + (5.75 if h01("bay2", src) < 0.35 and hgt > 6.5 else 2.95)
         for a, b in ring_segments(p.exterior):
             dx, dz = b[0] - a[0], b[1] - a[1]
             L = math.hypot(dx, dz)
             if L < 0.05:
                 continue
-            add_wall_strip(wm, "walls", a, b, 0.0, hgt, (dz / L, -dx / L), uv1=[L, hgt], col=col)
+            n = (dz / L, -dx / L)
+            wcol = col
+            road = facing_road(a, b, n) if L > 2.0 else None
+            if road is not None:
+                is_shop = shop or (made_up and road["t"] in SHOP_ROADS and h01("shop", src) < 0.6)
+                if is_shop:
+                    wcol = [seed, brick, lit, SHOP]
+                    n_shops += 1
+                elif wants_bay and L >= 3.2:
+                    # A Victorian bay window, so the terrace isn't a flat cliff.
+                    u = (dx / L, dz / L)
+                    bw = min(2.4, L * 0.55)
+                    sc = L * 0.62 if L >= 4.5 else L * 0.5
+                    a2 = (a[0] + u[0] * (sc - bw / 2), a[1] + u[1] * (sc - bw / 2))
+                    b2 = (a[0] + u[0] * (sc + bw / 2), a[1] + u[1] * (sc + bw / 2))
+                    fa = (a2[0] + u[0] * 0.35 + n[0] * 0.6, a2[1] + u[1] * 0.35 + n[1] * 0.6)
+                    fb = (b2[0] - u[0] * 0.35 + n[0] * 0.6, b2[1] - u[1] * 0.35 + n[1] * 0.6)
+                    bcol = [seed, brick, lit, BAY]
+                    for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
+                        ql = math.dist(q0, q1)
+                        qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
+                        add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
+                    add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
+                    n_bays += 1
+                if house and not is_shop and h01("bin", src, a) < 0.35:
+                    # Wheelie bin out front.
+                    bx = a[0] + dx * 0.22 + n[0] * 0.45
+                    bz = a[1] + dz * 0.22 + n[1] * 0.45
+                    bins.append([round(bx, 2), round(bz, 2), round(math.atan2(n[0], n[1]), 3)])
+            add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[L, hgt], col=wcol)
 
         rm = get(roofs, key)
         rect = p.minimum_rotated_rectangle
@@ -655,10 +735,26 @@ def main():
                     guv = np.array([[0, hgt], [2 * hb, hgt], [hb, hgt + rise]])
                     rm.add("walls", tri, gn, guv, fix_winding(tri, np.array([0, 1, 2]), gn),
                            uv1=np.tile([2 * hb, hgt], (3, 1)), col=np.tile(col, (3, 1)))
+                # Chimney stacks on the party walls (drawn by the game as instances).
+                for side in (-1.0, 1.0):
+                    if h01("ch", src, side) < 0.75 and ha > 1.2:
+                        cxz = P(side * (ha - 0.4), 0.0, 0.0)
+                        chimneys.append([round(cxz[0], 2), round(cxz[2], 2), round(hgt + rise - 0.8, 2),
+                                         round(hgt + rise + 0.9, 2), round(math.atan2(ua[0], ua[1]), 3)])
+                        n_chimneys += 1
                 n_pitched += 1
         if not pitched:
             add_flat(rm, "roof_flat", p, hgt)
-    print(f"{n_pitched} pitched roofs")
+            if hgt > 4.0:
+                # Parapet round the flat roof.
+                for a, b in ring_segments(p.exterior):
+                    L = math.dist(a, b)
+                    if L < 0.05:
+                        continue
+                    n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
+                    add_wall_strip(rm, "walls", a, b, hgt, hgt + 0.55, n, uv1=[L, hgt], col=col)
+                    add_wall_strip(rm, "roof_flat", b, a, hgt, hgt + 0.55, (-n[0], -n[1]))
+    print(f"{n_pitched} pitched roofs, {n_chimneys} chimneys, {n_bays} bay windows, {n_shops} shopfronts, {len(bins)} bins")
 
     # ---- write the glb
     meshes = {}
@@ -747,6 +843,85 @@ def main():
             k += 1
     print(f"{len(lamps)} lamps")
 
+    # ---- parked cars: Southsea streets are lined with them
+    PARK_ROADS = {"residential", "unclassified", "tertiary", "living_street"}
+    parked = []
+    corridor_lines = shapely.STRtree([r["line"] for r in roads])
+    for ri, r in enumerate(roads):
+        if r["t"] not in PARK_ROADS or r["line"].length < 22:
+            continue
+        line = r["line"]
+        sides = (1.0, -1.0) if r["w"] >= 7.0 else ((1.0,) if h01("ps", ri) < 0.5 else (-1.0,))
+        for sd in sides:
+            s_ = 9.0 + h01("po", ri, sd) * 3.0
+            while s_ < line.length - 9.0:
+                if h01("pk", ri, sd, round(s_)) < 0.72:
+                    pt = line.interpolate(s_)
+                    q = line.interpolate(min(s_ + 1.0, line.length))
+                    tx, tz = q.x - pt.x, q.y - pt.y
+                    tl = math.hypot(tx, tz) or 1.0
+                    tx, tz = tx / tl, tz / tl
+                    off = r["w"] / 2 - 1.05
+                    cx, cz = pt.x - tz * sd * off, pt.y + tx * sd * off
+                    cp = Point(cx, cz)
+                    ok = road_prep.contains(cp) and bounds.contains(cp)
+                    ok = ok and all(math.dist((cx, cz), k) > 14.0 for k in plot_kerbs)
+                    if ok:
+                        # Not across a junction: no other road within 6 m.
+                        for j in corridor_lines.query(cp.buffer(6.0)):
+                            if int(j) != ri and roads[int(j)]["line"].distance(cp) < 6.0:
+                                ok = False
+                                break
+                    if ok:
+                        rot = math.atan2(tx, tz) + (math.pi if h01("pd", ri, round(s_)) < 0.5 else 0.0)
+                        parked.append([round(cx, 2), round(cz, 2), round(rot, 3), int(h01("pc", ri, round(s_)) * 8)])
+                s_ += 5.6
+    print(f"{len(parked)} parked cars")
+
+    # ---- trees in the parks and on the Common
+    trees = []
+    green_prep = shapely.prepared.prep(green.difference(water)) if not green.is_empty else None
+    keep_clear = shapely.prepared.prep(corridor.buffer(1.5))
+    if green_prep is not None:
+        gx0, gz0, gx1, gz1 = green.bounds
+        step = 10.0
+        zz = gz0
+        while zz < gz1:
+            xx = gx0
+            while xx < gx1:
+                jx = xx + (h01("tx", round(xx), round(zz)) - 0.5) * 7.0
+                jz = zz + (h01("tz", round(xx), round(zz)) - 0.5) * 7.0
+                pt = Point(jx, jz)
+                if h01("tk", round(xx), round(zz)) < 0.45 and green_prep.contains(pt) and not keep_clear.contains(pt):
+                    trees.append([round(jx, 2), round(jz, 2), round(0.75 + h01("ts", round(xx), round(zz)) * 0.6, 2)])
+                xx += step
+            zz += step
+    print(f"{len(trees)} trees")
+
+    # ---- street furniture: litter bins on the main roads, benches on the seafront
+    for ri, r in enumerate(roads):
+        if r["t"] not in ("primary", "secondary", "tertiary") or r["line"].length < 30:
+            continue
+        line = r["line"]
+        s_ = 15.0 + h01("fo", ri) * 20.0
+        while s_ < line.length - 10.0:
+            pt = line.interpolate(s_)
+            q = line.interpolate(min(s_ + 1.0, line.length))
+            tx, tz = q.x - pt.x, q.y - pt.y
+            tl = math.hypot(tx, tz) or 1.0
+            tx, tz = tx / tl, tz / tl
+            sd = 1.0 if h01("fs", ri, round(s_)) < 0.5 else -1.0
+            nx2, nz2 = -tz * sd, tx * sd
+            fx, fz = pt.x + nx2 * (r["w"] / 2 + 0.45), pt.y + nz2 * (r["w"] / 2 + 0.45)
+            fp = Point(fx, fz)
+            if land.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp, predicate="intersects").size:
+                seafront = coast_geom.distance(fp) < 25.0
+                kind = "bench" if seafront else "bin"
+                # Benches face the sea / road; bins just sit there.
+                furniture.append([kind, round(fx, 2), round(fz, 2), round(math.atan2(-nx2, -nz2), 3)])
+            s_ += 55.0 if not coast_geom.distance(pt) < 25.0 else 22.0
+    print(f"{len(furniture)} bits of street furniture")
+
     # ---- POIs and landmarks
     pois = []
     for n in nodes:
@@ -771,6 +946,11 @@ def main():
                   for r in roads for part in lines_of(r["line"].intersection(bounds)) if part.length > 1.0],
         "graph": {"nodes": gnodes, "edges": edges},
         "lamps": lamps,
+        "parked": parked,
+        "trees": trees,
+        "bins": bins,
+        "chimneys": chimneys,
+        "furniture": furniture,
         "plots": plots,
         "landmarks": {k: [round(v[0], 1), round(v[1], 1)] for k, v in landmarks.items()},
         "pois": pois,
