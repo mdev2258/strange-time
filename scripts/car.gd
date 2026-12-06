@@ -5,8 +5,12 @@ extends VehicleBody3D
 const MODEL_PATH := "res://assets/cars/A02City.glb"
 ## Shifts the model so the middle of the wheelbase sits on the body origin.
 const MODEL_OFFSET := Vector3(0.0, 0.0, -0.24)
-## The model is ~20% under real size (3.1 m long); this makes it a proper supermini.
-const MODEL_SCALE := 1.2
+## The model is a 3.1 m city car. Scaled up GTA-style (games oversize cars so they read
+## right from a chase cam): ~4.3 m long, 1.8 m wide, 1.6 m tall. Stretched more in
+## length and width than height so it doesn't turn into a van.
+const MODEL_SCALE := Vector3(1.3, 1.22, 1.38)
+## Wheels scale evenly (or they'd go oval). Matches the height scale so they fill the arches.
+const WHEEL_SCALE := 1.22
 
 var driver = null
 var max_engine_force := 2600.0
@@ -60,7 +64,7 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         return false
     model.name = "Model"
     model.position = MODEL_OFFSET * MODEL_SCALE
-    model.scale = Vector3.ONE * MODEL_SCALE
+    model.scale = MODEL_SCALE
     add_child(model)
 
     # Godot's importer turns nodes named "*_Wheel" into VehicleWheel3Ds holding the mesh.
@@ -99,7 +103,7 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         if holder != model:
             local = holder.transform * local
         var centre: Vector3 = model.transform * (local * box.get_center())
-        var radius := box.size.y * 0.5 * k
+        var radius := box.size.y * 0.5 * WHEEL_SCALE
         var front := centre.z > 0.0
         # Hang the suspension a bit above the hub so it settles at the model's ride height.
         var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, radius, mi)
@@ -109,12 +113,12 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
             holder.free()
 
     _headlamp(Vector3(0.0, 0.62, 1.62) * k)
-    var f := (1.875 + MODEL_OFFSET.z) * k
-    var r := (-1.232 + MODEL_OFFSET.z) * k
-    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.38 * k, f + 0.01), Color(0.92, 0.92, 0.9), false, 0.5)
-    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5 * k, r - 0.01), Color(0.95, 0.8, 0.1), false, 0.5)
-    _plate_text(Vector3(0.0, 0.38 * k, f + 0.025), 0.0)
-    _plate_text(Vector3(0.0, 0.5 * k, r - 0.025), PI)
+    var f := (1.875 + MODEL_OFFSET.z) * k.z
+    var r := (-1.232 + MODEL_OFFSET.z) * k.z
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.38 * k.y, f + 0.01), Color(0.92, 0.92, 0.9), false, 0.5)
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5 * k.y, r - 0.01), Color(0.95, 0.8, 0.1), false, 0.5)
+    _plate_text(Vector3(0.0, 0.38 * k.y, f + 0.025), 0.0)
+    _plate_text(Vector3(0.0, 0.5 * k.y, r - 0.025), PI)
 
     if police:
         _mesh(Vector3(0.9, 0.1, 0.25) * k, Vector3(0.0, 1.36, -0.35) * k, Color(0.15, 0.35, 1.0), true)   # light bar
@@ -336,7 +340,7 @@ func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visua
         var centre: Vector3 = visual.get_aabb().get_center()
         visual.get_parent().remove_child(visual)
         visual.owner = null
-        visual.transform = Transform3D(Basis().scaled(Vector3.ONE * MODEL_SCALE), -centre * MODEL_SCALE)
+        visual.transform = Transform3D(Basis().scaled(Vector3.ONE * WHEEL_SCALE), -centre * WHEEL_SCALE)
         w.add_child(visual)
         return w
 

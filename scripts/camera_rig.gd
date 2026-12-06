@@ -10,7 +10,7 @@ var camera: Camera3D
 var spring: SpringArm3D
 
 const FOOT_LENGTH := 4.2
-const CAR_LENGTH := 7.5
+const CAR_LENGTH := 6.5
 const FOOT_HEIGHT := 1.6
 const CAR_HEIGHT := 1.9
 
