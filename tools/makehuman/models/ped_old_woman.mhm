@@ -1,0 +1,20 @@
+# strange-time: Pedestrian. Pensioner with a tartan trolley and opinions.
+version v1.1.1
+name ped_old_woman
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier head/head-age-decr|incr 0.600000
+modifier head/head-round 0.200000
+modifier macrodetails-height/Height 0.350000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.250000
+modifier macrodetails-universal/Weight 0.580000
+modifier macrodetails/African 0.000000
+modifier macrodetails/Age 0.892308
+modifier macrodetails/Asian 0.000000
+modifier macrodetails/Caucasian 1.000000
+modifier macrodetails/Gender 0.000000
+modifier mouth/mouth-angles-down|up -0.200000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False

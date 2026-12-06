@@ -1,0 +1,21 @@
+# strange-time: Corner shop. One day he'll recognise 'both' of you.
+version v1.1.1
+name shopkeeper_raj
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier eyebrows/eyebrows-angle-down|up 0.200000
+modifier head/head-round 0.300000
+modifier macrodetails-height/Height 0.420000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.450000
+modifier macrodetails-universal/Weight 0.620000
+modifier macrodetails/African 0.000000
+modifier macrodetails/Age 0.730769
+modifier macrodetails/Asian 0.850000
+modifier macrodetails/Caucasian 0.150000
+modifier macrodetails/Gender 1.000000
+modifier mouth/mouth-angles-down|up 0.200000
+modifier stomach/stomach-pregnant-decr|incr 0.250000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False

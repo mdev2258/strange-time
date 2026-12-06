@@ -1,0 +1,18 @@
+# strange-time: Pedestrian. Teenage lad, hood-up energy.
+version v1.1.1
+name ped_lad
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier head/head-oval 0.300000
+modifier macrodetails-height/Height 0.550000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.450000
+modifier macrodetails-universal/Weight 0.380000
+modifier macrodetails/African 0.300000
+modifier macrodetails/Age 0.354167
+modifier macrodetails/Asian 0.000000
+modifier macrodetails/Caucasian 0.700000
+modifier macrodetails/Gender 1.000000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False
