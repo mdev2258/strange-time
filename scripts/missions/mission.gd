@@ -29,6 +29,7 @@ var is_job := false
 var letter := ""      # radar blip letter; defaults to the giver's initial
 var ko_fails := true  # getting sparked out fails it (otherwise on_ko is called)
 var allow_bust := false
+var no_police := false           # the law leaves you alone for this one
 
 # --- read by the runner ---
 var obj_text := ""

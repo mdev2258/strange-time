@@ -20,6 +20,7 @@ func _init() -> void:
     title = "Clarence Esplanade"
     who = "either"
     letter = "?"
+    no_police = true
 
 
 func start_pos() -> Vector3:

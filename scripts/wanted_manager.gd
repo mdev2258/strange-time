@@ -19,6 +19,8 @@ var locs: Dictionary = {}
 var heat := 0
 ## Asked first when you're nicked; return true if you've handled it (a mission failing).
 var bust_handler: Callable
+## A mission that mustn't be interrupted by the law (the finale) turns this on.
+var suppressed := false
 
 var _police: Array = []
 var _unseen_time := 0.0
@@ -42,7 +44,7 @@ func start(switcher, the_hud, the_neil, the_police_car, locations: Dictionary) -
 
 
 func report_crime(severity: int, where: Vector3) -> void:
-    if _busy:
+    if _busy or suppressed:
         return
     var active = sm.get_active()
     var here: Vector3 = active.global_position

@@ -283,6 +283,9 @@ func _run(m) -> void:
     sm.tab_override = false
     _reset_dave()
     _reset_people()
+    wanted.suppressed = m.no_police
+    if m.no_police:
+        wanted.clear()
     add_child(m)
     hud.show_title(m.title, "" if m.is_job else _act_name(current_index), 3.5)
     await m.run()
@@ -293,6 +296,7 @@ func _run(m) -> void:
 
 func _passed(m) -> void:
     var was_index := current_index
+    wanted.suppressed = false
     _ended_at = _follow_pos(sm.get_active())
     m.outcome()
     m.cleanup()
@@ -341,6 +345,7 @@ func fail(m, reason: String) -> void:
     m.aborted = true
     _busy = true
     print("Mission failed: %s (%s)" % [m.title, reason])
+    wanted.suppressed = false
     _ended_at = _follow_pos(sm.get_active())
     hud.show_title("MISSION FAILED" if not m.is_job else "JOB FAILED", reason, 3.0, Color(0.9, 0.25, 0.2))
     hud.set_objective("")
