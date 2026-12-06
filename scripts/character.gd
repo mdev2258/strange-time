@@ -20,6 +20,7 @@ var top_speed := 30.0
 var max_health := 100.0
 var jacket_color := Color.GRAY
 var trouser_color := Color.DIM_GRAY
+var person := ""                 # MakeHuman model in assets/people/
 
 # --- runtime ---
 var health := 100.0
@@ -57,7 +58,7 @@ func setup(data: Dictionary) -> void:
 
     # Same face, same hair, same everything. Only the clothes differ.
     _parts = Humanoid.build(self, jacket_color, trouser_color, Color(0.2, 0.14, 0.09),
-            {"hair_style": "Hair_SimpleParted"})
+            {"hair_style": "Hair_SimpleParted", "person": person})
     _visual = _parts["root"]
 
 

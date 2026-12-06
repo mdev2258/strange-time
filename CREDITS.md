@@ -21,7 +21,13 @@ All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but th
 | Parks, the Common | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
 | Shingle beach | [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) | Amal Kumar |
 
-## People: Quaternius (CC0)
+## People: MakeHuman (CC0)
+- Bodies, skins, hair, eyes and clothes from the [MakeHuman](https://www.makehumancommunity.org)
+  system assets (`makehuman_system_assets_cc0`), built with
+  [MPFB2](https://github.com/makehumancommunity/mpfb2). MPFB is GPL but only runs as a
+  tool; the models it outputs are CC0. The logo on the white tee is painted out.
+
+## Animations, and the fallback people: Quaternius (CC0)
 - [Universal Base Characters](https://quaternius.com) (free version), plus the rigged-to-head hairstyles.
 - [Universal Animation Library](https://quaternius.com) (UAL1 Standard): idle, walk, jog, sprint, punches, hits, death.
 

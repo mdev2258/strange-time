@@ -34,7 +34,8 @@ func setup() -> void:
 
     var tracksuit := Color(0.18, 0.28, 0.6)
     _parts = Humanoid.build(self, tracksuit, tracksuit, Color(0.55, 0.45, 0.3),
-            {"hair_style": "Hair_Buzzed", "beard": true, "shoes": Color(0.85, 0.85, 0.82), "light_skin": true})
+            {"hair_style": "Hair_Buzzed", "beard": true, "shoes": Color(0.85, 0.85, 0.82), "light_skin": true,
+             "person": "thug"})
     _visual = _parts["root"]
 
     _label = Label3D.new()

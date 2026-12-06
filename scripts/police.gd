@@ -37,9 +37,13 @@ func setup() -> void:
     cs.position.y = 0.9
     add_child(cs)
 
-    _parts = Humanoid.build(self, HIVIS, NAVY, Color(0.1, 0.08, 0.06),
-            {"body": "female" if randf() < 0.35 else "male", "hair_style": "",   # under the helmet
-             "light_skin": randf() < 0.6})
+    var female := randf() < 0.35
+    var opts := {"body": "female" if female else "male", "hair_style": "",   # under the helmet
+             "light_skin": randf() < 0.6}
+    var who := Humanoid.people("copper", 0 if female else 1)
+    if not who.is_empty():
+        opts["person"] = who[randi() % who.size()]
+    _parts = Humanoid.build(self, HIVIS, NAVY, Color(0.1, 0.08, 0.06), opts)
     _visual = _parts["root"]
     # The helmet. Obviously.
     var helmet := MeshInstance3D.new()

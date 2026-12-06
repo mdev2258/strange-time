@@ -11,8 +11,9 @@ const NEIL := {
     "punch_cooldown": 0.8,
     "drive_power": 0.6,
     "top_speed": 13.4,          # 30 mph. Neil does not speed.
-    "jacket_color": Color(0.6, 0.56, 0.46),
+    "jacket_color": Color(0.36, 0.4, 0.46),   # slate tee: beige read as bare skin
     "trouser_color": Color(0.32, 0.32, 0.36),
+    "person": "neil",           # same body, face and hair as kane: only the clothes differ
 }
 
 const KANE := {
@@ -26,4 +27,5 @@ const KANE := {
     "top_speed": 34.0,          # ~76 mph. Kane does.
     "jacket_color": Color(0.62, 0.12, 0.1),
     "trouser_color": Color(0.1, 0.1, 0.12),
+    "person": "kane",
 }

@@ -1,0 +1,128 @@
+[
+ {
+  "name": "neil",
+  "role": "hero",
+  "gender": 1.0,
+  "tint_top": 0.9,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "kane",
+  "role": "hero",
+  "gender": 1.0,
+  "tint_top": 0.75,
+  "tint_legs": 0.85
+ },
+ {
+  "name": "copper_m",
+  "role": "copper",
+  "gender": 1.0,
+  "tint_top": 1.0,
+  "tint_legs": 1.0
+ },
+ {
+  "name": "copper_f",
+  "role": "copper",
+  "gender": 0.0,
+  "tint_top": 1.0,
+  "tint_legs": 1.0
+ },
+ {
+  "name": "thug",
+  "role": "thug",
+  "gender": 1.0,
+  "tint_top": 1.0,
+  "tint_legs": 1.0
+ },
+ {
+  "name": "ped_m1",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_m2",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_m3",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_m4",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.5,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_m5",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.7
+ },
+ {
+  "name": "ped_m6",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.9,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_m7",
+  "role": "ped",
+  "gender": 1.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_f1",
+  "role": "ped",
+  "gender": 0.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_f2",
+  "role": "ped",
+  "gender": 0.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_f3",
+  "role": "ped",
+  "gender": 0.0,
+  "tint_top": 0.9,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_f4",
+  "role": "ped",
+  "gender": 0.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_f5",
+  "role": "ped",
+  "gender": 0.0,
+  "tint_top": 0.0,
+  "tint_legs": 0.0
+ },
+ {
+  "name": "ped_f6",
+  "role": "ped",
+  "gender": 0.0,
+  "tint_top": 0.5,
+  "tint_legs": 0.0
+ }
+]

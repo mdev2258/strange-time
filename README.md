@@ -44,6 +44,8 @@ shaders/                  # building (brick/render, windows, doors, shopfronts),
 assets/map/pompey.glb     # the town: ground, kerbs, buildings, roofs (generated)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 tools/pompey/             # builds the two files above from OpenStreetMap
+assets/people/            # the cast: MakeHuman people as glTF (generated)
+tools/people/             # builds them: cast.json + make_people.py
 scripts/
   main.gd                 # wires it all together
   world_builder.gd        # loads Pompey, sea, lamps, Spinnaker + story buildings
@@ -64,7 +66,7 @@ scripts/
   npc_util.gd             # collision layers, car hits, crime reports
   mission_manager.gd      # the slice's story steps
   hud.gd                  # UI, fades, glitch
-  humanoid.gd             # Quaternius people + UAL animations (greybox fallback)
+  humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
   input_setup.gd          # input map
 ```
 
@@ -79,6 +81,12 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    `https://api.openstreetmap.org/api/0.6/map?bbox=W,S,E,N`. Keep each tile small
    (the API refuses big ones); about 0.005 x 0.0075 degrees works.
 2. Run `python tools/pompey/build_map.py . path/to/tiles/*.osm`
+
+## Rebuilding the people
+
+Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit
+`tools/people/cast.json` (age, build, skin, hair, clothes; `tint_top` / `tint_legs`
+say how much the game may re-dye them) and see `tools/people/README.md`.
 
 Story locations (the flats, The Anchor, the shop, the nick, the lock-ups) are
 `make_plot(...)` calls in `build_map.py`: a lat/lon and a street. The builder clears

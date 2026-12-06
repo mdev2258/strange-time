@@ -1,6 +1,10 @@
 extends RefCounted
-## People. Uses the Quaternius Universal Base Characters with the Universal Animation
-## Library when they're in assets/, and falls back to the old greybox person if they aren't.
+## People. Three tiers, best first:
+##  1. MakeHuman people from assets/people/ (opts "person": a name from cast.json), made by
+##     tools/people/make_people.py. Real faces, hair and clothes.
+##  2. The Quaternius Universal Base Characters, dressed by a shader.
+##  3. The old greybox person.
+## All of them use the Quaternius Universal Animation Library, retargeted bone by bone.
 ## Everyone faces -Z.
 ##
 ## build() returns a Dictionary of parts. Every physics frame, call animate() with the
@@ -40,9 +44,14 @@ const WALK_SPEED := 0.975
 const JOG_SPEED := 5.36
 const SPRINT_SPEED := 8.25
 const SHADER := preload("res://shaders/clothed.gdshader")
+const CLOTH_SHADER := preload("res://shaders/person_cloth.gdshader")
+const PEOPLE_DIR := "res://assets/people/"
+const HAIR_WORDS := ["afro", "bob0", "braid", "long0", "ponytail", "short0", "eyebrow", "eyelash"]
+const CLOTH_WORDS := ["suit", "shoes", "fedora"]
 
 static var _scenes := {}      # path -> PackedScene, or false if it failed to load
-static var _libs := {}        # body -> AnimationLibrary
+static var _libs := {}        # model path -> AnimationLibrary
+static var _cast: Array = []  # assets/people/cast.json
 static var _dressed := {}     # source Mesh -> ArrayMesh with the cloth mask baked in
 
 
@@ -50,7 +59,13 @@ static var _dressed := {}     # source Mesh -> ArrayMesh with the cloth mask bak
 ##   body: "male" / "female"      hair_style: a file name from HAIR_DIR, "" for bald
 ##   beard: bool                  shoes: Color
 ##   skin: Color tint             light_skin: bool (the paler texture)
+##   person: a MakeHuman person from assets/people/cast.json. Then the jacket/trousers
+##           colours re-dye their clothes as much as cast.json allows, and the rest is ignored.
 static func build(parent: Node3D, jacket: Color, trousers: Color, hair := Color(0.2, 0.14, 0.09), opts := {}) -> Dictionary:
+    if USE_MODELS and opts.has("person"):
+        var p := _build_person(parent, jacket, trousers, opts)
+        if not p.is_empty():
+            return p
     if USE_MODELS:
         var parts := _build_model(parent, jacket, trousers, hair, opts)
         if not parts.is_empty():
@@ -200,7 +215,7 @@ static func _build_model(parent: Node3D, jacket: Color, trousers: Color, hair: C
         "model": true, "root": root, "skeleton": skel, "anim": null,
         "state": "", "busy": 0.0, "down": false, "jab": false,
     }
-    var lib := _library(body, skel)
+    var lib := _library(BODIES[body], model, skel)
     if lib == null:
         return _no_anim(parts)
     var ap := AnimationPlayer.new()
@@ -208,9 +223,111 @@ static func _build_model(parent: Node3D, jacket: Color, trousers: Color, hair: C
     skel.get_parent().add_child(ap)
     ap.add_animation_library("", lib)
     parts["anim"] = ap
-    ap.autoplay = "Idle"   # starts when it enters the tree
+    ap.autoplay = "Idle"   # starts when it enters the tree...
+    if ap.is_inside_tree():
+        ap.play("Idle")    # ...which only works if it isn't in it already
     parts["state"] = "Idle"
     return parts
+
+
+## Names of the people in cast.json with this role ("ped", "copper", "thug", "hero").
+## gender: 1 men, 0 women, -1 either.
+static func people(role: String, gender := -1) -> Array:
+    _load_cast()
+    var out := []
+    for p in _cast:
+        if p["role"] == role and (gender < 0 or int(round(p["gender"])) == gender):
+            out.append(p["name"])
+    return out
+
+
+static func _load_cast() -> void:
+    if _cast.is_empty() and FileAccess.file_exists(PEOPLE_DIR + "cast.json"):
+        _cast = JSON.parse_string(FileAccess.get_file_as_string(PEOPLE_DIR + "cast.json"))
+
+
+static func _cast_info(person: String) -> Dictionary:
+    _load_cast()
+    for p in _cast:
+        if p["name"] == person:
+            return p
+    return {}
+
+
+static func _build_person(parent: Node3D, jacket: Color, trousers: Color, opts: Dictionary) -> Dictionary:
+    var path: String = PEOPLE_DIR + String(opts["person"]) + ".gltf"
+    var scene := _scene(path)
+    if scene == null:
+        return {}
+    var info := _cast_info(opts["person"])
+    var root := Node3D.new()
+    root.name = "Visual"
+    parent.add_child(root)
+    var model := scene.instantiate() as Node3D
+    model.rotation.y = PI   # glTF people face +Z, ours face -Z
+    root.add_child(model)
+    var skel := _find(model, "Skeleton3D") as Skeleton3D
+    if skel == null:
+        root.free()
+        return {}
+
+    for n in model.find_children("*", "MeshInstance3D", true, false):
+        var mi: MeshInstance3D = n
+        var low := String(mi.name).to_lower()
+        var src := mi.mesh.surface_get_material(0) as StandardMaterial3D
+        if src == null:
+            continue
+        if _has_any(low, HAIR_WORDS):
+            var m := src.duplicate() as StandardMaterial3D
+            m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+            m.alpha_scissor_threshold = 0.35
+            m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+            m.cull_mode = BaseMaterial3D.CULL_DISABLED
+            m.roughness = 0.75
+            mi.material_override = m
+        elif _has_any(low, CLOTH_WORDS) and low.contains("suit") \
+                and (info.get("tint_top", 0.0) > 0.0 or info.get("tint_legs", 0.0) > 0.0):
+            mi.mesh = _dressed_mesh(mi, skel, true)
+            var cm := ShaderMaterial.new()
+            cm.shader = CLOTH_SHADER
+            cm.set_shader_parameter("albedo_tex", src.albedo_texture)
+            cm.set_shader_parameter("normal_tex", src.normal_texture)
+            cm.set_shader_parameter("has_normal", src.normal_texture != null)
+            cm.set_shader_parameter("top_col", jacket)
+            cm.set_shader_parameter("top_amount", info.get("tint_top", 0.0))
+            cm.set_shader_parameter("legs_col", trousers)
+            cm.set_shader_parameter("legs_amount", info.get("tint_legs", 0.0))
+            mi.material_override = cm
+        else:
+            var m := src.duplicate() as StandardMaterial3D
+            m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+            m.roughness = 0.55 if low == "human_x" else 0.85
+            mi.material_override = m
+
+    var parts := {
+        "model": true, "root": root, "skeleton": skel, "anim": null,
+        "state": "", "busy": 0.0, "down": false, "jab": false,
+    }
+    var lib := _library(path, model, skel)
+    if lib == null:
+        return _no_anim(parts)
+    var ap := AnimationPlayer.new()
+    ap.name = "AnimationPlayer"
+    skel.get_parent().add_child(ap)
+    ap.add_animation_library("", lib)
+    parts["anim"] = ap
+    ap.autoplay = "Idle"   # starts when it enters the tree...
+    if ap.is_inside_tree():
+        ap.play("Idle")    # ...which only works if it isn't in it already
+    parts["state"] = "Idle"
+    return parts
+
+
+static func _has_any(s: String, words: Array) -> bool:
+    for w in words:
+        if s.contains(w):
+            return true
+    return false
 
 
 ## No animations, so the model would T-pose about. The greybox is less embarrassing.
@@ -309,7 +426,12 @@ static func _dress(mi: MeshInstance3D, skel: Skeleton3D, body: String, jacket: C
 
 ## Copy of the body mesh with vertex colours = how much each vertex is jacket (R),
 ## trousers (G) or shoes (B), from its bone weights. Baked once per body type.
-static func _dressed_mesh(mi: MeshInstance3D, skel: Skeleton3D) -> Mesh:
+##
+## by_piece: colour whole garments, not vertices. The MakeHuman outfits are separate
+## pieces (tee, jeans, jacket...) in one mesh, so find the connected pieces and give each
+## the region most of it belongs to. Otherwise a tee's hem, which follows the pelvis,
+## would count as trousers.
+static func _dressed_mesh(mi: MeshInstance3D, skel: Skeleton3D, by_piece := false) -> Mesh:
     var src: Mesh = mi.mesh
     if _dressed.has(src):
         return _dressed[src]
@@ -354,6 +476,8 @@ static func _dressed_mesh(mi: MeshInstance3D, skel: Skeleton3D) -> Mesh:
                 elif r == 3:
                     c.b += w
             colours[v] = c
+        if by_piece:
+            _colour_by_piece(colours, verts, arrays[Mesh.ARRAY_INDEX])
         arrays[Mesh.ARRAY_COLOR] = colours
         for custom in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
             arrays[custom] = null
@@ -364,6 +488,55 @@ static func _dressed_mesh(mi: MeshInstance3D, skel: Skeleton3D) -> Mesh:
         out.surface_set_material(s, src.surface_get_material(s))
     _dressed[src] = out
     return out
+
+
+static func _colour_by_piece(colours: PackedColorArray, verts: PackedVector3Array, indices) -> void:
+    var n := verts.size()
+    var up := PackedInt32Array()
+    up.resize(n)
+    for i in range(n):
+        up[i] = i
+    # Vertices split at UV seams share a position: join those first.
+    var at := {}
+    for i in range(n):
+        var key := Vector3i((verts[i] * 2000.0).round())
+        if at.has(key):
+            _join(up, i, at[key])
+        else:
+            at[key] = i
+    if indices != null:
+        var idx: PackedInt32Array = indices
+        for t in range(0, idx.size(), 3):
+            _join(up, idx[t], idx[t + 1])
+            _join(up, idx[t], idx[t + 2])
+    var sums := {}
+    for i in range(n):
+        var r := _top(up, i)
+        sums[r] = sums.get(r, Color(0, 0, 0, 0)) + colours[i]
+    for i in range(n):
+        var c: Color = sums[_top(up, i)]
+        var pick := Color(0, 0, 0, 1)
+        if c.r >= c.g and c.r >= c.b and c.r > 0.0:
+            pick.r = 1.0
+        elif c.g >= c.b and c.g > 0.0:
+            pick.g = 1.0
+        elif c.b > 0.0:
+            pick.b = 1.0
+        colours[i] = pick
+
+
+static func _top(up: PackedInt32Array, i: int) -> int:
+    while up[i] != i:
+        up[i] = up[up[i]]
+        i = up[i]
+    return i
+
+
+static func _join(up: PackedInt32Array, a: int, b: int) -> void:
+    var ra := _top(up, a)
+    var rb := _top(up, b)
+    if ra != rb:
+        up[ra] = rb
 
 
 ## 0 skin, 1 jacket, 2 trousers, 3 shoes
@@ -378,25 +551,47 @@ static func _region(bone: String) -> int:
     return 0
 
 
-## The UAL animations, retargeted to this body's skeleton: rotations only, plus the
-## hips' height (shifted by the difference in rest height, as the UAL mannequin is shorter).
-static func _library(body: String, skel: Skeleton3D) -> AnimationLibrary:
-    if _libs.has(body):
-        return _libs[body]
+## The UAL animations, retargeted to this skeleton. Both skeletons are in the same
+## T-pose and use the same bone names, but the bones point their axes different ways, so
+## each key is converted through world space: for bone b with parent p and world-space
+## rest rotations Rs (UAL) and Rt (ours), local rotation q becomes
+##     Rt(p)^-1 * Rs(p) * q * Rs(b)^-1 * Rt(b)
+## The hips also move: that's scaled by hip height. Cached per model.
+static func _library(key: String, model: Node, skel: Skeleton3D) -> AnimationLibrary:
+    if _libs.has(key):
+        return _libs[key]
     var scene := _scene(ANIM_PATH)
     if scene == null:
         return null
     var ual := scene.instantiate()
     var ap := _find(ual, "AnimationPlayer") as AnimationPlayer
     var ual_skel := _find(ual, "Skeleton3D") as Skeleton3D
-    if ap == null:
+    if ap == null or ual_skel == null:
         ual.free()
         return null
 
-    var hip_offset := Vector3.ZERO
+    var a_s := _basis_to(ual_skel, ual)
+    var a_t := _basis_to(skel, model)
+    # Per bone: [left, right] quaternions, and the target bone's index.
+    var conv := {}
+    for i in range(skel.get_bone_count()):
+        var bone := skel.get_bone_name(i)
+        var j := ual_skel.find_bone(bone)
+        if j < 0:
+            continue
+        var pt := skel.get_bone_parent(i)
+        var ps := ual_skel.get_bone_parent(j)
+        var rt := _world_rest(skel, a_t, i)
+        var rs := _world_rest(ual_skel, a_s, j)
+        var rtp := _world_rest(skel, a_t, pt)
+        var rsp := _world_rest(ual_skel, a_s, ps)
+        conv[bone] = [rtp.inverse() * rsp, rs.inverse() * rt, i, j]
+
     var hp := skel.find_bone("pelvis")
-    if ual_skel != null and hp >= 0 and ual_skel.find_bone("pelvis") >= 0:
-        hip_offset = skel.get_bone_rest(hp).origin - ual_skel.get_bone_rest(ual_skel.find_bone("pelvis")).origin
+    var sp := ual_skel.find_bone("pelvis")
+    var hip_scale := 1.0
+    if hp >= 0 and sp >= 0:
+        hip_scale = skel.get_bone_global_rest(hp).origin.y / maxf(ual_skel.get_bone_global_rest(sp).origin.y, 0.01)
 
     var lib := AnimationLibrary.new()
     for anim_name in ANIMS:
@@ -405,30 +600,56 @@ static func _library(body: String, skel: Skeleton3D) -> AnimationLibrary:
             push_warning("Humanoid: animation %s not found" % anim_name)
             continue
         var a: Animation = src.duplicate(true)
-        for i in range(a.get_track_count() - 1, -1, -1):
-            var path := a.track_get_path(i)
-            var bone := path.get_concatenated_subnames()
-            var kind := a.track_get_type(i)
-            var keep := bone != "" and skel.find_bone(bone) >= 0
-            if kind == Animation.TYPE_POSITION_3D:
-                keep = keep and bone == "pelvis"
-                if keep:
-                    for k in range(a.track_get_key_count(i)):
-                        var p: Vector3 = a.track_get_key_value(i, k)
-                        a.track_set_key_value(i, k, p + hip_offset)
-            elif kind != Animation.TYPE_ROTATION_3D:
+        for t in range(a.get_track_count() - 1, -1, -1):
+            var bone := a.track_get_path(t).get_concatenated_subnames()
+            var kind := a.track_get_type(t)
+            var keep := conv.has(bone)
+            if keep and kind == Animation.TYPE_ROTATION_3D:
+                var c: Array = conv[bone]
+                var left: Quaternion = c[0]
+                var right: Quaternion = c[1]
+                for k in range(a.track_get_key_count(t)):
+                    var q: Quaternion = a.track_get_key_value(t, k)
+                    a.track_set_key_value(t, k, (left * q * right).normalized())
+            elif keep and kind == Animation.TYPE_POSITION_3D and bone == "pelvis":
+                var c: Array = conv[bone]
+                var left: Quaternion = c[0]
+                var rest_s := ual_skel.get_bone_rest(c[3]).origin
+                var rest_t := skel.get_bone_rest(c[2]).origin
+                for k in range(a.track_get_key_count(t)):
+                    var p: Vector3 = a.track_get_key_value(t, k)
+                    a.track_set_key_value(t, k, rest_t + left * (p - rest_s) * hip_scale)
+            else:
                 keep = false
             if keep:
-                a.track_set_path(i, NodePath("Skeleton3D:" + bone))
+                a.track_set_path(t, NodePath("Skeleton3D:" + bone))
             else:
-                a.remove_track(i)
+                a.remove_track(t)
         a.loop_mode = Animation.LOOP_LINEAR if anim_name in LOOPS else Animation.LOOP_NONE
         lib.add_animation(anim_name, a)
     ual.free()
     if not lib.has_animation("Idle"):
         return null
-    _libs[body] = lib
+    _libs[key] = lib
     return lib
+
+
+## Rotation of node's space relative to top (top's own transform not included).
+static func _basis_to(node: Node, top: Node) -> Quaternion:
+    var q := Quaternion.IDENTITY
+    var n := node
+    while n != null and n != top:
+        if n is Node3D:
+            q = (n as Node3D).transform.basis.get_rotation_quaternion() * q
+        n = n.get_parent()
+    return q
+
+
+## World-space (well, model-space) rest rotation of a bone; bone -1 is the skeleton itself.
+static func _world_rest(skel: Skeleton3D, base: Quaternion, bone: int) -> Quaternion:
+    if bone < 0:
+        return base
+    return (base * skel.get_bone_global_rest(bone).basis.get_rotation_quaternion()).normalized()
 
 
 static func _find_anim(ap: AnimationPlayer, anim_name: String) -> Animation:

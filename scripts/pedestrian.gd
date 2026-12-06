@@ -56,14 +56,18 @@ func setup(spot: Array, rng: RandomNumberGenerator) -> void:
     var female := rng.randf() < 0.5
     var styles: Array = Humanoid.FEMALE_HAIR if female else Humanoid.MALE_HAIR
     var shoes: Color = [Color(0.06, 0.05, 0.05), Color(0.3, 0.2, 0.12), Color(0.85, 0.85, 0.82)][rng.randi() % 3]
-    _parts = Humanoid.build(self, coat, legs.darkened(0.3), hair, {
+    var opts := {
         "body": "female" if female else "male",
         "hair_style": styles[rng.randi() % styles.size()],
         "beard": not female and rng.randf() < 0.25,
         "light_skin": rng.randf() < 0.6,
         "skin": Color.WHITE.darkened(rng.randf_range(0.0, 0.25)),
         "shoes": shoes,
-    })
+    }
+    var who := Humanoid.people("ped", 0 if female else 1)
+    if not who.is_empty():
+        opts["person"] = who[rng.randi() % who.size()]
+    _parts = Humanoid.build(self, coat, legs.darkened(0.3), hair, opts)
     _visual = _parts["root"]
 
     # Start on the pavement at the spot, heading towards a random end.
