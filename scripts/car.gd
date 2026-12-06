@@ -1,5 +1,10 @@
-extends VehicleBody3D
+extends RigidBody3D
 ## A car. Front is +Z. Rear-wheel drive, because it's funnier.
+## Physics are our own raycast car rather than Godot's VehicleBody3D: each wheel has
+## a spring and damper, and a tyre that grips up to a peak slip angle and then
+## slides, sharing its grip between cornering and accelerating/braking. Anti-roll
+## bars, an engine that's grip-limited off the line and power-limited after,
+## drag, a handbrake that unsticks the rear, and a little counter-steer help.
 ## Models: the A02City hatchback ("a02city"), or one of the generated cars in
 ## assets/cars/gen (supermini, hatch, saloon, estate, suv, van; see tools/cars).
 ## A greybox if neither loads.
@@ -19,19 +24,83 @@ const MODEL_SCALE := Vector3(1.3, 1.22, 1.38)
 const WHEEL_SCALE := 1.22
 
 var driver = null
-var max_engine_force := 2600.0
-var max_brake := 30.0
-var max_steer := 0.5
 var plate := "KN19 NEL"
-## Downforce in newtons per (m/s)^2. At 30 m/s (~67 mph) that's ~5.4 kN, about half
-## the car's weight again. Turn it up if it still feels floaty, down if it feels glued.
-var downforce := 6.0
-## Never push down harder than this many times the car's own weight.
-var max_downforce_ratio := 1.2
 
-var _rear_wheels: Array[VehicleWheel3D] = []
+# ---- Handling. Tuned for a chase cam and a keyboard: GTA-ish, not a sim. ----
+## Tyre grip (friction coefficient) at its peak, and once it's sliding.
+var grip := 1.15
+var slide_grip := 0.85
+## Slip angle (radians) where a tyre gives its most sideways grip (~7 degrees).
+var peak_slip := 0.12
+## Rear grip left with the handbrake on.
+var handbrake_grip := 0.42
+## Engine: launch acceleration (m/s^2) and the speed (m/s) where it stops being
+## grip-limited and becomes power-limited.
+var launch_accel := 5.2
+var power_knee := 12.0
+var reverse_speed := 8.0
+## Brakes, as a fraction of g, and how much of it goes to the front.
+var brake_g := 1.0
+var brake_front := 0.62
+## Steering lock at walking pace and flat out (radians), and how fast it moves.
+var lock_slow := 0.6
+var lock_fast := 0.085
+var steer_speed := 2.4
+## How much the front wheels steer into a slide on their own (0 = none).
+var countersteer := 0.5
+## Aero: drag in N per (m/s)^2, and downforce likewise.
+var drag := 0.42
+var downforce := 1.5
+## Suspension: ride frequency (Hz), damping (fraction of critical), anti-roll bar
+## (fraction of the spring rate), and travel either side of ride height (m).
+var ride_hz := 1.45
+var damping := 0.38
+var anti_roll := 0.25
+var bump_travel := 0.11
+var droop_travel := 0.13
+
+## One wheel: where it hangs, its visuals, and its suspension/tyre state.
+## Mount is the hub at ride height, in car space.
+class Wheel:
+    var mount: Vector3
+    var radius := 0.35
+    var steer := false
+    var drive := false
+    var left := false
+    var pivot: Node3D
+    var spinner: Node3D
+    var compression := 0.0      # metres above full droop
+    var last_compression := 0.0
+    var contact := false
+    var point := Vector3.ZERO   # contact point, global
+    var normal := Vector3.UP
+    var load := 0.0
+    var static_load := 0.0
+    var spin := 0.0
+    var sliding := 0.0          # 0..1: how much this tyre is skidding
+
+var _wheels: Array[Wheel] = []
+var _steer := 0.0
 var _flip_timer := 0.0
 var _wheel_scale := WHEEL_SCALE
+## Flat out for this model, whoever's driving (m/s).
+var model_top_speed := 45.0
+
+## How each model differs from the defaults above. COM is extra centre-of-mass height.
+const HANDLING := {
+    "supermini": {"launch_accel": 4.7, "grip": 1.12, "lock_slow": 0.66, "ride_hz": 1.6, "model_top_speed": 36.0},
+    "hatch": {},
+    "saloon": {"launch_accel": 5.5, "grip": 1.18, "ride_hz": 1.4, "lock_fast": 0.08},
+    "estate": {"launch_accel": 5.1, "ride_hz": 1.35},
+    "suv": {"launch_accel": 4.9, "grip": 1.06, "ride_hz": 1.3, "anti_roll": 0.35, "com": 0.1, "brake_g": 0.92},
+    "van": {"launch_accel": 3.7, "grip": 0.98, "ride_hz": 1.25, "anti_roll": 0.4, "com": 0.15, "brake_g": 0.85,
+            "lock_slow": 0.55, "reverse_speed": 6.0, "model_top_speed": 31.0},
+    "police": {"launch_accel": 6.2, "grip": 1.22, "ride_hz": 1.6, "anti_roll": 0.4},
+}
+
+## Forward speed (m/s) and how much any tyre is sliding (0..1), for anyone who wants them.
+var forward_speed := 0.0
+var slip := 0.0
 
 static var _models: Dictionary = {}
 
@@ -71,16 +140,36 @@ func setup(paint: Color, police := false, model := "a02city") -> void:
     mass = 1100.0
     center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
     center_of_mass = Vector3(0.0, 0.35, 0.0)
-    linear_damp = 0.12
-    angular_damp = 0.6
+    linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+    linear_damp = 0.0           # drag is ours
+    angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+    angular_damp = 0.4
+    continuous_cd = true
+    can_sleep = false
+    var pm := PhysicsMaterial.new()
+    pm.friction = 0.35          # scraping along walls, not the tyres
+    pm.bounce = 0.05
+    physics_material_override = pm
 
     var info: Dictionary = models().get(model, {})
-    if info.has("boxes") and _build_generated(info, paint, police):
-        return
-    var scene = load(MODEL_PATH) if ResourceLoader.exists(MODEL_PATH) else null
-    if scene is PackedScene and _build_model(scene, paint, police):
-        return
-    _build_greybox(paint, police)
+    var built := info.has("boxes") and _build_generated(info, paint, police)
+    if not built:
+        var scene = load(MODEL_PATH) if ResourceLoader.exists(MODEL_PATH) else null
+        built = scene is PackedScene and _build_model(scene, paint, police)
+    if not built:
+        _build_greybox(paint, police)
+    _apply_handling(HANDLING.get(model, {}))
+    if police:
+        _apply_handling(HANDLING["police"])
+
+
+func _apply_handling(h: Dictionary) -> void:
+    for key in h:
+        if key == "com":
+            center_of_mass.y += float(h[key])
+        else:
+            set(key, h[key])
+    _sort_wheels()    # weight split depends on the centre of mass
 
 
 func _build_greybox(paint: Color, police: bool) -> void:
@@ -90,10 +179,10 @@ func _build_greybox(paint: Color, police: bool) -> void:
     _build_body(paint, police)
     _headlamp(Vector3(0.0, 0.9, 2.1))
 
-    _add_wheel(Vector3(0.8, 0.5, 1.3), true, false)
-    _add_wheel(Vector3(-0.8, 0.5, 1.3), true, false)
-    _rear_wheels.append(_add_wheel(Vector3(0.8, 0.5, -1.25), false, true))
-    _rear_wheels.append(_add_wheel(Vector3(-0.8, 0.5, -1.25), false, true))
+    _add_wheel(Vector3(0.8, 0.35, 1.3), true, false)
+    _add_wheel(Vector3(-0.8, 0.35, 1.3), true, false)
+    _add_wheel(Vector3(0.8, 0.35, -1.25), false, true)
+    _add_wheel(Vector3(-0.8, 0.35, -1.25), false, true)
 
 
 ## The A02City hatchback (kaytomasu). Its wheels are separate meshes, which we hang
@@ -145,10 +234,7 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         var centre: Vector3 = model.transform * (local * box.get_center())
         var radius := box.size.y * 0.5 * WHEEL_SCALE
         var front := centre.z > 0.0
-        # Hang the suspension a bit above the hub so it settles at the model's ride height.
-        var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, radius, mi)
-        if not front:
-            _rear_wheels.append(w)
+        _add_wheel(centre, front, not front, radius, mi)
         if holder != model:
             holder.free()
 
@@ -204,7 +290,6 @@ func _build_generated(info: Dictionary, paint: Color, police: bool) -> bool:
         return false
 
     mass = float(info["mass"])
-    max_engine_force = 2600.0 * mass / 1100.0
     var r: float = info["wheel_r"]
     center_of_mass = Vector3(0.0, r + 0.02, 0.0)
     for b in info["boxes"]:
@@ -219,9 +304,7 @@ func _build_generated(info: Dictionary, paint: Color, police: bool) -> bool:
             local = holder.transform * local
         var centre: Vector3 = local * mi.get_aabb().get_center()
         var front := centre.z > 0.0
-        var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, mi.get_aabb().size.y * 0.5, mi)
-        if not front:
-            _rear_wheels.append(w)
+        _add_wheel(centre, front, not front, mi.get_aabb().size.y * 0.5, mi)
         if holder != model:
             holder.free()
 
@@ -300,6 +383,8 @@ func _headlamp(pos: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
+    if _wheels.is_empty():
+        return
     var controlled: bool = driver != null and driver.is_active and driver.controls_enabled
     var throttle := 0.0
     var steer_input := 0.0
@@ -309,53 +394,178 @@ func _physics_process(delta: float) -> void:
         steer_input = Input.get_axis("move_right", "move_left")
         handbrake = Input.is_action_pressed("jump")
 
-    var speed := linear_velocity.length()
-    var forward_speed := linear_velocity.dot(global_transform.basis.z)
-    var steer_limit := max_steer * (1.0 - clampf(speed / 45.0, 0.0, 0.55))
-    steering = move_toward(steering, steer_input * steer_limit, 2.5 * delta)
+    var basis_now := global_transform.basis
+    var up := basis_now.y
+    var vel := linear_velocity
+    var speed := vel.length()
+    forward_speed = vel.dot(basis_now.z)
+    var g: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
+    # ---- Suspension: where is each wheel, and how hard is it pushing? ----
+    var space := get_world_3d().direct_space_state
+    var grounded := 0
+    for w in _wheels:
+        var top := global_transform * (w.mount + Vector3.UP * bump_travel)
+        var reach := bump_travel + droop_travel + w.radius
+        var q := PhysicsRayQueryParameters3D.create(top, top - up * reach, 1, [get_rid()])
+        var hit := space.intersect_ray(q)
+        w.last_compression = w.compression
+        if hit.is_empty():
+            w.contact = false
+            w.compression = 0.0
+            continue
+        var dist: float = top.distance_to(hit["position"]) - w.radius
+        w.contact = true
+        w.compression = clampf(bump_travel + droop_travel - dist, 0.0, bump_travel + droop_travel + 0.1)
+        w.point = hit["position"]
+        w.normal = hit["normal"]
+        grounded += 1
+
+    # Spring rate from the ride frequency: k = m_corner * (2 pi f)^2.
+    var corner_mass := mass / 4.0
+    var k := corner_mass * pow(TAU * ride_hz, 2.0)
+    var c := 2.0 * damping * sqrt(k * corner_mass)
+    for w in _wheels:
+        if not w.contact:
+            w.load = 0.0
+            continue
+        var x := w.compression - droop_travel          # + = squashed below ride height
+        # Capped so a kerb edge (a step in one frame) isn't a hammer blow.
+        var v := clampf((w.compression - w.last_compression) / delta, -2.0, 2.0)
+        var f := w.static_load + k * x + c * v * (0.75 if v > 0.0 else 1.25)
+        var over := w.compression - (bump_travel + droop_travel)
+        if over > 0.0:
+            f += k * 12.0 * over + c * 3.0 * maxf(v, 0.0)   # bump stop, damped
+        w.load = maxf(f, 0.0)
+    # Anti-roll bars: pass load from the more squashed side to the other.
+    for axle in [[0, 1], [2, 3]]:
+        var a: Wheel = _wheels[axle[0]]
+        var b: Wheel = _wheels[axle[1]]
+        if a.contact and b.contact:
+            var t := (a.compression - b.compression) * k * anti_roll
+            a.load = maxf(a.load + t, 0.0)
+            b.load = maxf(b.load - t, 0.0)
+    for w in _wheels:
+        if w.contact:
+            apply_force(up * w.load, w.point - global_position)
+
+    # ---- Driver inputs -> engine, brakes, steering ----
     var power := 1.0
-    var top := 30.0
+    var top_speed := 45.0
     if driver != null:
         power = driver.drive_power
-        top = driver.top_speed
-
-    var force := 0.0
-    var braking := 0.0
+        top_speed = driver.top_speed
+    var drive_force := 0.0
+    var brake_force := 0.0
     if throttle > 0.0:
         if forward_speed < -1.0:
-            braking = max_brake
-        elif forward_speed < top:
-            force = throttle * max_engine_force * power
+            brake_force = throttle * brake_g * mass * g
+        else:
+            var v := maxf(forward_speed, 0.0)
+            drive_force = throttle * mass * launch_accel * power * minf(1.0, power_knee / maxf(v, 0.1))
+            drive_force *= clampf((minf(top_speed, model_top_speed) - v) / 2.5, 0.0, 1.0)   # limiter
     elif throttle < 0.0:
         if forward_speed > 1.0:
-            braking = max_brake * -throttle
-        elif forward_speed > -7.0:
-            force = throttle * max_engine_force * 0.6
-    elif not controlled or speed < 0.5:
-        braking = 2.0
-    else:
-        braking = 0.6  # engine braking
+            brake_force = -throttle * brake_g * mass * g
+        elif forward_speed > -reverse_speed:
+            drive_force = throttle * mass * 3.0
+    var holding := throttle == 0.0 and (not controlled or speed < 0.6)
 
-    engine_force = force
-    brake = braking
-    for w in _rear_wheels:
-        w.brake = 45.0 if handbrake else braking
-        w.wheel_friction_slip = 1.6 if handbrake else 3.5
+    # Speed-sensitive lock, and a nudge into slides so they're catchable.
+    var lock := lerpf(lock_slow, lock_fast, clampf(speed / 38.0, 0.0, 1.0))
+    var target := steer_input * lock
+    var local_v := basis_now.inverse() * vel
+    if speed > 4.0 and local_v.z > 0.0 and grounded >= 3:
+        var beta := atan2(local_v.x, local_v.z)
+        target += clampf(beta * countersteer, -0.35, 0.35)
+    var rate := steer_speed * (1.6 if absf(target) < absf(_steer) else 1.0)
+    _steer = move_toward(_steer, clampf(target, -lock_slow, lock_slow), rate * delta)
 
-    _apply_downforce(forward_speed)
+    # ---- Tyres ----
+    var drive_wheels := 0
+    for w in _wheels:
+        if w.drive and w.contact:
+            drive_wheels += 1
+    slip = 0.0
+    for w in _wheels:
+        w.sliding = 0.0
+        if not w.contact or w.load <= 0.0:
+            continue
+        var n := w.normal
+        var heading := basis_now.z.rotated(up, _steer) if w.steer else basis_now.z
+        var fwd := (heading - n * heading.dot(n)).normalized()
+        var side := n.cross(fwd).normalized()
+        var r := w.point - global_position
+        var pv := vel + angular_velocity.cross(r)
+        var vf := pv.dot(fwd)
+        var vs := pv.dot(side)
+        var load := minf(w.load, w.static_load * 2.5)
+        var rear_hand := handbrake and not w.steer
+        var mu := grip * (handbrake_grip if rear_hand else 1.0)
+        var max_f := mu * load
+        var m_eff := corner_mass / delta        # force that would stop this corner dead in one step
+
+        # Sideways: rises with slip angle to a peak, then eases off to sliding grip.
+        var alpha := atan2(vs, maxf(absf(vf), 0.5))
+        var a := absf(alpha)
+        var curve := a / peak_slip if a < peak_slip else lerpf(1.0, slide_grip / grip, clampf((a - peak_slip) / (peak_slip * 2.5), 0.0, 1.0))
+        var fy := -signf(vs) * max_f * curve
+        fy = clampf(fy, -absf(vs) * m_eff, absf(vs) * m_eff)
+
+        # Along: engine, brakes, handbrake, rolling resistance.
+        var fx := 0.0
+        if w.drive and drive_wheels > 0:
+            fx += drive_force / drive_wheels
+        var bf := brake_force * (brake_front if w.steer else 1.0 - brake_front) * 0.5
+        if rear_hand:
+            bf = maxf(bf, slide_grip * load * 0.9)
+        if holding:
+            bf = maxf(bf, 0.5 * load)
+        bf += 0.012 * load
+        fx -= signf(vf) * minf(bf, absf(vf) * m_eff)
+
+        # Grip is shared: cornering + driving/braking can't add up to more than the tyre has.
+        # Traction control trims the engine first so the rear doesn't just step out.
+        if not rear_hand and w.drive and fx * vf > 0.0:
+            var room := sqrt(maxf(max_f * max_f - fy * fy, 0.0))
+            fx = clampf(fx, -maxf(room, 0.25 * max_f), maxf(room, 0.25 * max_f))
+        var total := sqrt(fx * fx + fy * fy)
+        if total > max_f:
+            fx *= max_f / total
+            fy *= max_f / total
+            w.sliding = clampf((total - max_f) / max_f + (1.0 if rear_hand and absf(vf) > 2.0 else 0.0), 0.0, 1.0)
+        if a > peak_slip * 1.5 and absf(vs) > 1.5:
+            w.sliding = maxf(w.sliding, clampf((a - peak_slip) / 0.3, 0.0, 1.0))
+        slip = maxf(slip, w.sliding)
+
+        apply_force(fwd * fx + side * fy, w.point - global_position)
+
+        # Spin the wheel to match the road (a locked rear just stops).
+        if rear_hand:
+            pass
+        else:
+            w.spin = fmod(w.spin + vf / w.radius * delta, TAU)
+
+    # ---- Aero ----
+    apply_central_force(-vel * speed * drag)
+    if grounded > 0 and up.y > 0.5:
+        apply_central_force(-up * minf(downforce * forward_speed * forward_speed, mass * g * 0.6))
+
+    _update_wheel_visuals(delta)
     _auto_right(delta)
 
 
-## Push the car into the road, scaling with speed squared like real aero.
-## Only while it's roughly upright, so it doesn't pin itself to its roof.
-func _apply_downforce(forward_speed: float) -> void:
-    var up: Vector3 = global_transform.basis.y
-    if up.y < 0.5:
-        return
-    var g: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-    var force := minf(downforce * forward_speed * forward_speed, mass * g * max_downforce_ratio)
-    apply_central_force(-up * force)
+func _update_wheel_visuals(delta: float) -> void:
+    for w in _wheels:
+        if w.pivot == null:
+            continue
+        # Hub height follows the suspension; with no ground under it, droop.
+        var drop := droop_travel - w.compression if w.contact else droop_travel
+        var y := w.pivot.position.y
+        var goal := w.mount.y - drop
+        w.pivot.position = Vector3(w.mount.x, y + (goal - y) * (1.0 - exp(-30.0 * delta)) if not w.contact else goal, w.mount.z)
+        w.pivot.rotation = Vector3(0.0, _steer if w.steer else 0.0, 0.0)
+        w.spinner.rotation = Vector3(w.spin, 0.0, 0.0)
 
 
 ## If it's on its roof and not moving, put it back on its wheels after 2 s.
@@ -460,47 +670,49 @@ func _plate_text(pos: Vector3, rot_y: float) -> void:
     add_child(l)
 
 
-func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visual: MeshInstance3D = null) -> VehicleWheel3D:
-    var w := VehicleWheel3D.new()
-    w.position = pos
-    w.use_as_steering = steer
-    w.use_as_traction = traction
-    w.wheel_radius = radius
-    w.wheel_rest_length = 0.2 if visual == null else 0.15
-    w.suspension_travel = 0.2 if visual == null else 0.15
-    w.suspension_stiffness = 50.0
-    w.suspension_max_force = 8000.0
-    w.damping_compression = 0.4
-    w.damping_relaxation = 0.6
-    w.wheel_friction_slip = 3.5
-    w.wheel_roll_influence = 0.1
-    add_child(w)
+## A wheel with its hub at `pos` (car space, at ride height). The visual mesh, if
+## given, is moved onto a pivot (steers, rides the suspension) and a spinner (rolls).
+func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visual: MeshInstance3D = null) -> Wheel:
+    var w := Wheel.new()
+    w.mount = pos
+    w.radius = radius
+    w.steer = steer
+    w.drive = traction
+    w.left = pos.x > 0.0
+    w.pivot = Node3D.new()
+    w.pivot.name = "Wheel%d" % _wheels.size()
+    w.pivot.position = pos
+    add_child(w.pivot)
+    w.spinner = Node3D.new()
+    w.pivot.add_child(w.spinner)
+    _wheels.append(w)
+    _sort_wheels()
 
     if visual != null:
         # The model's wheel vertices sit where the wheel is on the car, so shift the
-        # mesh back by its own centre to put the hub on the wheel's origin.
+        # mesh back by its own centre to put the hub on the pivot.
         var centre: Vector3 = visual.get_aabb().get_center()
         visual.get_parent().remove_child(visual)
         visual.owner = null
         visual.transform = Transform3D(Basis().scaled(Vector3.ONE * _wheel_scale), -centre * _wheel_scale)
-        w.add_child(visual)
+        w.spinner.add_child(visual)
         return w
 
     var mi := MeshInstance3D.new()
     var cm := CylinderMesh.new()
-    cm.top_radius = 0.35
-    cm.bottom_radius = 0.35
+    cm.top_radius = radius
+    cm.bottom_radius = radius
     cm.height = 0.25
     mi.mesh = cm
     mi.rotation.z = PI * 0.5
     var m := StandardMaterial3D.new()
     m.albedo_color = Color(0.08, 0.08, 0.08)
     mi.material_override = m
-    w.add_child(mi)
+    w.spinner.add_child(mi)
     var hub := MeshInstance3D.new()
     var hm := CylinderMesh.new()
-    hm.top_radius = 0.2
-    hm.bottom_radius = 0.2
+    hm.top_radius = radius * 0.57
+    hm.bottom_radius = radius * 0.57
     hm.height = 0.27
     hub.mesh = hm
     hub.rotation.z = PI * 0.5
@@ -509,5 +721,24 @@ func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visua
     hub_mat.metallic = 0.8
     hub_mat.roughness = 0.3
     hub.material_override = hub_mat
-    w.add_child(hub)
+    w.spinner.add_child(hub)
     return w
+
+
+## Front pair first, then rear; left before right in each (the anti-roll bars pair
+## them up). Also share the car's weight out by how far each axle is from the
+## centre of mass.
+func _sort_wheels() -> void:
+    _wheels.sort_custom(func(a: Wheel, b: Wheel) -> bool:
+        if absf(a.mount.z - b.mount.z) > 0.5:
+            return a.mount.z > b.mount.z
+        return a.left and not b.left)
+    if _wheels.size() < 4:
+        return
+    var zf := (_wheels[0].mount.z + _wheels[1].mount.z) / 2.0
+    var zr := (_wheels[2].mount.z + _wheels[3].mount.z) / 2.0
+    var g: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+    var front_share := clampf((center_of_mass.z - zr) / maxf(zf - zr, 0.1), 0.3, 0.7)
+    for i in range(4):
+        var share := front_share if i < 2 else 1.0 - front_share
+        _wheels[i].static_load = mass * g * share / 2.0

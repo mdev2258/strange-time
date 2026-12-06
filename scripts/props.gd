@@ -162,7 +162,7 @@ func _parked_cars(list: Array) -> void:
 
 ## Swap the nearest parked car within max_d of pos for a real, drivable one.
 ## Returns the new car, or null if there's nothing parked that close.
-func wake_parked_near(pos: Vector3, max_d: float) -> VehicleBody3D:
+func wake_parked_near(pos: Vector3, max_d: float) -> RigidBody3D:
     var best := -1
     var best_d := max_d
     for i in range(_parked.size()):

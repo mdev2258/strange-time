@@ -63,7 +63,7 @@ scripts/
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera
   switch_manager.gd       # sky-cam switching + blackouts
-  car.gd                  # VehicleBody3D: A02City or a generated model
+  car.gd                  # raycast car physics (tyres, springs, roll bars) + model loading
   npc_thug.gd             # Dodgy Dave
   pedestrian.gd           # people walking the pavements
   police.gd               # bobbies on foot
