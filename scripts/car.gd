@@ -1,8 +1,14 @@
 extends VehicleBody3D
-## Hatchback: the A02City model if it's there, a greybox if not. Front is +Z. Rear-wheel drive, because it's funnier.
+## A car. Front is +Z. Rear-wheel drive, because it's funnier.
+## Models: the A02City hatchback ("a02city"), or one of the generated cars in
+## assets/cars/gen (supermini, hatch, saloon, estate, suv, van; see tools/cars).
+## A greybox if neither loads.
 ## Driven by whichever personality is sitting in it; Neil's has a 30 mph limiter.
 
 const MODEL_PATH := "res://assets/cars/A02City.glb"
+const GEN_INDEX := "res://assets/cars/gen/cars.json"
+## How often the A02City turns up among the generated cars (they have weights 2-5).
+const A02_WEIGHT := 4
 ## Shifts the model so the middle of the wheelbase sits on the body origin.
 const MODEL_OFFSET := Vector3(0.0, 0.0, -0.24)
 ## The model is a 3.1 m city car. Scaled up GTA-style (games oversize cars so they read
@@ -25,9 +31,40 @@ var max_downforce_ratio := 1.2
 
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _flip_timer := 0.0
+var _wheel_scale := WHEEL_SCALE
+
+static var _models: Dictionary = {}
 
 
-func setup(paint: Color, police := false) -> void:
+## Every model: name -> info (from cars.json; the A02City just has path and weight).
+static func models() -> Dictionary:
+    if _models.is_empty():
+        _models["a02city"] = {"path": MODEL_PATH, "weight": A02_WEIGHT}
+        var f := FileAccess.open(GEN_INDEX, FileAccess.READ)
+        if f != null:
+            var data = JSON.parse_string(f.get_as_text())
+            if data is Dictionary:
+                for key in data:
+                    if ResourceLoader.exists(data[key]["path"]):
+                        _models[key] = data[key]
+    return _models
+
+
+## A model name picked by weight, from a number in [0, 1).
+static func pick_model(roll: float) -> String:
+    var all := models()
+    var total := 0.0
+    for key in all:
+        total += float(all[key]["weight"])
+    var at := roll * total
+    for key in all:
+        at -= float(all[key]["weight"])
+        if at < 0.0:
+            return key
+    return "a02city"
+
+
+func setup(paint: Color, police := false, model := "a02city") -> void:
     add_to_group("vehicles")
     collision_layer = 4   # vehicles: hit the world and players, not NPCs (see npc_util.gd)
     collision_mask = 1
@@ -37,6 +74,9 @@ func setup(paint: Color, police := false) -> void:
     linear_damp = 0.12
     angular_damp = 0.6
 
+    var info: Dictionary = models().get(model, {})
+    if info.has("boxes") and _build_generated(info, paint, police):
+        return
     var scene = load(MODEL_PATH) if ResourceLoader.exists(MODEL_PATH) else null
     if scene is PackedScene and _build_model(scene, paint, police):
         return
@@ -129,6 +169,91 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
                 var col := Color(0.95, 0.85, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.7)
                 _mesh(Vector3(0.02, 0.18, 0.38) * k, Vector3(sx * 0.705, 0.62, -1.15 + i * 0.38) * k, col, false, 0.4)
     return true
+
+
+## One of the generated cars. Already at game scale with the nose on +Z and the
+## wheels as separate meshes (FL_Wheel etc.); cars.json says where everything is.
+func _build_generated(info: Dictionary, paint: Color, police: bool) -> bool:
+    var scene = load(info["path"])
+    if not scene is PackedScene:
+        return false
+    var model := (scene as PackedScene).instantiate() as Node3D
+    if model == null:
+        return false
+    model.name = "Model"
+    add_child(model)
+    var wheels := {}
+    for n in model.find_children("*", "MeshInstance3D", true, false):
+        var mi: MeshInstance3D = n
+        var key := String(mi.name)
+        if mi.get_parent() is VehicleWheel3D or key.ends_with("_Wheel"):
+            wheels[key] = mi
+        elif key == "Car" or key == "Mirrors":
+            _restyle(mi, paint, 0.45, 0.28, Color.BLACK, 0.0)
+        elif key == "Windows":
+            _restyle(mi, Color(0.35, 0.38, 0.42), 0.8, 0.04, Color.BLACK, 0.0)
+        elif key == "FrontLights":
+            _restyle(mi, Color.WHITE, 0.0, 0.2, Color(1.0, 0.95, 0.85), 2.5)
+        elif key == "RearLights":
+            _restyle(mi, Color(1.0, 0.3, 0.25), 0.0, 0.2, Color(1.0, 0.2, 0.15), 1.2)
+    if wheels.size() != 4:
+        push_warning("Car: expected 4 wheel meshes in %s" % info["path"])
+        model.free()
+        return false
+
+    mass = float(info["mass"])
+    max_engine_force = 2600.0 * mass / 1100.0
+    var r: float = info["wheel_r"]
+    center_of_mass = Vector3(0.0, r + 0.02, 0.0)
+    for b in info["boxes"]:
+        _shape(_v3(b[0]), _v3(b[1]))
+
+    _wheel_scale = 1.0
+    for key in wheels:
+        var mi: MeshInstance3D = wheels[key]
+        var holder := mi.get_parent() as Node3D
+        var local := mi.transform
+        if holder != model:
+            local = holder.transform * local
+        var centre: Vector3 = local * mi.get_aabb().get_center()
+        var front := centre.z > 0.0
+        var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, mi.get_aabb().size.y * 0.5, mi)
+        if not front:
+            _rear_wheels.append(w)
+        if holder != model:
+            holder.free()
+
+    _headlamp(_v3(info["lamp"]))
+    var nose: float = info["nose_z"]
+    var tail: float = info["tail_z"]
+    var fy: float = info["plate_front_y"]
+    var ry: float = info["plate_rear_y"]
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, fy, nose + 0.012), Color(0.92, 0.92, 0.9), false, 0.5)
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, ry, tail - 0.012), Color(0.95, 0.8, 0.1), false, 0.5)
+    _plate_text(Vector3(0.0, fy, nose + 0.025), 0.0)
+    _plate_text(Vector3(0.0, ry, tail - 0.025), PI)
+
+    if police:
+        var roof := _v3(info["roof"])
+        _mesh(Vector3(0.95, 0.1, 0.28), roof + Vector3(0.0, 0.05, 0.0), Color(0.15, 0.35, 1.0), true)   # light bar
+        # Battenburg down each side, between the arches' tops and the windows.
+        var lo := r * 2.0 + 0.09
+        var hi: float = float(info["belt_y"]) - 0.04
+        var h := minf(0.26, hi - lo)
+        var y := hi - h / 2.0
+        var x: float = info["side_x"]
+        var n := 8
+        var run: float = float(info["length"]) * 0.82
+        for side in [-1.0, 1.0]:
+            for i in range(n):
+                var col := Color(0.95, 0.85, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.7)
+                var z := -run / 2.0 + run * (i + 0.5) / n
+                _mesh(Vector3(0.02, h, run / n), Vector3(float(side) * x, y, z), col, false, 0.4)
+    return true
+
+
+static func _v3(a: Array) -> Vector3:
+    return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
 ## Swap an imported material for a tinted copy that keeps its texture.
@@ -340,7 +465,7 @@ func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visua
         var centre: Vector3 = visual.get_aabb().get_center()
         visual.get_parent().remove_child(visual)
         visual.owner = null
-        visual.transform = Transform3D(Basis().scaled(Vector3.ONE * WHEEL_SCALE), -centre * WHEEL_SCALE)
+        visual.transform = Transform3D(Basis().scaled(Vector3.ONE * _wheel_scale), -centre * _wheel_scale)
         w.add_child(visual)
         return w
 

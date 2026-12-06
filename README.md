@@ -8,7 +8,7 @@ hints build until you find out they're the same person.
 
 This is **milestone 1, the vertical slice**: Portsmouth (Southsea, Fratton and Old
 Pompey, built from OpenStreetMap), both characters, switching
-(including blackouts), one drivable car, melee, and one pair of overlapping missions.
+(including blackouts), cars you can nick off the street, melee, and one pair of overlapping missions.
 
 ## Running it
 
@@ -16,7 +16,7 @@ Pompey, built from OpenStreetMap), both characters, switching
 2. Open Godot, then go to **Import** and pick this folder's `project.godot`.
 3. Press **F5**.
 
-It's mostly built in code: Poly Haven textures, Quaternius people, a kaytomasu car, wet roads with puddle
+It's mostly built in code: Poly Haven textures, MakeHuman people, a kaytomasu car plus six generated ones, wet roads with puddle
 reflections, volumetric fog round the street lamps, and a lot of drizzle. If it runs
 slowly, press **F3** to turn off the expensive effects.
 
@@ -29,7 +29,7 @@ slowly, press **F3** to turn off the expensive effects.
 | Run | Shift | L3 |
 | Jump / handbrake | Space | A |
 | Punch | Left click | X |
-| Get in / out of car | E | Y |
+| Get in / out of car (or nick a parked one) | E | Y |
 | Switch character | Tab | D-pad down |
 | Big map | M | Back / View |
 | Map: move / zoom | Drag or WASD / scroll or +- | Left stick / triggers |
@@ -63,7 +63,7 @@ scripts/
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera
   switch_manager.gd       # sky-cam switching + blackouts
-  car.gd                  # VehicleBody3D hatchback
+  car.gd                  # VehicleBody3D: A02City or a generated model
   npc_thug.gd             # Dodgy Dave
   pedestrian.gd           # people walking the pavements
   police.gd               # bobbies on foot
@@ -92,6 +92,19 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit
 `tools/people/cast.json` (age, build, skin, hair, clothes; `tint_top` / `tint_legs`
 say how much the game may re-dye them) and see `tools/people/README.md`.
+
+## Rebuilding the cars
+
+Besides the A02City there are six generated cars (supermini, hatch, saloon, estate,
+SUV, van), lofted from a few profile curves in headless Blender:
+
+```bash
+python -I tools/cars/make_cars.py .
+```
+
+That writes `assets/cars/gen/*.glb` and `cars.json` (sizes, collision boxes, plate and
+lamp positions, how often each turns up). Tweak a type's curves in `TYPES` at the top.
+Parked cars pick a model by position, so the same street looks the same every time.
 
 Story locations (the flats, The Anchor, the shop, the nick, the lock-ups) are
 `make_plot(...)` calls in `build_map.py`: a lat/lon and a street. The builder clears

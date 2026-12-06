@@ -59,7 +59,7 @@ func _ready() -> void:
     police_car.position = locs["police_car_spawn"]
     police_car.rotation = Vector3(0.0, locs.get("police_car_rot", 0.0), 0.0)
     police_car.plate = "HN07 PLC"
-    police_car.setup(Color(0.9, 0.9, 0.92), true)
+    police_car.setup(Color(0.9, 0.9, 0.92), true, "estate")
     add_child(police_car)
 
     _ped_rng.seed = 2602

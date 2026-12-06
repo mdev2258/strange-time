@@ -20,10 +20,16 @@ const BIN_COLOURS := [
 
 var root: Node3D
 var _mats := {}
+## Parked cars you can nick: [Vector3 position, Transform3D, model, paint, CollisionShape3D, [[MultiMesh, index], ...]].
+var _parked: Array = []
+
+## The props built most recently, so a character can find the parked cars.
+static var current = null
 var _pave := 0.06     # pavement height, from the map data
 
 
 func build(parent: Node3D, data: Dictionary, brick: Material) -> void:
+    current = self
     root = Node3D.new()
     root.name = "Props"
     _pave = float(data.get("pave_h", 0.06))
@@ -75,6 +81,9 @@ func _instances(name: String, mesh: Mesh, mat: Material, items: Array, range_end
             mm.set_instance_transform(i, list[i][0])
             if colours:
                 mm.set_instance_color(i, list[i][1])
+            if list[i].size() > 2:
+                # A parked car: remember where its pieces went so it can be woken up.
+                _parked[list[i][2]][5].append([mm, i])
         var mmi := MultiMeshInstance3D.new()
         mmi.name = "%s_%d_%d" % [name, c.x, c.y]
         mmi.multimesh = mm
@@ -107,12 +116,105 @@ func _cyl_mesh(r_top: float, r_bottom: float, h: float, segs := 10) -> CylinderM
 func _parked_cars(list: Array) -> void:
     if list.is_empty():
         return
-    var scene: PackedScene = load(CarScript.MODEL_PATH)
-    if scene == null:
-        return
-    var model := scene.instantiate() as Node3D
-    var to_car := Transform3D(Basis.from_scale(CarScript.MODEL_SCALE), CarScript.MODEL_OFFSET * CarScript.MODEL_SCALE)
-    to_car.origin.y += 0.02
+    var models := CarScript.models()
+    var kinds := {}    # model name -> {parts, shape, items (per part)}
+    var body := StaticBody3D.new()
+    body.name = "ParkedCars"
+    root.add_child(body)
+    for c in list:
+        var x: float = c[0]
+        var z: float = c[1]
+        # Same car in the same spot every time.
+        var roll := fposmod(sin(x * 12.9898 + z * 78.233) * 43758.5453, 1.0)
+        var name := CarScript.pick_model(roll)
+        if not kinds.has(name):
+            var kind := _parked_kind(name, models[name])
+            if kind.is_empty():
+                continue
+            kinds[name] = kind
+        var k: Dictionary = kinds[name]
+        var xf := Transform3D(Basis(Vector3.UP, float(c[2])), Vector3(x, 0.0, z))
+        var paint: Color = PAINTS[int(c[3]) % PAINTS.size()]
+        var parts: Array = k["parts"]
+        var id := _parked.size()
+        for i in range(parts.size()):
+            k["items"][i].append([xf * (parts[i][1] as Transform3D), paint, id])
+        var cs := CollisionShape3D.new()
+        cs.shape = k["shape"]
+        cs.transform = Transform3D(xf.basis, xf * (k["shape_at"] as Vector3))
+        body.add_child(cs)
+        _parked.append([xf.origin, xf, name, paint, cs, []])
+    for name in kinds:
+        var k: Dictionary = kinds[name]
+        var parts: Array = k["parts"]
+        for i in range(parts.size()):
+            if (k["items"][i] as Array).is_empty():
+                continue
+            var small: bool = (parts[i][0] as Mesh).get_aabb().size.length() < 1.0
+            _instances("Parked_%s_%d" % [name, i], parts[i][0], parts[i][2], k["items"][i], 120.0 if small else 220.0, not small, parts[i][3])
+
+
+## Swap the nearest parked car within max_d of pos for a real, drivable one.
+## Returns the new car, or null if there's nothing parked that close.
+func wake_parked_near(pos: Vector3, max_d: float) -> VehicleBody3D:
+    var best := -1
+    var best_d := max_d
+    for i in range(_parked.size()):
+        var e: Array = _parked[i]
+        if e[4] == null:
+            continue
+        var d := Vector2(pos.x, pos.z).distance_to(Vector2(e[0].x, e[0].z))
+        if d < best_d:
+            best = i
+            best_d = d
+    if best < 0:
+        return null
+    var e: Array = _parked[best]
+    for piece in e[5]:
+        var mm: MultiMesh = piece[0]
+        mm.set_instance_transform(piece[1], Transform3D(Basis.from_scale(Vector3.ZERO), e[0]))
+    (e[4] as Node).queue_free()
+    e[4] = null
+    var car := CarScript.new()
+    car.name = "Nicked%s" % e[2].capitalize()
+    car.plate = _random_plate(best)
+    var xf: Transform3D = e[1]
+    car.transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 0.1)
+    car.setup(e[3], false, e[2])
+    var parent: Node = root.get_tree().current_scene if root.get_tree().current_scene != null else root.get_parent()
+    parent.add_child(car)
+    return car
+
+
+## A made-up UK plate, the same one for the same parked car.
+static func _random_plate(seed_id: int) -> String:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 7919 + seed_id
+    var letters := "ABCDEFGHJKLMNOPRSTUVWXY"
+    var l := func() -> String: return letters[rng.randi_range(0, letters.length() - 1)]
+    return "%s%s%02d %s%s%s" % [l.call(), l.call(), rng.randi_range(51, 74), l.call(), l.call(), l.call()]
+
+
+## The meshes of one car model, split up for MultiMeshes, plus its collision box.
+func _parked_kind(name: String, info: Dictionary) -> Dictionary:
+    var scene = load(info["path"]) if ResourceLoader.exists(info["path"]) else null
+    if not scene is PackedScene:
+        return {}
+    var model := (scene as PackedScene).instantiate() as Node3D
+    var generated := info.has("boxes")
+    var to_car := Transform3D.IDENTITY
+    var gain := 1.0
+    var shape := BoxShape3D.new()
+    var shape_at := Vector3(0.0, 0.75, 0.0)
+    if generated:
+        var h: float = info["height"]
+        shape.size = Vector3(float(info["width"]), h - 0.25, float(info["length"]))
+        shape_at.y = (h + 0.25) / 2.0
+    else:
+        to_car = Transform3D(Basis.from_scale(CarScript.MODEL_SCALE), CarScript.MODEL_OFFSET * CarScript.MODEL_SCALE)
+        to_car.origin.y += 0.02
+        gain = 1.35    # the A02City's paint texture is mid-grey
+        shape.size = Vector3(1.8, 1.35, 4.2)
     var parts: Array = []   # [mesh, Transform3D relative to car, material, coloured?]
     for n in model.find_children("*", "MeshInstance3D", true, false):
         var mi: MeshInstance3D = n
@@ -128,7 +230,7 @@ func _parked_cars(list: Array) -> void:
         if key == "Car" or key == "Mirrors":
             var src := mi.mesh.surface_get_material(0)
             var m: StandardMaterial3D = src.duplicate() if src is StandardMaterial3D else StandardMaterial3D.new()
-            m.albedo_color = Color(1.35, 1.35, 1.35)
+            m.albedo_color = Color(gain, gain, gain)
             m.vertex_color_use_as_albedo = true
             m.metallic = 0.45
             m.roughness = 0.28
@@ -138,32 +240,15 @@ func _parked_cars(list: Array) -> void:
             mat = _mat(Color(0.05, 0.06, 0.07), 0.05, 0.6)
         elif key in ["FrontLights", "RearLights"]:
             mat = _mat(Color(0.5, 0.5, 0.5) if key == "FrontLights" else Color(0.35, 0.05, 0.05), 0.2)
-        else:
-            var src2 := mi.mesh.surface_get_material(0)
-            mat = src2 if src2 != null else _mat(Color(0.1, 0.1, 0.1))
+        elif mi.mesh.surface_get_material(0) == null:
+            mat = _mat(Color(0.1, 0.1, 0.1))
+        # Anything else (wheels, trim) keeps its own materials, one per surface.
         parts.append([mi.mesh, to_car * rel, mat, coloured])
     model.free()
-
-    var body := StaticBody3D.new()
-    body.name = "ParkedCars"
-    root.add_child(body)
-    var shape := BoxShape3D.new()
-    shape.size = Vector3(1.8, 1.35, 4.2)
-    var per_part: Array = []
+    var items: Array = []
     for i in range(parts.size()):
-        per_part.append([])
-    for c in list:
-        var xf := Transform3D(Basis(Vector3.UP, float(c[2])), Vector3(c[0], 0.0, c[1]))
-        var paint: Color = PAINTS[int(c[3]) % PAINTS.size()]
-        for i in range(parts.size()):
-            per_part[i].append([xf * (parts[i][1] as Transform3D), paint])
-        var cs := CollisionShape3D.new()
-        cs.shape = shape
-        cs.transform = Transform3D(xf.basis, xf.origin + Vector3.UP * 0.75)
-        body.add_child(cs)
-    for i in range(parts.size()):
-        var small: bool = (parts[i][0] as Mesh).get_aabb().size.length() < 1.0
-        _instances("Parked%d" % i, parts[i][0], parts[i][2], per_part[i], 120.0 if small else 220.0, not small, parts[i][3])
+        items.append([])
+    return {"parts": parts, "shape": shape, "shape_at": shape_at, "items": items}
 
 
 # ================================================================ trees

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## only the stats from personalities.gd differ.
 
 const Humanoid := preload("res://scripts/humanoid.gd")
+const Props := preload("res://scripts/props.gd")
 
 signal knocked_out(who)
 signal hurt(who, amount)
@@ -178,6 +179,9 @@ func _interact() -> void:
         if d < best_d and v.driver == null:
             best = v
             best_d = d
+    if best == null and Props.current != null:
+        # Nothing running nearby: nick a parked one.
+        best = Props.current.wake_parked_near(global_position, 3.2)
     if best != null:
         enter_vehicle(best)
 
