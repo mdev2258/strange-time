@@ -14,6 +14,7 @@ static func setup() -> void:
     _keys("switch_character", [KEY_TAB])
     _keys("toggle_mouse", [KEY_ESCAPE])
     _keys("toggle_graphics", [KEY_F3])
+    _keys("toggle_map", [KEY_M])
     _keys("look_left", [])
     _keys("look_right", [])
     _keys("look_up", [])
@@ -34,6 +35,7 @@ static func setup() -> void:
     _joy_button("interact", JOY_BUTTON_Y)
     _joy_button("sprint", JOY_BUTTON_LEFT_STICK)
     _joy_button("switch_character", JOY_BUTTON_DPAD_DOWN)
+    _joy_button("toggle_map", JOY_BUTTON_BACK)
 
 
 static func _ensure(action: String) -> void:

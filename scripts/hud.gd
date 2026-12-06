@@ -38,7 +38,7 @@ func _ready() -> void:
     _place(_name_label, Vector4(0, 0, 0, 0), Vector4(24, 14, 600, 60))
 
     var help := _label(15, Color(0.8, 0.8, 0.8))
-    help.text = "Tab switch  ·  E car  ·  LMB punch  ·  Shift sprint  ·  Space jump/handbrake  ·  Esc mouse  ·  F3 graphics"
+    help.text = "Tab switch  ·  E car  ·  LMB punch  ·  Shift sprint  ·  Space jump/handbrake  ·  M map  ·  Esc mouse  ·  F3 graphics"
     _place(help, Vector4(0, 0, 0, 0), Vector4(24, 58, 1000, 84))
 
     _clock_label = _label(30)
@@ -100,6 +100,14 @@ func _ready() -> void:
     _glitch_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     _place(_glitch_label, Vector4(0, 0, 1, 1), Vector4(0, 0, 0, 0))
     _glitch_label.visible = false
+
+    # The big map (M) goes on top of everything.
+    var big = preload("res://scripts/map_view.gd").new()
+    big.name = "MapView"
+    big.texture = _minimap.map_texture
+    big.minimap = _minimap
+    _root.add_child(big)
+    _place(big, Vector4(0, 0, 1, 1), Vector4(0, 0, 0, 0))
 
 
 func _process(delta: float) -> void:

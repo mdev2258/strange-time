@@ -20,11 +20,13 @@ const BIN_COLOURS := [
 
 var root: Node3D
 var _mats := {}
+var _pave := 0.06     # pavement height, from the map data
 
 
 func build(parent: Node3D, data: Dictionary, brick: Material) -> void:
     root = Node3D.new()
     root.name = "Props"
+    _pave = float(data.get("pave_h", 0.06))
     parent.add_child(root)
     _parked_cars(data.get("parked", []))
     _trees(data.get("trees", []))
@@ -189,7 +191,7 @@ func _trees(list: Array) -> void:
     rng.seed = 77
     for t in list:
         var s: float = t[2]
-        var p := Vector3(t[0], 0.1, t[1])
+        var p := Vector3(t[0], _pave, t[1])
         var h := 3.5 * s
         trunks.append([Transform3D(Basis.from_scale(Vector3(s, h, s)), p + Vector3.UP * h * 0.5), Color.WHITE])
         var green := Color(0.13, 0.22, 0.11).lerp(Color(0.2, 0.26, 0.12), rng.randf())
@@ -241,7 +243,7 @@ func _garden_walls(list: Array, brick: Material) -> void:
         var w: Array = list[i]
         var b := Basis(Vector3.UP, float(w[2]))
         var length: float = w[3]
-        var p := Vector3(w[0], 0.12, w[1])
+        var p := Vector3(w[0], _pave, w[1])
         var size: Vector3
         if int(w[4]) == 1:
             var hh := 0.9 + (i % 4) * 0.12
@@ -272,7 +274,7 @@ func _bins(list: Array) -> void:
     for i in range(list.size()):
         var c: Array = list[i]
         var b := Basis(Vector3.UP, float(c[2]) + (i % 5) * 0.08)
-        var p := Vector3(c[0], 0.12, c[1])
+        var p := Vector3(c[0], _pave, c[1])
         var col: Color = BIN_COLOURS[i % BIN_COLOURS.size()]
         bodies.append([Transform3D(b, p + Vector3.UP * 0.5), col])
         var lid := col.lightened(0.1) if i % 3 else Color(0.35, 0.05, 0.05).lerp(col, 0.3)
@@ -289,7 +291,7 @@ func _furniture(list: Array) -> void:
     var litter: Array = []
     for f in list:
         var b := Basis(Vector3.UP, float(f[3]))
-        var p := Vector3(f[1], 0.12, f[2])
+        var p := Vector3(f[1], _pave, f[2])
         if f[0] == "bench":
             seats.append([Transform3D(b, p + Vector3.UP * 0.45), Color.WHITE])
             backs.append([Transform3D(b, p + b * Vector3(0, 0.8, 0.22)), Color.WHITE])

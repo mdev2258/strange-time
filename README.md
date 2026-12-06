@@ -31,6 +31,7 @@ slowly, press **F3** to turn off the expensive effects.
 | Punch | Left click | X |
 | Get in / out of car | E | Y |
 | Switch character | Tab | D-pad down |
+| Big map (scroll to zoom) | M | Back / View |
 | Free / capture mouse | Esc | |
 | Graphics high / low | F3 | |
 
@@ -50,6 +51,7 @@ scripts/
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
   props.gd                # parked cars, trees, chimneys, bins, benches (instanced)
   minimap.gd              # GTA-style radar
+  map_view.gd             # the big map (M)
   personalities.gd        # Neil and Kane's stats (edit me)
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera

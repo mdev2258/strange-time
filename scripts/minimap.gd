@@ -11,6 +11,7 @@ const RANGE_DRIVING := 220.0
 
 var character = null           # set by the HUD
 var waypoint = null            # Vector3 or null
+var map_texture: Texture2D     # the whole map picture (the big map uses it too)
 
 var _map: ColorRect
 var _mat: ShaderMaterial
@@ -66,7 +67,8 @@ func _ready() -> void:
     if img.is_compressed():
         img.decompress()
     img.generate_mipmaps()
-    _mat.set_shader_parameter("map_tex", ImageTexture.create_from_image(img))
+    map_texture = ImageTexture.create_from_image(img)
+    _mat.set_shader_parameter("map_tex", map_texture)
     var b := PompeyMap.bounds()
     _mat.set_shader_parameter("bounds", Vector4(b.position.x, b.position.y, b.size.x, b.size.y))
 
