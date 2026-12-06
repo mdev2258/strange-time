@@ -16,6 +16,7 @@ extends Node
 ## the story again from scratch.
 
 const Places := preload("res://scripts/missions/places.gd")
+const PompeyMap := preload("res://scripts/pompey_map.gd")
 const Personalities := preload("res://scripts/personalities.gd")
 const Npc := preload("res://scripts/npc.gd")
 const Humanoid := preload("res://scripts/humanoid.gd")
@@ -355,6 +356,8 @@ func fail(m, reason: String) -> void:
     await hud.fade_to_black(0.5)
     sm.busy = false
     hud.set_glitch(false)
+    if current_index >= 0:
+        _back_to_start(m)       # before cleanup: you might be sat in one of its cars
     m.cleanup()
     current = null
     m.queue_free()
@@ -369,6 +372,37 @@ func fail(m, reason: String) -> void:
     else:
         _after_mission()
     await hud.fade_from_black(0.6)
+
+
+## A retry starts where the mission does, not wherever it went wrong: out of any
+## car, at the start, with your own car parked up nearby if it's far off or upside down.
+func _back_to_start(m) -> void:
+    for c in [neil, kane]:
+        if c.vehicle != null:
+            c.leave_vehicle_quietly()
+    var start: Vector3 = m.start_pos()
+    _go_to_start(m)
+    var other = sm.get_other()
+    if other.present:
+        other.teleport(start + Vector3(1.5, 0.3, 0.0))
+    if _flat_dist(car.global_position, start) > 40.0 or car.global_transform.basis.y.y < 0.5:
+        var here := Vector2(start.x, start.z)
+        var spot := PompeyMap.nearest_road_point(here)
+        var dir := Vector2.RIGHT
+        var best := INF
+        for idx in PompeyMap.edges_near(spot, 30.0):
+            var pts: PackedVector2Array = PompeyMap.edges[idx][4]
+            for i in range(pts.size() - 1):
+                var q := Geometry2D.get_closest_point_to_segment(spot, pts[i], pts[i + 1])
+                if q.distance_squared_to(spot) < best:
+                    best = q.distance_squared_to(spot)
+                    dir = (pts[i + 1] - pts[i]).normalized()
+        # Kerbside, and a few metres up the road so it isn't parked on top of you.
+        var kerbside := spot + Vector2(-dir.y, dir.x) * 2.0 + dir * 7.0
+        car.linear_velocity = Vector3.ZERO
+        car.angular_velocity = Vector3.ZERO
+        car.global_transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(kerbside.x, 1.05, kerbside.y))
+    rig.snap()
 
 
 ## F8: pass the current mission without playing it, or go to the next one's start.

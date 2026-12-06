@@ -150,7 +150,10 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     health -= damage
     velocity += from_dir * 5.0 + Vector3.UP * 2.0
     Humanoid.hit(_parts)
-    NpcUtil.report_crime(self, 1, global_position)
+    # One assault, however many punches it takes.
+    if not has_meta("assaulted"):
+        set_meta("assaulted", true)
+        NpcUtil.report_crime(self, 1, global_position)
     NpcUtil.panic_nearby(self, global_position)
     if health <= 0.0:
         _knock_down(15.0)

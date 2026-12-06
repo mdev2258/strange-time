@@ -151,6 +151,8 @@ func _physics_process(delta: float) -> void:
     if vehicle != null:
         # Ride along so distance checks and switching know where we are.
         global_position = vehicle.global_position
+        if _parts.get("model") and _parts.get("state") != "Driving":
+            Humanoid.sit(_parts, true)     # belt and braces: never stand up in a car
         _place_in_seat()
         # Tagging along and they've got out: so do we.
         if not is_active and leader != null and leader.vehicle != vehicle and vehicle.linear_velocity.length() < 2.0:
@@ -195,6 +197,8 @@ func _physics_process(delta: float) -> void:
                 dir = dir.normalized()
     elif not is_active:
         var ai := _think(delta)
+        if vehicle != null:
+            return      # just hopped in: don't run the walking animation over the sitting one
         dir = ai[0]
         speed = ai[1]
 

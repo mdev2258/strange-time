@@ -464,8 +464,10 @@ func _shop() -> void:
     locations["shop_customer"] = n.transform * Vector3(2.5, 0.3, 2.6)
     locations["shop_yaw"] = n.rotation.y
     var kerb := _kerb("shop")
-    locations["shop_parking"] = kerb + Vector3.UP * 0.7
-    locations["shop_parking_rot"] = float(PompeyMap.plot("shop")["kerb_rot"])
+    var shop_along := float(PompeyMap.plot("shop")["kerb_rot"])
+    # Along the kerb a bit, not right across the door (you'd come out into the bonnet).
+    locations["shop_parking"] = kerb + Basis(Vector3.UP, shop_along) * Vector3(0.0, 0.7, 6.0)
+    locations["shop_parking_rot"] = shop_along
 
 
 func _police_station() -> void:

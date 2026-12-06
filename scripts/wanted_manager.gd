@@ -10,6 +10,13 @@ const Police := preload("res://scripts/police.gd")
 const MAX_HEAT := 3
 const LOSE_TIME := 12.0      # seconds unseen to drop one level
 const SIGHT_RANGE := 35.0
+## With no police about, crimes only add suspicion; it fades, and someone calls
+## the police once it reaches CALL_IN. A punch-up is 1, knocking someone flying with
+## the car is 2: one slip won't do it, a spree will.
+const CALL_IN := 3.0
+const SUSPICION_FADE := 1.0 / 25.0   # per second
+## Once they're after you, a crime only adds heat if an officer is this close.
+const WITNESS_RANGE := 30.0
 
 var sm = null
 var hud = null
@@ -23,6 +30,7 @@ var bust_handler: Callable
 var suppressed := false
 
 var _police: Array = []
+var suspicion := 0.0
 var _unseen_time := 0.0
 var _spawn_timer := 0.0
 var _busy := false
@@ -51,15 +59,41 @@ func report_crime(severity: int, where: Vector3) -> void:
     if Vector2(here.x - where.x, here.z - where.z).length() > 30.0:
         return
     var before := heat
-    heat = mini(heat + severity, MAX_HEAT)
-    _unseen_time = 0.0
+    if _cop_sees(where):
+        heat = mini(heat + severity, MAX_HEAT)
+        _unseen_time = 0.0
+    elif heat == 0:
+        suspicion += severity
+        if suspicion >= CALL_IN:
+            suspicion = 0.0
+            heat = 1
+            _unseen_time = 0.0
     if heat != before:
         hud.set_heat(heat)
         if before == 0:
             hud.show_message("Someone's called the police.", 3.0)
 
 
+## Straight to a star, witnesses or not (nicking a police car).
+func report_blatant(where: Vector3) -> void:
+    if _busy or suppressed:
+        return
+    if heat == 0:
+        set_heat(1)
+        hud.show_message("Someone's called the police.", 3.0)
+    elif _cop_sees(where):
+        set_heat(heat + 1)
+
+
+func _cop_sees(where: Vector3) -> bool:
+    for p in _police:
+        if is_instance_valid(p) and not p.is_down and p.global_position.distance_to(where) < WITNESS_RANGE:
+            return true
+    return false
+
+
 func _process(delta: float) -> void:
+    suspicion = maxf(suspicion - SUSPICION_FADE * delta, 0.0)
     if _busy or sm.busy:
         return
     var active = sm.get_active()
@@ -68,7 +102,7 @@ func _process(delta: float) -> void:
     if active.vehicle != null and active.vehicle == police_car:
         if not _police_car_flagged:
             _police_car_flagged = true
-            report_crime(2, active.global_position)
+            report_blatant(active.global_position)
     else:
         _police_car_flagged = false
 
@@ -143,6 +177,7 @@ func _on_arrested(target) -> void:
 func clear() -> void:
     _clear_police()
     heat = 0
+    suspicion = 0.0
     _unseen_time = 0.0
     hud.set_heat(0)
 
