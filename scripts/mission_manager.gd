@@ -61,6 +61,7 @@ func _process(_delta: float) -> void:
     if active != owner_char:
         hud.set_objective("Switch to %s  [Tab]" % owner_char.display_name)
         _marker.visible = false
+        hud.set_waypoint(null)
     else:
         var text: String = step["text"]
         if target != null:
@@ -69,8 +70,10 @@ func _process(_delta: float) -> void:
             text += "\n%d m" % int(_flat_dist(here, there))
             _marker.visible = true
             _marker.global_position = Vector3(there.x, 0.0, there.z)
+            hud.set_waypoint(there)
         else:
             _marker.visible = false
+            hud.set_waypoint(null)
         hud.set_objective(text)
 
     if not _busy and _check(id):

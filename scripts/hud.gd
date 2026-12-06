@@ -23,6 +23,7 @@ var _message_tween: Tween
 var _heat := 0
 var _heat_pips: Array[ColorRect] = []
 var _heat_label: Label
+var _minimap: Control
 var _heat_blink := 0.0
 
 
@@ -70,6 +71,11 @@ func _ready() -> void:
     _health_bar.add_theme_stylebox_override("fill", fill)
     _root.add_child(_health_bar)
     _place(_health_bar, Vector4(0, 1, 0, 1), Vector4(24, -40, 244, -26))
+
+    _minimap = preload("res://scripts/minimap.gd").new()
+    _minimap.name = "Minimap"
+    _root.add_child(_minimap)
+    _place(_minimap, Vector4(0, 1, 0, 1), Vector4(24, -280, 244, -60))
 
     _heat_label = _label(18, Color(0.9, 0.9, 0.9))
     _heat_label.text = "WANTED"
@@ -130,10 +136,16 @@ func _process(delta: float) -> void:
 
 
 func set_character(c) -> void:
+    _minimap.character = c
     _character = c
     _name_label.text = c.display_name
     var col: Color = c.jacket_color
     _name_label.add_theme_color_override("font_color", col.lightened(0.35))
+
+
+## Mission waypoint for the minimap (Vector3), or null for none.
+func set_waypoint(at) -> void:
+    _minimap.waypoint = at
 
 
 func set_heat(level: int) -> void:

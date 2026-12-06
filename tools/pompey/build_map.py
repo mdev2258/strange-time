@@ -168,6 +168,40 @@ def ring_segments(ring):
     return [(c[i], c[i + 1]) for i in range(len(c) - 1)]
 
 
+# ---------------------------------------------------------------- minimap
+
+MINIMAP_PPM = 1.5    # pixels per metre in pompey_minimap.png
+
+
+def draw_minimap(path, bounds, layers, land_colour):
+    """Rasterise map layers to a PNG (drawn 2x then shrunk, for smooth edges).
+    layers: (colour, geometry, hole colour or None). Image x = east, y = south."""
+    from PIL import Image, ImageDraw
+    x0, z0, x1, z1 = bounds
+    ss = 2
+    k = MINIMAP_PPM * ss
+    w, h = int(math.ceil((x1 - x0) * k)), int(math.ceil((z1 - z0) * k))
+    img = Image.new("RGB", (w, h), (34, 52, 64))
+    d = ImageDraw.Draw(img)
+
+    def px(coords):
+        return [((x - x0) * k, (z - z0) * k) for x, z in coords]
+
+    for i, (colour, geom, hole) in enumerate(layers):
+        if geom is None or geom.is_empty:
+            continue
+        # The first layer is the land: everything outside it stays sea.
+        fill = land_colour if i == 0 else colour
+        for p in polys_of(geom):
+            if len(p.exterior.coords) >= 3:
+                d.polygon(px(p.exterior.coords), fill=fill)
+            for r in p.interiors:
+                if len(r.coords) >= 3:
+                    d.polygon(px(r.coords), fill=hole if hole is not None else land_colour)
+    img = img.resize((w // ss, h // ss), Image.LANCZOS)
+    img.quantize(64, method=Image.Quantize.MEDIANCUT).save(path, optimize=True)  # ~1.8 MB not 5
+
+
 # ---------------------------------------------------------------- the build
 
 def main():
@@ -409,7 +443,11 @@ def main():
                 if used:
                     lot = lot.difference(unary_union(used))
                 lot = max(polys_of(lot), key=lambda q: q.area, default=None)
-                if lot is None or lot.area < 9.0:
+                if lot is None or lot.area < 12.0:
+                    continue
+                mrr = lot.minimum_rotated_rectangle
+                mc = list(mrr.exterior.coords) if isinstance(mrr, Polygon) else []
+                if len(mc) < 4 or min(math.dist(mc[0], mc[1]), math.dist(mc[1], mc[2])) < 2.6:
                     continue
                 c = lot.representative_point()
                 if nofill_prep.contains(c):
@@ -563,7 +601,7 @@ def main():
         rect = p.minimum_rotated_rectangle
         fill = p.area / max(rect.area, 1e-6)
         pitched = False
-        if kind not in flat_kinds and hgt < 14.0 and fill > 0.78 and isinstance(rect, Polygon):
+        if kind not in flat_kinds and hgt < 14.0 and fill > 0.92 and isinstance(rect, Polygon):
             rc = list(rect.exterior.coords)[:4]
             e1 = (rc[1][0] - rc[0][0], rc[1][1] - rc[0][1])
             e2 = (rc[2][0] - rc[1][0], rc[2][1] - rc[1][1])
@@ -620,6 +658,18 @@ def main():
     os.makedirs(os.path.join(out_dir, "assets", "map"), exist_ok=True)
     write_glb(os.path.join(out_dir, "assets", "map", "pompey.glb"), meshes,
               ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof", "roof_flat"])
+
+    # ---- minimap picture, GTA radar style
+    draw_minimap(os.path.join(out_dir, "assets", "map", "pompey_minimap.png"), (x0, z0, x1, z1), [
+        ((34, 52, 64), land_all, (34, 52, 64)),
+        ((150, 150, 152), road_surface, (66, 68, 70)),
+        ((50, 74, 48), green, None),
+        ((40, 64, 82), water, None),
+        ((58, 54, 50), rail, None),
+        ((112, 102, 82), beach, None),
+        ((92, 76, 60), piers, None),
+        ((40, 41, 45), unary_union([p for _, p, _ in buildings]), None),
+    ], land_colour=(66, 68, 70))
 
     # ---- walking / driving graph from OSM node ids
     graph_ways = [r for r in roads if r["t"] != "service"] + [w for w in walks if "line" in w and w["t"] == "pedestrian"]
@@ -703,6 +753,7 @@ def main():
         "squash": SQUASH, "origin": [LAT0, LON0],
         "bounds": [round(x0, 1), round(z0, 1), round(x1, 1), round(z1, 1)],
         "pave_h": PAVE_H,
+        "minimap_ppm": MINIMAP_PPM,
         "roads": [{"t": r["t"], "w": r["w"], "n": r["n"], "p": [round(v, 2) for xy in part.coords for v in xy]}
                   for r in roads for part in lines_of(r["line"].intersection(bounds)) if part.length > 1.0],
         "graph": {"nodes": gnodes, "edges": edges},
