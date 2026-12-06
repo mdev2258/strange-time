@@ -530,8 +530,10 @@ func _terrace_block(c: Vector3, skip: Array = []) -> void:
         var half_len: float = edges[edge][2]
         var t := -half_len
         while t < half_len - 3.0:
-            var w := minf(rng.randf_range(6.0, 9.0), half_len - t)
-            var h := rng.randf_range(6.0, 10.0)
+            # Real terraces: 5-7 m wide, two storeys (sometimes three) of ~2.7 m.
+            var w := minf(rng.randf_range(5.0, 7.0), half_len - t)
+            var storeys := 3 if rng.randf() < 0.2 else 2
+            var h := storeys * 2.7 + rng.randf_range(0.3, 0.7)
             var base := c + tangent * (t + w * 0.5) + normal * dist
             _house(base, normal, tangent, w, h, depth)
             t += w
@@ -569,9 +571,9 @@ func _facade(base: Vector3, normal: Vector3, tangent: Vector3, w: float, h: floa
     _box(door_pos + normal * 0.05 + Vector3.UP * 1.05, Vector3(0.95, 2.1, 0.04), door_col, false, false, null, rot)
     _box(door_pos + normal * 0.25 + Vector3.UP * 0.08, Vector3(1.3, 0.16, 0.5), Color(0.5, 0.5, 0.48), false, false, null, rot)
 
-    var floors := int(h / 3.0)
+    var floors := int(h / 2.7)
     for f in range(floors):
-        var y: float = 1.6 + f * 2.9
+        var y: float = 1.55 + f * 2.7
         if y + 0.8 > h:
             break
         for side in [-1.0, 1.0]:
@@ -664,10 +666,10 @@ func _flat(origin: Vector3, rot_y: float, messy: bool) -> Node3D:
 
 
 func _street_sign(text: String, pos: Vector3, rot_y: float) -> void:
-    _cylinder(pos + Vector3(0.0, 1.1, 0.0), 0.05, 2.2, Color(0.2, 0.2, 0.2))
-    _box(pos + Vector3(0.0, 2.0, 0.0), Vector3(2.2, 0.4, 0.05), Color(0.95, 0.95, 0.95), false, false, null, rot_y)
+    _cylinder(pos + Vector3(0.0, 1.0, 0.0), 0.04, 2.0, Color(0.2, 0.2, 0.2))
+    _box(pos + Vector3(0.0, 1.85, 0.0), Vector3(1.3, 0.3, 0.05), Color(0.95, 0.95, 0.95), false, false, null, rot_y)
     var forward := Basis(Vector3.UP, rot_y) * Vector3(0.0, 0.0, 0.04)
-    var label := _sign(text, pos + Vector3(0.0, 2.0, 0.0) + forward, rot_y, Color(0.05, 0.05, 0.05), 22)
+    var label := _sign(text, pos + Vector3(0.0, 1.85, 0.0) + forward, rot_y, Color(0.05, 0.05, 0.05), 13)
     label.outline_size = 0
 
 

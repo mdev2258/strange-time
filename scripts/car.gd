@@ -5,6 +5,8 @@ extends VehicleBody3D
 const MODEL_PATH := "res://assets/cars/A02City.glb"
 ## Shifts the model so the middle of the wheelbase sits on the body origin.
 const MODEL_OFFSET := Vector3(0.0, 0.0, -0.24)
+## The model is ~20% under real size (3.1 m long); this makes it a proper supermini.
+const MODEL_SCALE := 1.2
 
 var driver = null
 var max_engine_force := 2600.0
@@ -57,7 +59,8 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
     if model == null:
         return false
     model.name = "Model"
-    model.position = MODEL_OFFSET
+    model.position = MODEL_OFFSET * MODEL_SCALE
+    model.scale = Vector3.ONE * MODEL_SCALE
     add_child(model)
 
     # Godot's importer turns nodes named "*_Wheel" into VehicleWheel3Ds holding the mesh.
@@ -83,9 +86,10 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         return false
 
     # Body is ~1.4 wide, 3.1 long, 1.3 tall. Lower box for the shell, upper for the cabin.
-    _shape(Vector3(1.4, 0.55, 3.05), Vector3(0.0, 0.48, 0.08))
-    _shape(Vector3(1.22, 0.45, 1.6), Vector3(0.0, 0.98, -0.33))
-    center_of_mass = Vector3(0.0, 0.3, 0.0)
+    var k := MODEL_SCALE
+    _shape(Vector3(1.4, 0.55, 3.05) * k, Vector3(0.0, 0.48, 0.08) * k)
+    _shape(Vector3(1.22, 0.45, 1.6) * k, Vector3(0.0, 0.98, -0.33) * k)
+    center_of_mass = Vector3(0.0, 0.3, 0.0) * k
 
     for key in wheels:
         var mi: MeshInstance3D = wheels[key]
@@ -95,7 +99,7 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         if holder != model:
             local = holder.transform * local
         var centre: Vector3 = model.transform * (local * box.get_center())
-        var radius := box.size.y * 0.5
+        var radius := box.size.y * 0.5 * k
         var front := centre.z > 0.0
         # Hang the suspension a bit above the hub so it settles at the model's ride height.
         var w := _add_wheel(centre + Vector3.UP * 0.1, front, not front, radius, mi)
@@ -104,22 +108,22 @@ func _build_model(scene: PackedScene, paint: Color, police: bool) -> bool:
         if holder != model:
             holder.free()
 
-    _headlamp(Vector3(0.0, 0.62, 1.62))
-    var f := 1.875 + MODEL_OFFSET.z
-    var r := -1.232 + MODEL_OFFSET.z
-    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.38, f + 0.01), Color(0.92, 0.92, 0.9), false, 0.5)
-    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5, r - 0.01), Color(0.95, 0.8, 0.1), false, 0.5)
-    _plate_text(Vector3(0.0, 0.38, f + 0.025), 0.0)
-    _plate_text(Vector3(0.0, 0.5, r - 0.025), PI)
+    _headlamp(Vector3(0.0, 0.62, 1.62) * k)
+    var f := (1.875 + MODEL_OFFSET.z) * k
+    var r := (-1.232 + MODEL_OFFSET.z) * k
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.38 * k, f + 0.01), Color(0.92, 0.92, 0.9), false, 0.5)
+    _mesh(Vector3(0.52, 0.12, 0.02), Vector3(0.0, 0.5 * k, r - 0.01), Color(0.95, 0.8, 0.1), false, 0.5)
+    _plate_text(Vector3(0.0, 0.38 * k, f + 0.025), 0.0)
+    _plate_text(Vector3(0.0, 0.5 * k, r - 0.025), PI)
 
     if police:
-        _mesh(Vector3(0.9, 0.1, 0.25), Vector3(0.0, 1.36, -0.35), Color(0.15, 0.35, 1.0), true)   # light bar
+        _mesh(Vector3(0.9, 0.1, 0.25) * k, Vector3(0.0, 1.36, -0.35) * k, Color(0.15, 0.35, 1.0), true)   # light bar
         # Battenburg, roughly. Yellow and blue blocks down each side.
         for side in [-1.0, 1.0]:
             var sx: float = side
             for i in range(6):
                 var col := Color(0.95, 0.85, 0.1) if i % 2 == 0 else Color(0.1, 0.25, 0.7)
-                _mesh(Vector3(0.02, 0.18, 0.38), Vector3(sx * 0.705, 0.62, -1.15 + i * 0.38), col, false, 0.4)
+                _mesh(Vector3(0.02, 0.18, 0.38) * k, Vector3(sx * 0.705, 0.62, -1.15 + i * 0.38) * k, col, false, 0.4)
     return true
 
 
@@ -332,7 +336,7 @@ func _add_wheel(pos: Vector3, steer: bool, traction: bool, radius := 0.35, visua
         var centre: Vector3 = visual.get_aabb().get_center()
         visual.get_parent().remove_child(visual)
         visual.owner = null
-        visual.transform = Transform3D(Basis(), -centre)
+        visual.transform = Transform3D(Basis().scaled(Vector3.ONE * MODEL_SCALE), -centre * MODEL_SCALE)
         w.add_child(visual)
         return w
 
