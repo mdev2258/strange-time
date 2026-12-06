@@ -60,6 +60,8 @@ NO_FILL = {
 }
 FILL_FRONT = 4.2    # made-up terraced house frontage (m, already squashed-ish)
 FILL_DEPTH = 6.5
+DEBUG_FILL = [] if os.environ.get("DEBUG_FILL") else None
+GARDEN = 1.7        # front garden between pavement and house on quiet streets
 
 LANDMARKS = {   # lat, lon fallbacks; refined from OSM names where possible
     "spinnaker": (50.79553, -1.10856),
@@ -445,6 +447,7 @@ def main():
                              and to_poly(proj_all(w["coords"])) is not None])
     filled = 0
     rng_k = 0
+    garden_grass, garden_paved, garden_walls = [], [], []
     for blk in polys_of(blocks):
         if blk.area < 60.0:
             continue
@@ -465,12 +468,18 @@ def main():
             n = max(1, round(L / FILL_FRONT))
             ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
             ix, iz = -uz, ux                                  # inward (ring is CCW)
+            # Quiet streets get front gardens; shopping streets come straight to the pavement.
+            mid = Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            near = roads[int(road_tree.nearest(mid))]
+            busy = near["t"] in ("primary", "secondary", "tertiary", "trunk") and near["line"].distance(mid) < near["w"] / 2 + 6
+            sb = 0.0 if busy else GARDEN
+            depth = sb + FILL_DEPTH
             for k in range(n):
                 s0, s1 = L * k / n, L * (k + 1) / n
                 pa = (a[0] + ux * s0, a[1] + uz * s0)
                 pb = (a[0] + ux * s1, a[1] + uz * s1)
-                quad = Polygon([pa, pb, (pb[0] + ix * FILL_DEPTH, pb[1] + iz * FILL_DEPTH),
-                                (pa[0] + ix * FILL_DEPTH, pa[1] + iz * FILL_DEPTH)])
+                quad = Polygon([pa, pb, (pb[0] + ix * depth, pb[1] + iz * depth),
+                                (pa[0] + ix * depth, pa[1] + iz * depth)])
                 lot = quad.intersection(blk)
                 if used:
                     lot = lot.difference(unary_union(used))
@@ -489,11 +498,37 @@ def main():
                     continue
                 used.append(lot)
                 rng_k += 1
+                house_poly = lot
+                if sb > 0:
+                    yard = Polygon([pa, pb, (pb[0] + ix * sb, pb[1] + iz * sb), (pa[0] + ix * sb, pa[1] + iz * sb)])
+                    hq = Polygon([(pa[0] + ix * sb, pa[1] + iz * sb), (pb[0] + ix * sb, pb[1] + iz * sb),
+                                  (pb[0] + ix * depth, pb[1] + iz * depth), (pa[0] + ix * depth, pa[1] + iz * depth)])
+                    house_poly = max(polys_of(lot.intersection(hq)), key=lambda q: q.area, default=None)
+                    garden = lot.intersection(yard)
+                    if house_poly is None or house_poly.area < 10.0:
+                        continue
+                    if not garden.is_empty:
+                        (garden_grass if h01("gg", rng_k) < 0.55 else garden_paved).append(garden)
+                    # Low front wall or hedge along the pavement, with a gap for the gate.
+                    seg = s1 - s0
+                    if seg > 2.2:
+                        gate = seg * (0.25 if h01("gt", rng_k) < 0.5 else 0.75)
+                        hedge = 1 if h01("hg", rng_k) < 0.3 else 0
+                        for g0, g1 in ((0.0, gate - 0.45), (gate + 0.45, seg)):
+                            if g1 - g0 > 0.3:
+                                gm = (s0 + (g0 + g1) / 2)
+                                gx = a[0] + ux * gm + ix * 0.12
+                                gz = a[1] + uz * gm + iz * 0.12
+                                garden_walls.append([round(gx, 2), round(gz, 2), round(math.atan2(ux, uz), 3),
+                                                     round(g1 - g0, 2), hedge])
                 buildings.append(({"building": "terrace", "building:levels": str(storeys)},
-                                  Polygon(lot.simplify(0.05).exterior), 1_000_000 + rng_k))
+                                  Polygon(house_poly.simplify(0.05).exterior), 1_000_000 + rng_k))
                 filled += 1
     print(f"filled {filled} made-up terraced houses")
     beach_land = unary_union(beach_land).buffer(0) if beach_land else Polygon()
+    garden_grass = unary_union(garden_grass) if garden_grass else Polygon()
+    garden_paved = unary_union(garden_paved) if garden_paved else Polygon()
+    print(f"{len(garden_walls)} front garden walls")
 
     # ---- ground layers
     land_all = land.union(piers)
@@ -545,7 +580,8 @@ def main():
 
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
-              ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H), ("pier", piers.difference(road_surface), PAVE_H)]
+              ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H),
+              ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H)]
     for ix in range(nx_):
         for iz in range(nz_):
             cb = box(x0 + ix * CHUNK, z0 + iz * CHUNK, x0 + (ix + 1) * CHUNK, z0 + (iz + 1) * CHUNK)
@@ -663,7 +699,8 @@ def main():
             wcol = col
             road = facing_road(a, b, n) if L > 2.0 else None
             if road is not None:
-                is_shop = shop or (made_up and road["t"] in SHOP_ROADS and h01("shop", src) < 0.6)
+                shop_odds = {"primary": 0.55, "secondary": 0.45, "tertiary": 0.15}.get(road["t"], 0.0)
+                is_shop = shop or (made_up and h01("shop", src) < shop_odds)
                 if is_shop:
                     wcol = [seed, brick, lit, SHOP]
                     n_shops += 1
@@ -694,6 +731,8 @@ def main():
         rect = p.minimum_rotated_rectangle
         fill = p.area / max(rect.area, 1e-6)
         pitched = False
+        if src >= 1_000_000 and DEBUG_FILL is not None:
+            DEBUG_FILL.append((round(fill, 2), kind, round(hgt, 1)))
         if kind not in flat_kinds and hgt < 14.0 and fill > 0.92 and isinstance(rect, Polygon):
             rc = list(rect.exterior.coords)[:4]
             e1 = (rc[1][0] - rc[0][0], rc[1][1] - rc[0][1])
@@ -729,6 +768,11 @@ def main():
                     slope = math.hypot(hb, rise)
                     uv = np.array([[-ha, 0], [ha, 0], [ha, slope], [-ha, slope]])
                     rm.add("roof", quad, nn, uv, fix_winding(quad, np.array([0, 1, 2, 0, 2, 3]), nn))
+                    # Fascia board and gutter along the eave, hiding the gap under the overhang.
+                    e0, e1 = P(-ha, side * hb, hgt), P(ha, side * hb, hgt)
+                    fdir = (ub[0] * side, ub[1] * side)
+                    add_wall_strip(rm, "roof_flat", (e0[0], e0[2]), (e1[0], e1[2]), hgt - 0.22, hgt + 0.02, fdir)
+                    add_wall_strip(rm, "roof_flat", (e1[0], e1[2]), (e0[0], e0[2]), hgt - 0.22, hgt + 0.02, (-fdir[0], -fdir[1]))
                     # gable end, in wall material, with no windows (uv1.y = hgt)
                     tri = np.array([P(side * ha, -hb, hgt), P(side * ha, hb, hgt), P(side * ha, 0, hgt + rise)])
                     gn = np.tile([ua[0] * side, 0.0, ua[1] * side], (3, 1))
@@ -754,6 +798,9 @@ def main():
                     n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
                     add_wall_strip(rm, "walls", a, b, hgt, hgt + 0.55, n, uv1=[L, hgt], col=col)
                     add_wall_strip(rm, "roof_flat", b, a, hgt, hgt + 0.55, (-n[0], -n[1]))
+    if DEBUG_FILL:
+        import collections
+        print("fill", collections.Counter(round(f[0], 1) for f in DEBUG_FILL).most_common(8), DEBUG_FILL[:5])
     print(f"{n_pitched} pitched roofs, {n_chimneys} chimneys, {n_bays} bay windows, {n_shops} shopfronts, {len(bins)} bins")
 
     # ---- write the glb
@@ -950,6 +997,7 @@ def main():
         "trees": trees,
         "bins": bins,
         "chimneys": chimneys,
+        "garden_walls": garden_walls,
         "furniture": furniture,
         "plots": plots,
         "landmarks": {k: [round(v[0], 1), round(v[1], 1)] for k, v in landmarks.items()},

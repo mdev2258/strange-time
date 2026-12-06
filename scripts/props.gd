@@ -29,6 +29,7 @@ func build(parent: Node3D, data: Dictionary, brick: Material) -> void:
     _parked_cars(data.get("parked", []))
     _trees(data.get("trees", []))
     _chimneys(data.get("chimneys", []), brick)
+    _garden_walls(data.get("garden_walls", []), brick)
     _bins(data.get("bins", []))
     _furniture(data.get("furniture", []))
 
@@ -223,6 +224,44 @@ func _chimneys(list: Array, brick: Material) -> void:
             pots.append([Transform3D(Basis(), pos), Color.WHITE])
     _instances("Chimneys", _box_mesh(Vector3.ONE), brick, stacks, 450.0)
     _instances("Pots", _cyl_mesh(0.07, 0.09, 0.36, 6), _mat(Color(0.5, 0.25, 0.15), 0.9), pots, 200.0, false)
+
+
+# ================================================================ front gardens
+
+## Low brick walls (with a coping on top) or privet hedges along the front of
+## the terraces, each with a gap for the gate.
+func _garden_walls(list: Array, brick: Material) -> void:
+    var walls: Array = []
+    var copings: Array = []
+    var hedges: Array = []
+    var body := StaticBody3D.new()
+    body.name = "GardenWalls"
+    root.add_child(body)
+    for i in range(list.size()):
+        var w: Array = list[i]
+        var b := Basis(Vector3.UP, float(w[2]))
+        var length: float = w[3]
+        var p := Vector3(w[0], 0.12, w[1])
+        var size: Vector3
+        if int(w[4]) == 1:
+            var hh := 0.9 + (i % 4) * 0.12
+            size = Vector3(0.55, hh, length)
+            var green := Color(0.1, 0.18, 0.08).lerp(Color(0.16, 0.24, 0.1), (i % 7) / 7.0)
+            hedges.append([Transform3D(b.scaled(size), p + Vector3.UP * hh * 0.5), green])
+        else:
+            size = Vector3(0.22, 0.7, length)
+            walls.append([Transform3D(b.scaled(size), p + Vector3.UP * 0.35), Color.WHITE])
+            copings.append([Transform3D(b.scaled(Vector3(0.3, 0.07, length)), p + Vector3.UP * 0.735), Color.WHITE])
+        var cs := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = size
+        cs.shape = shape
+        cs.transform = Transform3D(b, p + Vector3.UP * size.y * 0.5)
+        body.add_child(cs)
+    var unit := _box_mesh(Vector3.ONE)
+    _instances("GardenWalls", unit, brick, walls, 160.0)
+    _instances("Copings", unit, _mat(Color(0.6, 0.58, 0.54), 0.85), copings, 160.0, false)
+    _instances("Hedges", unit, _mat(Color(1, 1, 1), 0.95, 0.0, true), hedges, 200.0, true, true)
 
 
 # ================================================================ bins and furniture

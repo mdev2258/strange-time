@@ -126,6 +126,30 @@ void fragment() {
         }
         ALBEDO = albedo; ROUGHNESS = rough; NORMAL_MAP = nrm; EMISSION = emit; SPECULAR = 0.5;
     } else {
+        // ---- the bits that make a wall a house front
+        float to_top = height - ground - h;
+        bool house_wall = kind > 2.5 && height < 13.0 && height > 3.0 && len > 2.4;
+        if (house_wall && h > 0.0 && to_top > 0.0) {
+            // Drainpipe down the party wall, with brackets.
+            float dp = abs(u - 0.14);
+            if (dp < 0.045) {
+                albedo = vec3(0.05) * (0.6 + 0.8 * (1.0 - dp / 0.045));
+                rough = 0.35;
+                nrm = flat_n;
+                if (fract(h / 1.4) < 0.03) {
+                    albedo = vec3(0.03);
+                }
+            }
+        }
+        if (to_top >= 0.0 && floor_i >= 1.0 && in_storey < 0.14 && to_top > 0.4 && height < 20.0) {
+            // String course between storeys.
+            albedo = mix(albedo, brick ? SILL * 0.8 : albedo * 0.85, 0.75);
+            nrm = flat_n;
+        }
+        if (to_top >= 0.0 && to_top < 0.4) {
+            albedo *= mix(0.4, 1.0, to_top / 0.4);              // shadow under the eaves
+        }
+
         if (cells >= 1.0 && h > 0.0) {
             float cw = len / cells;
             float cell = floor(u / cw);
@@ -140,79 +164,107 @@ void fragment() {
             float hh = (y1 - y0) * 0.5;
             float fr = 0.07;                                    // frame width
             if (fits) {
-                float d = box(local, vec2(half_w, hh));
-                bool frame = d < fr;
-                bool pane = d < 0.0;
-                bool sill = !is_door && abs(x) < half_w + 0.14 && in_storey > y0 - fr - 0.1 && in_storey < y0 - fr;
+                vec2 hole = vec2(half_w + fr, hh + fr);         // the opening in the wall
+                bool sill = !is_door && abs(x) < half_w + 0.16 && in_storey > y0 - fr - 0.1 && in_storey < y0 - fr;
+                bool under_sill = !is_door && abs(x) < half_w + 0.16 && in_storey > y0 - fr - 0.2 && in_storey <= y0 - fr - 0.1;
                 bool lintel = abs(x) < half_w + 0.1 && in_storey > y1 + fr && in_storey < y1 + fr + 0.16 && brick;
                 // Rain streaks washing down from each sill.
-                if (!frame && !sill && abs(x) < half_w && in_storey < y0 - fr - 0.1) {
+                if (abs(x) < half_w && in_storey < y0 - fr - 0.2) {
                     float streak = hash(vec2(floor((x + half_w) * 9.0) + seed, cell + floor_i * 7.0));
-                    albedo *= 1.0 - 0.25 * step(0.6, streak) * smoothstep(-1.2, y0 - fr - 0.1, in_storey);
+                    albedo *= 1.0 - 0.25 * step(0.6, streak) * smoothstep(-1.2, y0 - fr - 0.2, in_storey);
                 }
-                if (sill || lintel) {
+                if (box(local, hole) < 0.0) {
+                    // Looking into the opening. Windows sit back in the wall, doors
+                    // further still: follow the view ray in to find what it hits.
+                    vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                    vec3 tw = normalize(vec3(-nw.z, 0.0, nw.x));
+                    vec3 ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
+                    float rn = min(dot(ray, nw), -0.08);
+                    vec2 par = vec2(dot(ray, tw), ray.y) / -rn;
+                    float depth = is_door ? 0.24 : 0.14;
+                    vec2 hit = local + par * depth;
+                    if (box(hit, hole) > 0.0) {
+                        // The reveal: the side of the hole. Top's in shadow, bottom catches light.
+                        float k = hit.y > hole.y ? 0.35 : (hit.y < -hole.y ? 0.85 : 0.6);
+                        albedo = (brick ? base : base * 0.9) * k;
+                        nrm = flat_n;
+                        rough = 0.9;
+                        emit = vec3(0.0);
+                    } else {
+                        local = hit;
+                        x = hit.x;
+                        float d = box(local, vec2(half_w, hh));
+                        bool pane = d < 0.0;
+                        // Recess shadow: darker towards the top of the opening.
+                        float shade = 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.25, hole.y - local.y));
+                        nrm = flat_n;
+                        if (is_door) {
+                            rough = 0.5;
+                            albedo = (pane ? DOORS[int(seed * 3.0) % 6] : vec3(0.75)) * shade;
+                            // Door panels.
+                            vec2 pp = vec2(abs(x) - half_w * 0.5, local.y + 0.35);
+                            if (pane && abs(pp.x) < half_w * 0.36 && abs(abs(pp.y) - 0.33) < 0.24 && local.y < hh - 0.45) {
+                                albedo *= 0.75;
+                            }
+                            // Fanlight over the door, sometimes lit from the hall.
+                            if (pane && local.y > hh - 0.35 && abs(x) < half_w - 0.06) {
+                                float hall = hash(vec2(seed + 2.0, len_id));
+                                albedo = vec3(0.02);
+                                emit = hall < 0.4 ? vec3(1.0, 0.8, 0.5) * 1.2 : vec3(0.0);
+                                rough = 0.1;
+                            }
+                            // Brass knocker and letterbox.
+                            if (abs(local.y + 0.05) < 0.03 && abs(x) < 0.15) {
+                                albedo = vec3(0.6, 0.45, 0.15);
+                                rough = 0.3;
+                            }
+                        } else if (!pane) {
+                            albedo = vec3(0.8, 0.8, 0.77) * shade;      // white painted frame
+                            rough = 0.6;
+                        } else {
+                            float r = hash(vec2(cell + seed * 31.0 + 3.0, floor_i * 13.0 + len_id));
+                            bool sash = abs(local.y) < 0.03 || abs(x) < 0.025
+                                     || (fract(r * 29.0) < 0.5 && abs(abs(x) - half_w * 0.5) < 0.015);
+                            if (sash) {
+                                albedo = vec3(0.78) * shade;
+                                rough = 0.6;
+                            } else if (r < COLOR.b) {
+                                vec3 c = LIT[int(r * 97.0) % 4];
+                                float tv = hash(vec2(r * 991.0, seed));
+                                if (tv < 0.18) {
+                                    // Someone's watching telly: cold flicker.
+                                    float t = floor(TIME * 6.0 + tv * 50.0);
+                                    float f = 0.45 + 0.55 * hash(vec2(t, seed + cell));
+                                    c = vec3(0.45, 0.6, 1.0) * f;
+                                }
+                                // Curtains: a darker band down one side, nets on others.
+                                float curtain = step(half_w * 0.55, abs(x + (fract(r * 7.0) - 0.5) * 0.4));
+                                float nets = fract(r * 13.0) < 0.3 ? 0.75 + 0.25 * step(0.5, fract(x * 30.0)) : 1.0;
+                                albedo = vec3(0.0);
+                                emit = c * lit_energy * mix(1.0, 0.3, curtain) * nets * shade;
+                                rough = 0.2;
+                            } else {
+                                // Dark glass catches reflections; some have blinds drawn.
+                                float blind = fract(r * 17.0);
+                                albedo = blind < 0.3 ? vec3(0.25, 0.22, 0.2) * (0.8 + 0.2 * step(0.5, fract(local.y * 14.0)))
+                                                     : vec3(0.02, 0.025, 0.03);
+                                rough = blind < 0.3 ? 0.7 : 0.05;
+                                albedo *= shade;
+                            }
+                        }
+                    }
+                } else if (sill || lintel) {
                     albedo = SILL * (brick ? 1.0 : 0.95);
                     rough = 0.8;
                     nrm = flat_n;
-                } else if (is_door && frame) {
-                    nrm = flat_n;
-                    rough = 0.5;
-                    albedo = pane ? DOORS[int(seed * 3.0) % 6] : vec3(0.75);
-                    // Fanlight over the door, sometimes lit from the hall.
-                    if (pane && local.y > hh - 0.35 && abs(x) < half_w - 0.06) {
-                        float hall = hash(vec2(seed + 2.0, len_id));
-                        albedo = vec3(0.02);
-                        emit = hall < 0.4 ? vec3(1.0, 0.8, 0.5) * 1.2 : vec3(0.0);
-                        rough = 0.1;
-                    }
-                    // Brass knocker / letterbox.
-                    if (abs(local.y + 0.05) < 0.03 && abs(x) < 0.15) {
-                        albedo = vec3(0.6, 0.45, 0.15);
-                        rough = 0.3;
-                    }
-                } else if (is_door && in_storey > y1 + fr && in_storey < y1 + fr + 0.18 && abs(x) < 0.12) {
+                } else if (under_sill) {
+                    albedo *= 0.45;                              // the sill's shadow
+                } else if (is_door && in_storey > y1 + fr + 0.2 && in_storey < y1 + fr + 0.36 && abs(x) < 0.1) {
                     // Porch light above some doors.
                     float porch = hash(vec2(seed + 4.0, len_id + 1.0));
                     if (porch < 0.35) {
                         albedo = vec3(0.0);
                         emit = vec3(1.0, 0.75, 0.45) * 3.0;
-                    }
-                } else if (frame && !pane) {
-                    albedo = vec3(0.78, 0.78, 0.75);            // white painted frame
-                    rough = 0.6;
-                    nrm = flat_n;
-                } else if (pane) {
-                    nrm = flat_n;
-                    float r = hash(vec2(cell + seed * 31.0 + 3.0, floor_i * 13.0 + len_id));
-                    bool sash = abs(local.y) < 0.03 || abs(x) < 0.025;
-                    // Fake depth: the top and one side of the reveal are in shadow.
-                    float shade = 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.12, hh - local.y))
-                                      - 0.3 * (1.0 - smoothstep(0.0, 0.08, half_w + x));
-                    if (sash) {
-                        albedo = vec3(0.75);
-                        rough = 0.6;
-                    } else if (r < COLOR.b) {
-                        vec3 c = LIT[int(r * 97.0) % 4];
-                        float tv = hash(vec2(r * 991.0, seed));
-                        if (tv < 0.18) {
-                            // Someone's watching telly: cold flicker.
-                            float t = floor(TIME * 6.0 + tv * 50.0);
-                            float f = 0.45 + 0.55 * hash(vec2(t, seed + cell));
-                            c = vec3(0.45, 0.6, 1.0) * f;
-                        }
-                        // Curtains: a darker band down one side, nets on others.
-                        float curtain = step(half_w * 0.55, abs(x + (fract(r * 7.0) - 0.5) * 0.4));
-                        float nets = fract(r * 13.0) < 0.3 ? 0.75 + 0.25 * step(0.5, fract(x * 30.0)) : 1.0;
-                        albedo = vec3(0.0);
-                        emit = c * lit_energy * mix(1.0, 0.3, curtain) * nets * shade;
-                        rough = 0.2;
-                    } else {
-                        // Dark glass catches reflections; some have blinds or curtains drawn.
-                        float blind = fract(r * 17.0);
-                        albedo = blind < 0.3 ? vec3(0.25, 0.22, 0.2) * (0.8 + 0.2 * step(0.5, fract(local.y * 14.0)))
-                                             : vec3(0.02, 0.025, 0.03);
-                        rough = blind < 0.3 ? 0.7 : 0.05;
-                        albedo *= shade;
                     }
                 }
             }
