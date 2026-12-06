@@ -259,6 +259,15 @@ func _draw() -> void:
         draw_circle(at, 5.0, Color(0.95, 0.15, 0.15) if flash else Color(0.25, 0.45, 1.0))
         blips.append([at, "Police"])
 
+    # Mission and job starts.
+    for b in minimap.blips:
+        var bp: Vector3 = b[0]
+        var at := _to_screen(Vector2(bp.x, bp.z))
+        draw_circle(at, 11.0, Color(0, 0, 0, 0.85))
+        draw_circle(at, 9.0, b[1])
+        draw_string(font, at + Vector2(-5, 5), String(b[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.05, 0.05, 0.05))
+        blips.append([at, String(b[3])])
+
     # Waypoints.
     if minimap.waypoint != null:
         var wp: Vector3 = minimap.waypoint

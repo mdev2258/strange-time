@@ -49,7 +49,7 @@ All of these belong to the **body**, like the wanted level already does:
 - **Wallet.** One shared pot of money. Neil earns it and Kane spends it.
 - **Grudges.** Anyone Kane beats up remembers the face, and has a go at Neil later.
 - **Enemies only fight the active character.** This is already true in the code:
-  `npc_thug.gd` asks the switcher who's active and only swings at them. In the buddy
+  `npc.gd` asks the switcher who's active and only swings at them. In the buddy
   phase it's a hint: nobody ever throws a punch at Kane while you're playing Neil.
 - **Two kinds of switching.** In Act 1 it's a quick whip-pan between two people
   standing next to each other. From Act 2 it's the sky-cam across town.
@@ -271,5 +271,5 @@ These pay into the shared wallet and keep the overlap going between story missio
    scenes, the merge.
 5. **Act 4 and the finale last.**
 
-The current `mission_manager.gd` is one long list of steps. Before any of this it wants
-splitting into one mission per file, with a shared runner.
+Done: it's one mission per file in `scripts/missions/`, with a shared runner
+(`runner.gd`) and base class (`mission.gd`).

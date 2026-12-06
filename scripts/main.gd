@@ -8,11 +8,11 @@ const WorldBuilder := preload("res://scripts/world_builder.gd")
 const Personalities := preload("res://scripts/personalities.gd")
 const Character := preload("res://scripts/character.gd")
 const Car := preload("res://scripts/car.gd")
-const Thug := preload("res://scripts/npc_thug.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const Hud := preload("res://scripts/hud.gd")
 const SwitchManager := preload("res://scripts/switch_manager.gd")
-const MissionManager := preload("res://scripts/mission_manager.gd")
+const Runner := preload("res://scripts/missions/runner.gd")
+const Story := preload("res://scripts/story.gd")
 const WantedManager := preload("res://scripts/wanted_manager.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 
@@ -25,7 +25,8 @@ const PED_DESPAWN := 130.0
 var neil = null
 var kane = null
 var car = null
-var dave = null
+var story = null
+var locs: Dictionary = {}
 var rig = null
 var hud = null
 var switcher = null
@@ -40,7 +41,7 @@ var _ped_timer := 0.0
 
 func _ready() -> void:
     InputSetup.setup()
-    var locs: Dictionary = WorldBuilder.new().build(self)
+    locs = WorldBuilder.new().build(self)
     environment = locs["environment"]
 
     neil = _spawn_character(Personalities.NEIL, locs["neil_spawn"])
@@ -65,12 +66,6 @@ func _ready() -> void:
     _ped_rng.seed = 2602
     _top_up_pedestrians(neil.global_position if neil.is_inside_tree() else locs["neil_spawn"], Vector2(6.0, 80.0))
 
-    dave = Thug.new()
-    dave.name = "DodgyDave"
-    dave.position = locs["dave_spawn"]
-    dave.setup()
-    add_child(dave)
-
     hud = Hud.new()
     add_child(hud)
 
@@ -83,20 +78,22 @@ func _ready() -> void:
     switcher.name = "SwitchManager"
     add_child(switcher)
     switcher.start([neil, kane], rig, hud, 0)
-    dave.get_target = Callable(switcher, "get_active")
 
     neil.hurt.connect(_on_hurt)
     kane.hurt.connect(_on_hurt)
-
-    missions = MissionManager.new()
-    missions.name = "MissionManager"
-    add_child(missions)
-    missions.start(switcher, hud, neil, kane, car, dave, locs)
 
     wanted = WantedManager.new()
     wanted.name = "WantedManager"
     add_child(wanted)
     wanted.start(switcher, hud, neil, police_car, locs)
+
+    story = Story.new()
+    story.name = "Story"
+    add_child(story)
+    missions = Runner.new()
+    missions.name = "Missions"
+    add_child(missions)
+    missions.start(self, story)
 
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

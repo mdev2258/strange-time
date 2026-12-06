@@ -16,6 +16,7 @@ const RANGE_DRIVING := 220.0
 
 var character = null           # set by the HUD
 var waypoint = null            # mission waypoint: Vector3 or null
+var blips: Array = []          # mission starts and odd jobs: [Vector3, Color, letter, name]
 var user_waypoint = null       # set on the big map: Vector3 or null
 var route := PackedVector2Array()   # world x/z, to user_waypoint if set, else waypoint
 var _route_timer := 0.0
@@ -167,6 +168,16 @@ func _draw() -> void:
         var at := _to_radar(Vector2(gp.x, gp.z))
         if at.length() < rim:
             draw_circle(c + at, 4.0, Color(0.95, 0.15, 0.15) if flash else Color(0.25, 0.45, 1.0))
+
+    # Mission and job starts: letters in coloured discs, pinned to the rim if far.
+    for b in blips:
+        var bp: Vector3 = b[0]
+        var at := _to_radar(Vector2(bp.x, bp.z))
+        if at.length() > rim:
+            at = at.normalized() * rim
+        draw_circle(c + at, 9.0, Color(0, 0, 0, 0.85))
+        draw_circle(c + at, 7.5, b[1])
+        draw_string(font, c + at + Vector2(-4.5, 5), String(b[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.05, 0.05, 0.05))
 
     # Sat-nav route, clipped to the circle.
     if route.size() > 1:

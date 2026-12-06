@@ -16,6 +16,8 @@ static func setup() -> void:
     _keys("toggle_graphics", [KEY_F3])
     _keys("toggle_map", [KEY_M])
     _keys("show_help", [KEY_F1])
+    _keys("skip_mission", [KEY_F8])
+    _keys("restart_story", [KEY_F7])
     _keys("look_left", [])
     _keys("look_right", [])
     _keys("look_up", [])

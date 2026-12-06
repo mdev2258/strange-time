@@ -360,6 +360,7 @@ func _neil_home() -> void:
     var key := "neil_flat"
     var flat := _flat(PompeyMap.plot_transform(key).origin, float(PompeyMap.plot(key)["rot"]), false)
     locations["neil_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
+    locations["walmer_xf"] = flat.transform
     # His car, parked at the kerb out front.
     var kerb := _kerb(key)
     var along := float(PompeyMap.plot(key)["kerb_rot"])
@@ -375,6 +376,10 @@ func _kane_home() -> void:
     var key := "kane_flat"
     var flat := _flat(PompeyMap.plot_transform(key).origin, float(PompeyMap.plot(key)["rot"]), true)
     locations["kane_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
+    locations["napier_xf"] = flat.transform
+    var kerb := _kerb(key)
+    locations["napier_parking"] = kerb + Vector3.UP * 0.7
+    locations["napier_parking_rot"] = float(PompeyMap.plot(key)["kerb_rot"])
     for i in range(3):
         _box(Vector3(6.0 + i * 0.9, 0.55, -0.6), Vector3(0.7, 1.1, 0.7), Color(0.1, 0.25, 0.12), true, false, flat)  # wheelie bins
     _street_sign_local(flat, "NAPIER ROAD", Vector3(-6.0, 0.0, -1.0))
@@ -409,18 +414,58 @@ func _pub() -> void:
     n.add_child(lamp)
     _phone_box(n.transform * Vector3(-10.0, 0.0, -1.2), n.rotation.y)
     locations["pub"] = n.transform * Vector3(0, 0.0, -2.0)
+    locations["pub_door"] = n.transform * Vector3(0, 0.3, -0.8)
+    locations["pub_yaw"] = n.rotation.y
+    locations["chippy"] = n.transform * Vector3(-13.0, 0.3, -1.2)
+    locations["pub_alley"] = n.transform * Vector3(9.5, 0.3, -0.5)
+    locations["pub_parking"] = _kerb("pub") + Vector3.UP * 0.7
+    locations["pub_parking_rot"] = float(PompeyMap.plot("pub")["kerb_rot"])
     locations["dave_spawn"] = n.transform * Vector3(3.0, 0.3, -1.0)
 
 
 func _shop() -> void:
     var n := _plot_node("shop")
-    _box(Vector3(0, 3.0, 6.0), Vector3(10.0, 6.0, 12.0), Color.WHITE, true, false, n, 0.0, _wall_mat(RENDERS[1], false))
+    var wall := _wall_mat(RENDERS[1], false)
+    # Hollow now: you work nights in here. Front wall with a door gap at x = -3.5.
+    _box(Vector3(0, 0.05, 6.0), Vector3(10.0, 0.1, 12.0), Color(0.72, 0.72, 0.68), true, false, n)
+    _box(Vector3(0, 3.0, 11.875), Vector3(10.0, 6.0, 0.25), Color.WHITE, true, false, n, 0.0, wall)
+    _box(Vector3(-4.875, 3.0, 6.0), Vector3(0.25, 6.0, 12.0), Color.WHITE, true, false, n, 0.0, wall)
+    _box(Vector3(4.875, 3.0, 6.0), Vector3(0.25, 6.0, 12.0), Color.WHITE, true, false, n, 0.0, wall)
+    _box(Vector3(-4.55, 3.0, 0.125), Vector3(0.9, 6.0, 0.25), Color.WHITE, true, false, n, 0.0, wall)
+    _box(Vector3(1.05, 3.0, 0.125), Vector3(7.9, 6.0, 0.25), Color.WHITE, true, false, n, 0.0, wall)
+    _box(Vector3(-3.5, 4.2, 0.125), Vector3(1.2, 3.6, 0.25), Color.WHITE, true, false, n, 0.0, wall)
+    _box(Vector3(0, 6.05, 6.0), Vector3(10.2, 0.2, 12.2), Color(0.2, 0.2, 0.22), true, false, n)
+    _box(Vector3(0, 3.2, 6.0), Vector3(9.5, 0.06, 11.5), Color(0.85, 0.85, 0.82), false, false, n)   # ceiling tiles
     _box(Vector3(1.5, 1.4, -0.04), Vector3(6.0, 1.8, 0.08), Color(0.85, 0.92, 1.0), false, true, n)
-    _box(Vector3(-3.5, 1.1, -0.04), Vector3(1.2, 2.2, 0.08), Color(0.15, 0.12, 0.1), false, false, n)
+    _box(Vector3(1.5, 1.4, 0.29), Vector3(6.0, 1.8, 0.08), Color(0.08, 0.1, 0.14), false, false, n)    # window, inside
     _box(Vector3(0, 3.9, -0.1), Vector3(9.6, 0.9, 0.12), Color(0.05, 0.15, 0.35), false, false, n)
     _sign("HOLLIS LOCAL", Vector3(0, 3.9, -0.18), PI, Color(0.6, 0.85, 1.0), 96, n)
     _post_box(n.transform * Vector3(4.5, 0.0, -1.2))
+    # Counter and till, then the aisles.
+    _box(Vector3(2.0, 0.5, 3.5), Vector3(4.5, 1.0, 0.7), Color(0.25, 0.3, 0.45), true, false, n)
+    _box(Vector3(2.5, 1.15, 3.5), Vector3(0.45, 0.3, 0.4), Color(0.12, 0.12, 0.13), false, false, n)
+    _box(Vector3(2.5, 1.35, 3.62), Vector3(0.35, 0.22, 0.04), Color(0.3, 0.9, 0.5), false, true, n)
+    _box(Vector3(2.0, 1.6, 4.8), Vector3(4.0, 1.4, 0.4), Color(0.5, 0.4, 0.3), true, false, n)      # fags and booze
+    var tins := [Color(0.8, 0.2, 0.15), Color(0.9, 0.75, 0.2), Color(0.2, 0.5, 0.8), Color(0.3, 0.65, 0.3), Color(0.9, 0.9, 0.85)]
+    for row in range(3):
+        var z := 6.6 + row * 2.0
+        _box(Vector3(0.5, 0.8, z), Vector3(6.0, 1.6, 0.6), Color(0.75, 0.75, 0.75), true, false, n)
+        for k in range(8):
+            _box(Vector3(-2.1 + k * 0.75, 1.0 + (k % 2) * 0.45, z - 0.32), Vector3(0.6, 0.3, 0.05), tins[(k + row) % tins.size()], false, false, n)
+    var strip := OmniLight3D.new()
+    strip.position = Vector3(0.5, 2.9, 5.0)
+    strip.light_color = Color(0.9, 0.95, 1.0)
+    strip.omni_range = 11.0
+    strip.light_energy = 1.4
+    n.add_child(strip)
     locations["shop"] = n.transform * Vector3(0, 0.0, -2.0)
+    locations["shop_inside"] = n.transform * Vector3(-3.3, 0.3, 1.6)
+    locations["shop_till"] = n.transform * Vector3(2.5, 0.3, 4.2)
+    locations["shop_customer"] = n.transform * Vector3(2.5, 0.3, 2.6)
+    locations["shop_yaw"] = n.rotation.y
+    var kerb := _kerb("shop")
+    locations["shop_parking"] = kerb + Vector3.UP * 0.7
+    locations["shop_parking_rot"] = float(PompeyMap.plot("shop")["kerb_rot"])
 
 
 func _police_station() -> void:
@@ -469,6 +514,9 @@ func _garages() -> void:
     flood.light_energy = 1.0
     n.add_child(flood)
     locations["garages"] = n.transform * Vector3(0, 0.0, 4.0)
+    locations["garages_xf"] = n.transform
+    locations["garages_parking"] = n.transform * Vector3(-6.0, 0.7, 3.0)
+    locations["garages_rot"] = n.rotation.y
 
 
 # ================================================================ materials
@@ -767,7 +815,10 @@ func _flat(origin: Vector3, rot_y: float, messy: bool) -> Node3D:
     # Furniture. Identical positions in both flats.
     _box(Vector3(-3.0, 0.35, 5.8), Vector3(1.4, 0.5, 2.0), Color(0.5, 0.5, 0.62), true, false, flat)       # bed
     _box(Vector3(-3.0, 0.65, 6.55), Vector3(1.2, 0.15, 0.4), Color(0.85, 0.85, 0.82), false, false, flat)  # pillow
-    var sofa := _box(Vector3(2.0, 0.5, 6.2), Vector3(2.4, 0.8, 0.9), Color(0.35, 0.22, 0.18), true, false, flat)
+    var sofa := _box(Vector3(2.0, 0.35, 6.15), Vector3(2.4, 0.5, 0.8), Color(0.35, 0.22, 0.18), true, false, flat)
+    _box(Vector3(0.0, 0.45, 0.35), Vector3(2.4, 0.9, 0.2), Color(0.32, 0.2, 0.16), true, false, sofa)      # back
+    for arm in [-1.1, 1.1]:
+        _box(Vector3(arm, 0.2, 0.0), Vector3(0.2, 0.4, 0.8), Color(0.32, 0.2, 0.16), true, false, sofa)
     var table := _box(Vector3(2.0, 0.33, 4.7), Vector3(1.2, 0.45, 0.7), Color(0.3, 0.22, 0.15), true, false, flat)
     _box(Vector3(2.0, 0.4, 3.3), Vector3(1.6, 0.6, 0.4), Color(0.2, 0.2, 0.2), true, false, flat)          # TV unit
     _box(Vector3(2.0, 1.05, 3.3), Vector3(1.2, 0.7, 0.06), Color(0.25, 0.35, 0.5), false, true, flat)      # TV, on
@@ -777,9 +828,23 @@ func _flat(origin: Vector3, rot_y: float, messy: bool) -> Node3D:
     # The stain. Same shape, same place.
     _box(Vector3(-0.5, 0.105, 3.5), Vector3(1.0, 0.005, 0.7), Color(0.22, 0.12, 0.08), false, false, flat, 0.4)
 
+    # The second bedroom, back left. At Walmer Road it's where Neil sleeps, door open.
+    # At Napier Road it's locked. "Leave that one."
+    var inner := _wall_mat(Color(0.82, 0.8, 0.74), false)
+    _box(Vector3(-3.75, H * 0.5, 3.8), Vector3(0.9, H, 0.12), wall, true, false, flat, 0.0, inner)
+    _box(Vector3(-1.65, H * 0.5, 3.8), Vector3(1.3, H, 0.12), wall, true, false, flat, 0.0, inner)
+    _box(Vector3(-2.8, H - 0.3, 3.8), Vector3(1.0, 0.6, 0.12), wall, true, false, flat, 0.0, inner)
+    _box(Vector3(-1.0, H * 0.5, 5.25), Vector3(0.12, H, 2.9), wall, true, false, flat, 0.0, inner)
+    if messy:
+        var door := _box(Vector3(-2.8, (H - 0.6) * 0.5, 3.8), Vector3(0.98, H - 0.6, 0.08), Color(0.55, 0.42, 0.3), true, false, flat)
+        door.name = "LockedDoor"
+        _box(Vector3(0.35, 0.0, -0.08), Vector3(0.06, 0.06, 0.08), Color(0.7, 0.65, 0.4), false, false, door)  # handle
+        locations["locked_door"] = door
+
     var mug := _cylinder(Vector3(2.25, 0.6, 4.7), 0.05, 0.11, Color(0.75, 0.1, 0.1), false, flat)
     if messy:
         sofa.rotation.y = 0.3
+        locations["sofa_xf_napier"] = sofa.transform
         table.rotation = Vector3(0.0, 0.5, 1.45)
         table.position += Vector3(-0.3, 0.25, 0.0)
         mug.position = Vector3(1.4, 0.15, 4.2)

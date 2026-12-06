@@ -31,6 +31,15 @@ var _heat := 0
 var _stars: Control
 var _minimap: Control
 var _heat_blink := 0.0
+var _money_label: Label
+var _money_tween: Tween
+var _status_label: Label
+var _title_label: Label
+var _sub_label: Label
+var _title_tween: Tween
+var _picture: TextureRect
+var _picture_caption: Label
+var name_override := ""           # the ending: one name
 
 
 func _ready() -> void:
@@ -86,6 +95,58 @@ func _ready() -> void:
     _place(_stars, Vector4(1, 0, 1, 0), Vector4(-200, 24, -32, 64))
     set_heat(0)
 
+    # The shared wallet, GTA-style under the stars. Neil earns it, Kane spends it.
+    _money_label = _label(30, Color(0.45, 0.85, 0.45))
+    _money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _place(_money_label, Vector4(1, 0, 1, 0), Vector4(-300, 66, -32, 104))
+    _money_label.modulate.a = 0.0
+
+    # Timers and meters for the mission at hand.
+    _status_label = _label(24, Color(1.0, 1.0, 1.0))
+    _status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    _place(_status_label, Vector4(1, 0, 1, 0), Vector4(-420, 110, -32, 190))
+
+    # Mission titles and MISSION PASSED.
+    _title_label = _label(54, Color(1.0, 0.85, 0.3))
+    _title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _place(_title_label, Vector4(0, 0.5, 1, 0.5), Vector4(40, -140, -40, -70))
+    _title_label.modulate.a = 0.0
+    _sub_label = _label(26, Color(0.95, 0.95, 0.95))
+    _sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _place(_sub_label, Vector4(0, 0.5, 1, 0.5), Vector4(80, -70, -80, -10))
+    _sub_label.modulate.a = 0.0
+
+    # A picture on the screen (the CCTV still).
+    _picture = TextureRect.new()
+    _picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+    _picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    _picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _picture.visible = false
+    var pm := ShaderMaterial.new()
+    var sh := Shader.new()
+    sh.code = """
+shader_type canvas_item;
+uniform float time_s;
+void fragment() {
+    vec2 uv = UV;
+    float line = step(0.5, fract(uv.y * 160.0 + time_s * 2.0));
+    vec3 c = texture(TEXTURE, uv).rgb;
+    float l = dot(c, vec3(0.3, 0.59, 0.11)) * 1.4;
+    float n = fract(sin(dot(uv * 431.0 + time_s, vec2(12.9898, 78.233))) * 43758.5453);
+    l = l * (0.85 + 0.15 * line) + (n - 0.5) * 0.12;
+    COLOR = vec4(vec3(l * 0.8, l, l * 0.75), 1.0);
+}
+"""
+    pm.shader = sh
+    _picture.material = pm
+    _root.add_child(_picture)
+    _place(_picture, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-360, -250, 360, 170))
+    _picture_caption = _label(20, Color(0.8, 1.0, 0.8))
+    _picture_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+    _place(_picture_caption, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-350, -245, 350, -215))
+    _picture_caption.visible = false
+
     _flash = _rect(Color(0.8, 0.0, 0.0, 0.0))
     _fade = _rect(Color(0.0, 0.0, 0.0, 0.0))
 
@@ -117,6 +178,9 @@ func _process(delta: float) -> void:
         _heat_blink += delta
         _stars.queue_redraw()
 
+    if _picture.visible:
+        (_picture.material as ShaderMaterial).set_shader_parameter("time_s", Time.get_ticks_msec() / 1000.0)
+
     if _glitching:
         _glitch_tick -= delta
         if _glitch_tick <= 0.0:
@@ -129,7 +193,7 @@ func set_character(c) -> void:
     _minimap.character = c
     _minimap.refresh_route()
     _character = c
-    _name_label.text = c.display_name
+    _name_label.text = name_override if name_override != "" else c.display_name
     var col: Color = c.jacket_color
     _name_label.add_theme_color_override("font_color", col.lightened(0.35))
     show_who()
@@ -217,6 +281,53 @@ func show_message(text: String, duration := 4.0) -> void:
     _message_tween.tween_property(_message_label, "modulate:a", 0.0, 0.8)
 
 
+## The wallet: shown when it changes, then fades. Pass the change to flash +/-.
+func set_money(amount: int, change := 0) -> void:
+    var txt := "£%d" % amount
+    if change != 0:
+        txt = ("+£%d   " % change if change > 0 else "-£%d   " % -change) + txt
+    _money_label.text = txt
+    _money_label.add_theme_color_override("font_color", Color(0.45, 0.85, 0.45) if change >= 0 else Color(0.9, 0.4, 0.35))
+    if _money_tween != null and _money_tween.is_valid():
+        _money_tween.kill()
+    _money_label.modulate.a = 1.0
+    _money_tween = create_tween()
+    _money_tween.tween_interval(5.0)
+    _money_tween.tween_property(_money_label, "modulate:a", 0.0, 1.0)
+
+
+## Timer / meter text, top right. "" to clear.
+func set_status(text: String) -> void:
+    _status_label.text = text
+
+
+## Big centred title, e.g. the mission name, or MISSION PASSED.
+func show_title(title: String, sub := "", duration := 4.0, colour := Color(1.0, 0.85, 0.3)) -> void:
+    if _title_tween != null and _title_tween.is_valid():
+        _title_tween.kill()
+    _title_label.text = title
+    _title_label.add_theme_color_override("font_color", colour)
+    _sub_label.text = sub
+    _title_label.modulate.a = 1.0
+    _sub_label.modulate.a = 1.0
+    _title_tween = create_tween()
+    _title_tween.tween_interval(duration)
+    _title_tween.set_parallel(true)
+    _title_tween.tween_property(_title_label, "modulate:a", 0.0, 0.8)
+    _title_tween.tween_property(_sub_label, "modulate:a", 0.0, 0.8)
+
+
+func show_picture(tex: Texture2D, caption := "") -> void:
+    _picture.texture = tex
+    _picture.visible = tex != null
+    _picture_caption.text = caption
+    _picture_caption.visible = tex != null and caption != ""
+
+
+func set_blips(blips: Array) -> void:
+    _minimap.blips = blips
+
+
 func advance_clock(minutes: float) -> void:
     clock_minutes += minutes
     show_who(6.0)    # make them notice the time
@@ -266,7 +377,8 @@ func _make_help() -> PanelContainer:
     grid.add_theme_constant_override("v_separation", 4)
     var rows := [["WASD", "move", "Shift", "run"], ["Mouse", "look", "Click", "punch"],
             ["E", "get in / out", "Space", "jump / handbrake"], ["Tab", "switch", "M", "map"],
-            ["Esc", "free the mouse", "F3", "graphics"], ["F1", "this help", "", ""]]
+            ["Esc", "free the mouse", "F3", "graphics"], ["F1", "this help", "E", "look at / pick up"],
+            ["F8", "skip mission (cheat)", "F7 (hold)", "restart story"]]
     for row in rows:
         for i in row.size():
             var l := Label.new()

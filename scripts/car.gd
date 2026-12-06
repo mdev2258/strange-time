@@ -24,7 +24,23 @@ const MODEL_SCALE := Vector3(1.3, 1.22, 1.38)
 const WHEEL_SCALE := 1.22
 
 var driver = null
+var passenger = null
 var plate := "KN19 NEL"
+var model_name := ""
+
+## Missions: hold the car under this speed whoever's driving (m/s). Kane's corner.
+var speed_cap := INF
+## With nobody at the wheel, follow this route (world x/z) at about this speed.
+## autopilot_done goes true once it's stopped at the end.
+var autopilot := PackedVector2Array()
+var autopilot_speed := 12.0
+var autopilot_done := false
+var _ap_seg := 0
+var _ap_stuck := 0.0
+var _ap_reverse := 0.0
+## Biggest jolt last physics frame (m/s^2 of sudden velocity change). Eggs hate it.
+var jolt := 0.0
+var _last_vel := Vector3.ZERO
 
 # ---- Handling. Tuned for a chase cam and a keyboard: GTA-ish, not a sim. ----
 ## Tyre grip (friction coefficient) at its peak, and once it's sliding.
@@ -151,6 +167,7 @@ func setup(paint: Color, police := false, model := "a02city") -> void:
     pm.bounce = 0.05
     physics_material_override = pm
 
+    model_name = model
     var info: Dictionary = models().get(model, {})
     var built := info.has("boxes") and _build_generated(info, paint, police)
     if not built:
@@ -393,6 +410,14 @@ func _physics_process(delta: float) -> void:
         throttle = Input.get_axis("move_back", "move_forward")
         steer_input = Input.get_axis("move_right", "move_left")
         handbrake = Input.is_action_pressed("jump")
+    elif driver == null and autopilot.size() > 1:
+        var ai := _autopilot_inputs()
+        throttle = ai.x
+        steer_input = ai.y
+
+    var dv := (linear_velocity - _last_vel).length() / delta
+    _last_vel = linear_velocity
+    jolt = dv
 
     var basis_now := global_transform.basis
     var up := basis_now.y
@@ -455,6 +480,11 @@ func _physics_process(delta: float) -> void:
     if driver != null:
         power = driver.drive_power
         top_speed = driver.top_speed
+    elif autopilot.size() > 1:
+        top_speed = autopilot_speed
+    top_speed = minf(top_speed, speed_cap)
+    if forward_speed > speed_cap + 1.0:
+        throttle = -1.0           # brakes on, whatever your right foot says
     var drive_force := 0.0
     var brake_force := 0.0
     if throttle > 0.0:
@@ -469,7 +499,7 @@ func _physics_process(delta: float) -> void:
             brake_force = -throttle * brake_g * mass * g
         elif forward_speed > -reverse_speed:
             drive_force = throttle * mass * 3.0
-    var holding := throttle == 0.0 and (not controlled or speed < 0.6)
+    var holding := throttle == 0.0 and ((not controlled and autopilot.size() < 2) or speed < 0.6)
 
     # Speed-sensitive lock, and a nudge into slides so they're catchable.
     var lock := lerpf(lock_slow, lock_fast, clampf(speed / 38.0, 0.0, 1.0))
@@ -553,6 +583,119 @@ func _physics_process(delta: float) -> void:
 
     _update_wheel_visuals(delta)
     _auto_right(delta)
+
+
+## Where someone sits, in car space: hips on the cushion, facing +Z. British, so the
+## driver's on the right (-X). Rough per model; the A02City is the one Neil drives.
+func seat_transform(which: String) -> Transform3D:
+    # The origin is where the sitter's feet go: the "Driving" pose holds the hips
+    # ~0.57 m above them, so this sits near the floor pan, not the cushion.
+    var x := 0.37
+    var y := 0.02
+    var z := 0.1
+    match model_name:
+        "a02city", "":
+            x = 0.36
+            y = 0.08
+            z = 0.2
+        "van":
+            z = 0.55
+            y = 0.45
+        "suv":
+            y = 0.3
+        "supermini":
+            x = 0.34
+            y = 0.02
+            z = 0.2
+    if which == "driver":
+        x = -x
+    return Transform3D(Basis(), Vector3(x, y, z))
+
+
+## Who's in which seat, for whoever's asking.
+func seat_free(which: String) -> bool:
+    return (driver if which == "driver" else passenger) == null
+
+
+## Drive yourself along `route` (world x/z). Clears when you hand it a fresh one.
+func drive_route(route: PackedVector2Array, speed: float) -> void:
+    autopilot = route
+    autopilot_speed = speed
+    autopilot_done = false
+    _ap_seg = 0
+
+
+func stop_autopilot() -> void:
+    autopilot = PackedVector2Array()
+    autopilot_done = false
+
+
+## Pure pursuit: aim at a point a little way up the route, and slow for bends.
+## Returns (throttle, steer).
+func _autopilot_inputs() -> Vector2:
+    var here := Vector2(global_position.x, global_position.z)
+    # Move along the route as we pass points.
+    while _ap_seg < autopilot.size() - 2:
+        var a := autopilot[_ap_seg]
+        var b := autopilot[_ap_seg + 1]
+        var ab := b - a
+        if ab.length_squared() < 0.01 or (here - a).dot(ab) / ab.length_squared() > 1.0:
+            _ap_seg += 1
+        else:
+            break
+    var end := autopilot[autopilot.size() - 1]
+    var to_end := here.distance_to(end)
+    var speed := maxf(forward_speed, 0.0)
+    # Wedged on a corner: back out on the opposite lock for a moment.
+    var dt := get_physics_process_delta_time()
+    if _ap_reverse > 0.0:
+        _ap_reverse -= dt
+        var lk := _route_point_ahead(here, 4.0)
+        var l2 := global_transform.basis.inverse() * Vector3(lk.x - here.x, 0.0, lk.y - here.y)
+        return Vector2(-0.7, -signf(atan2(l2.x, l2.z)))
+    var look := _route_point_ahead(here, 3.0 + speed * 0.55)
+    var far := _route_point_ahead(here, 10.0 + speed * 1.6)
+    var local := global_transform.basis.inverse() * Vector3(look.x - here.x, 0.0, look.y - here.y)
+    var angle := atan2(local.x, local.z)
+    var lock := lerpf(lock_slow, lock_fast, clampf(speed / 38.0, 0.0, 1.0))
+    var steer := clampf(angle / maxf(lock, 0.05), -1.0, 1.0)
+    var flocal := global_transform.basis.inverse() * Vector3(far.x - here.x, 0.0, far.y - here.y)
+    var bend := absf(atan2(flocal.x, flocal.z))
+    var want := autopilot_speed * clampf(1.0 - bend * 1.3, 0.25, 1.0)
+    want = minf(want, maxf(to_end * 0.45, 0.0))   # ease in to a stop at the end
+    if to_end < 3.5:
+        want = 0.0
+        if speed < 0.4:
+            autopilot_done = true
+    var throttle := clampf((want - forward_speed) * 0.35, -1.0, 1.0)
+    if want == 0.0 and speed < 0.6:
+        throttle = 0.0
+    if throttle > 0.3 and absf(forward_speed) < 0.4:
+        _ap_stuck += dt
+        if _ap_stuck > 1.2:
+            _ap_stuck = 0.0
+            _ap_reverse = 1.4
+    else:
+        _ap_stuck = 0.0
+    return Vector2(throttle, steer)
+
+
+func _route_point_ahead(here: Vector2, dist: float) -> Vector2:
+    var i := _ap_seg
+    var a := autopilot[i]
+    var b := autopilot[i + 1]
+    # Start from the closest point on the current segment.
+    var p := Geometry2D.get_closest_point_to_segment(here, a, b)
+    var left := dist
+    while true:
+        var seg_left := p.distance_to(b)
+        if seg_left >= left or i >= autopilot.size() - 2:
+            return p + (b - p).normalized() * minf(left, seg_left) if seg_left > 0.001 else b
+        left -= seg_left
+        i += 1
+        p = autopilot[i]
+        b = autopilot[i + 1]
+    return b
 
 
 func _update_wheel_visuals(delta: float) -> void:

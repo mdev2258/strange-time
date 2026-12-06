@@ -6,9 +6,11 @@ A third-person, open-world psychological game set in a grim British town. You pl
 characters and switch between them GTA-style. Neil is timid and Kane is reckless, and the
 hints build until you find out they're the same person.
 
-This is **milestone 1, the vertical slice**: Portsmouth (Southsea, Fratton and Old
-Pompey, built from OpenStreetMap), both characters, switching
-(including blackouts), cars you can nick off the street, melee, and one pair of overlapping missions.
+Portsmouth (Southsea, Fratton and Old Pompey, built from OpenStreetMap), both characters,
+switching (whip-pan, sky cam, blackouts), cars you can nick off the street, melee, and the
+whole story from [STORY.md](STORY.md): 25 missions over four acts, a finale with two
+endings, and five repeatable odd jobs (yellow blips are story, blue are jobs).
+Progress saves itself after every mission.
 
 ## Running it
 
@@ -37,6 +39,9 @@ slowly, press **F3** to turn off the expensive effects.
 | Map: back | M or Esc | B |
 | Free / capture mouse | Esc | |
 | Graphics high / low | F3 | |
+| Look at / use (story items) | E | Y |
+| Skip the current mission | F8 | |
+| Restart the story (hold) | F7 | |
 | Controls help | F1 | |
 
 ## Layout
@@ -62,14 +67,20 @@ scripts/
   personalities.gd        # Neil and Kane's stats (edit me)
   character.gd            # player controller (shared by both)
   camera_rig.gd           # third-person camera
-  switch_manager.gd       # sky-cam switching + blackouts
+  switch_manager.gd       # switching (whip-pan, sky cam, one body) + blackouts
   car.gd                  # raycast car physics (tyres, springs, roll bars) + model loading
-  npc_thug.gd             # Dodgy Dave
+  npc.gd                  # everyone in the story: Dave, Tully, Lou, Kev, the flashback puppets
   pedestrian.gd           # people walking the pavements
   police.gd               # bobbies on foot
   wanted_manager.gd       # shared wanted level, arrests
   npc_util.gd             # collision layers, car hits, crime reports
-  mission_manager.gd      # the slice's story steps
+  story.gd                # story state: progress, money, grudges, flags, save file
+  missions/
+    runner.gd             # starts, passes, fails and chains missions; the world act by act
+    mission.gd            # base class: go / drive / beat / inspect / line helpers
+    places.gd             # where things are (roads, takeaways, the seafront route)
+    m01_*.gd .. m25_*.gd  # the story, one file a mission
+    job_*.gd              # odd jobs
   hud.gd                  # UI, fades, glitch
   humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
   input_setup.gd          # input map

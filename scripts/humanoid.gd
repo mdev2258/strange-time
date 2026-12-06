@@ -151,6 +151,22 @@ static func get_up(parts: Dictionary) -> void:
     ap.play("Idle", 0.7)   # a long blend reads as hauling yourself up
 
 
+## Sitting in a car (the Driving loop), or back on your feet.
+static func sit(parts: Dictionary, on: bool) -> void:
+    if not parts["model"]:
+        return
+    var ap: AnimationPlayer = parts["anim"]
+    parts["down"] = false
+    parts["busy"] = 0.0
+    if on and ap.has_animation("Driving"):
+        ap.speed_scale = 1.0
+        ap.play("Driving", 0.15)
+        parts["state"] = "Driving"
+    else:
+        ap.play("Idle", 0.2)
+        parts["state"] = "Idle"
+
+
 ## Stick something to the head (police helmet). offset is from the base of the skull.
 static func attach_to_head(parts: Dictionary, node: Node3D, offset: Vector3) -> void:
     if parts["model"]:
@@ -225,9 +241,10 @@ static func _build_model(parent: Node3D, jacket: Color, trousers: Color, hair: C
     skel.get_parent().add_child(ap)
     ap.add_animation_library("", lib)
     parts["anim"] = ap
-    ap.autoplay = "Idle"   # starts when it enters the tree...
     if ap.is_inside_tree():
-        ap.play("Idle")    # ...which only works if it isn't in it already
+        ap.play("Idle")    # already in the tree (changing clothes)
+    else:
+        ap.autoplay = "Idle"   # starts when it enters the tree
     parts["state"] = "Idle"
     return parts
 
@@ -318,9 +335,10 @@ static func _build_person(parent: Node3D, jacket: Color, trousers: Color, opts: 
     skel.get_parent().add_child(ap)
     ap.add_animation_library("", lib)
     parts["anim"] = ap
-    ap.autoplay = "Idle"   # starts when it enters the tree...
     if ap.is_inside_tree():
-        ap.play("Idle")    # ...which only works if it isn't in it already
+        ap.play("Idle")    # already in the tree (changing clothes)
+    else:
+        ap.autoplay = "Idle"   # starts when it enters the tree
     parts["state"] = "Idle"
     return parts
 

@@ -17,6 +17,8 @@ var neil = null
 var police_car = null
 var locs: Dictionary = {}
 var heat := 0
+## Asked first when you're nicked; return true if you've handled it (a mission failing).
+var bust_handler: Callable
 
 var _police: Array = []
 var _unseen_time := 0.0
@@ -129,7 +131,27 @@ func _spawn_officer(centre: Vector3) -> void:
 func _on_arrested(target) -> void:
     if _busy or target != sm.get_active():
         return
+    if bust_handler.is_valid() and bust_handler.call(target):
+        clear()
+        return
     _busted(target)
+
+
+## Heat gone, coppers gone.
+func clear() -> void:
+    _clear_police()
+    heat = 0
+    _unseen_time = 0.0
+    hud.set_heat(0)
+
+
+## Missions: straight to this many stars.
+func set_heat(level: int) -> void:
+    heat = clampi(level, 0, MAX_HEAT)
+    _unseen_time = 0.0
+    hud.set_heat(heat)
+    if heat == 0:
+        _clear_police()
 
 
 func _busted(target) -> void:
@@ -157,8 +179,7 @@ func _busted(target) -> void:
     await hud.fade_from_black(0.9)
 
     # The custody sergeant has the wrong name. Or does he.
-    var other = sm.characters[(sm.index_of(target) + 1) % sm.characters.size()]
-    hud.show_message("Released without charge.\nThe custody sergeant kept calling you \"%s\"." % other.display_name, 6.0)
+    hud.show_message("Released without charge.\nThe custody sergeant kept calling you \"Mr Kane\".", 6.0)
 
     for c in sm.characters:
         c.controls_enabled = true
