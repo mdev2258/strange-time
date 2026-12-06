@@ -75,7 +75,7 @@ scripts/
   input_setup.gd          # input map
 ```
 
-See [DESIGN.md](DESIGN.md) for the design decisions.
+See [DESIGN.md](DESIGN.md) for the design decisions and [STORY.md](STORY.md) for the story.
 
 ## Rebuilding the map
 
