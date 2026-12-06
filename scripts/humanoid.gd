@@ -40,6 +40,8 @@ const ANIMS := [
 ]
 const LOOPS := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Driving"]
 ## Speeds the loops were authored at (from the root-motion version of the library), m/s.
+## The walk is a stroll and the jog a proper run, with nothing between, so each is only
+## sped up or slowed down within limits: a jog slowed to half speed looks like slow motion.
 const WALK_SPEED := 0.975
 const JOG_SPEED := 5.36
 const SPRINT_SPEED := 8.25
@@ -87,12 +89,12 @@ static func animate(parts: Dictionary, speed: float, delta: float) -> void:
     var anim := "Idle"
     var rate := 1.0
     if speed > 0.2:
-        if speed < 2.4:
+        if speed < 2.6:
             anim = "Walk"
-            rate = clampf(speed / WALK_SPEED, 0.6, 2.4)
+            rate = clampf(speed / WALK_SPEED, 0.6, 1.9)
         elif speed < 6.8:
             anim = "Jog_Fwd"
-            rate = clampf(speed / JOG_SPEED, 0.55, 1.4)
+            rate = clampf(speed / JOG_SPEED, 0.8, 1.4)
         else:
             anim = "Sprint"
             rate = clampf(speed / SPRINT_SPEED, 0.8, 1.3)

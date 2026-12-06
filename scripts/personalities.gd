@@ -4,7 +4,7 @@ extends RefCounted
 
 const NEIL := {
     "display_name": "Neil",
-    "walk_speed": 3.0,
+    "walk_speed": 1.5,          # a real walk. Shift is his jog: he doesn't sprint.
     "sprint_speed": 5.0,
     "jump_velocity": 3.8,
     "punch_damage": 6.0,
@@ -18,7 +18,7 @@ const NEIL := {
 
 const KANE := {
     "display_name": "Kane",
-    "walk_speed": 4.2,
+    "walk_speed": 1.7,          # quicker swagger than Neil's
     "sprint_speed": 8.0,
     "jump_velocity": 5.0,
     "punch_damage": 30.0,
