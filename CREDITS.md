@@ -8,6 +8,13 @@ buildings in `assets/map/pompey.glb` and `data/pompey.json` are a derived databa
 also under the ODbL. It's been squashed to 60% across and has made-up terraces
 added where OSM has no building outlines.
 
+The landmarks (`scripts/landmarks.gd`, `shaders/modern.gdshader`) are modelled by hand
+on the real outlines, from public descriptions: the Wikipedia articles on Portsmouth &
+Southsea station, Portsmouth Harbour station, Gunwharf Quays, No. 1 Gunwharf Quays
+(the Lipstick), HMS Warrior, Clarence Pier, South Parade Pier, the Portsmouth Naval
+Memorial and Southsea Castle, and the Historic England list entries for them. No
+photos or Street View imagery were used.
+
 ## Textures: Poly Haven (CC0)
 All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but they deserve it.
 

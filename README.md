@@ -58,6 +58,7 @@ tools/people/             # builds them: cast.json + make_people.py
 scripts/
   main.gd                 # wires it all together
   world_builder.gd        # loads Pompey, sea, lamps, Spinnaker + story buildings
+  landmarks.gd            # stations, piers, castle, memorial, Warrior, Gunwharf, groynes
   pompey_map.gd           # map data: road graph, nearest road, plots
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
   props.gd                # parked cars, trees, chimneys, bins, benches (instanced)

@@ -3,7 +3,8 @@ extends RefCounted
 ## 60% across (heights and road widths kept), built offline by
 ## tools/pompey/build_map.py into assets/map/pompey.glb + data/pompey.json.
 ##
-## This script loads that, dresses it (materials, sea, lamps, the Spinnaker) and
+## This script loads that, dresses it (materials, sea, lamps, the Spinnaker,
+## and the bespoke landmarks in landmarks.gd) and
 ## builds the story buildings on the plots the map builder cleared for them.
 ## Returns a Dictionary of named positions the missions use (plus the
 ## Environment, for the F3 toggle).
@@ -18,6 +19,8 @@ const BuildingShader := preload("res://shaders/building.gdshader")
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 const LampLights := preload("res://scripts/lamp_lights.gd")
 const Props := preload("res://scripts/props.gd")
+const Landmarks := preload("res://scripts/landmarks.gd")
+const ModernShader := preload("res://shaders/modern.gdshader")
 const MAP_SCENE := "res://assets/map/pompey.glb"
 
 ## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
@@ -85,6 +88,7 @@ func build(parent: Node3D) -> Dictionary:
     _street_lamps()
     Props.new().build(root, PompeyMap.data, _tex_mat(TEX_BRICK, Color(0.9, 0.85, 0.82)))
     _spinnaker(PompeyMap.v2(PompeyMap.data["landmarks"]["spinnaker"]))
+    Landmarks.new(self).build()
     _isle_of_wight()
 
     _neil_home()
@@ -153,6 +157,10 @@ func _map_materials() -> Dictionary:
     walls.set_shader_parameter("render_size", TEX_SIZES[TEX_RENDER])
     walls.set_shader_parameter("ground", _pave_h)
 
+    var modern := ShaderMaterial.new()
+    modern.shader = ModernShader
+    modern.set_shader_parameter("ground", _pave_h)
+
     var grass := _tex_mat(TEX_GRASS, Color(0.6, 0.85, 0.5), 1.0)
     var water := _mat(Color(0.04, 0.06, 0.07), false, 1.6, 0.05)
     var shingle := _tex_mat(TEX_SHINGLE, Color(0.85, 0.82, 0.78), 1.0)
@@ -168,6 +176,7 @@ func _map_materials() -> Dictionary:
         "pier": planks,
         "seawall": _tex_mat(TEX_RENDER, Color(0.55, 0.55, 0.53), 1.0),
         "walls": walls,
+        "modern": modern,
         "roof": _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8),
         "roof_flat": _mat(Color(0.14, 0.14, 0.15), false, 1.6, 0.85),
     }

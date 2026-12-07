@@ -650,6 +650,182 @@ def main():
                   "transportation", "sports_centre", "stadium", "grandstand", "supermarket", "church",
                   "cathedral", "chapel", "garage", "garages", "shed", "kiosk", "service", "toilets", "bunker"}
     n_pitched = 0
+
+    # ---- landmarks. The game draws its own stations, piers, castle and so on
+    # (scripts/landmarks.gd): their OSM outlines are taken out here and exported.
+    # Gunwharf Quays keeps its outlines but is clad in glass and panels, not brick.
+    named = {}
+    for w in ways:
+        if w["closed"] and w["tags"].get("name"):
+            q = to_poly(proj_all(w["coords"]))
+            if q is not None:
+                named.setdefault(w["tags"]["name"], []).append((w["tags"], q))
+    for a in areas:
+        if a["tags"].get("name"):
+            for r in a["rings"][:1]:
+                q = to_poly(proj_all(r))
+                if q is not None:
+                    named.setdefault(a["tags"]["name"], []).append((a["tags"], q))
+
+    def named_area(name, pred=lambda t: True):
+        qs = [q for t, q in named.get(name, []) if pred(t)]
+        return unary_union(qs) if qs else Polygon()
+
+    gw_zone = named_area("Gunwharf Quays", lambda t: t.get("landuse") == "retail").buffer(4.0)
+    for n in ("Blake House", "Arethusa House", "East Side Plaza"):
+        gw_zone = gw_zone.union(named_area(n).buffer(1.0))
+    gw_prep = shapely.prepared.prep(gw_zone) if not gw_zone.is_empty else None
+    GW_HERITAGE = {"The Vulcan Building", "The Old Customs House", "The Lighthouse"}
+    clarence = named_area("Clarence Pier", lambda t: "building" not in t).buffer(3.0)
+
+    def special_of(t, p):
+        kind, name, c = t.get("building", ""), t.get("name", ""), p.centroid
+        if kind == "train_station":
+            for k, at, r in (("harbour_station", (-1000, -395), 130), ("pns_station", (-280, -505), 70),
+                             ("fratton_station", (427, -364), 60)):
+                if math.dist((c.x, c.y), at) < r:
+                    return k
+        if name == "Fratton Railway Station" or (kind == "roof" and math.dist((c.x, c.y), (427, -360)) < 8):
+            return "fratton_station"
+        if name == "Landing Craft LCT 7074":
+            return "lct"
+        if name == "Southsea Hoverport":
+            return "hoverport"
+        if name == "Southsea Castle":
+            return "castle"
+        if name == "Pyramids Centre":
+            return "pyramids"
+        if math.dist((c.x, c.y), (330, 792)) < 30:
+            return "south_parade_pier"
+        if not clarence.is_empty and clarence.contains(c):
+            return "clarence_pier"
+        return None
+
+    def rect_of(p):
+        """[centre x, z, long side, short side, rot] - rot turns +z onto the long side."""
+        mrr = p.minimum_rotated_rectangle
+        rc = list(mrr.exterior.coords)[:4]
+        e1 = (rc[1][0] - rc[0][0], rc[1][1] - rc[0][1])
+        e2 = (rc[2][0] - rc[1][0], rc[2][1] - rc[1][1])
+        long_, short = (e1, e2) if math.hypot(*e1) >= math.hypot(*e2) else (e2, e1)
+        L1, L2 = math.hypot(*long_), math.hypot(*short)
+        lv = (long_[0] / L1, long_[1] / L1)
+        return [round(mrr.centroid.x, 2), round(mrr.centroid.y, 2), round(L1, 2), round(L2, 2),
+                round(math.atan2(lv[0], lv[1]), 4)]
+
+    def ring_of(p):
+        return [round(v, 2) for xy in shapely.geometry.polygon.orient(p, 1.0).exterior.coords[:-1] for v in xy]
+
+    special = {}
+    for t, p, src in buildings:
+        if src >= 1_000_000:
+            continue
+        k = special_of(t, p)
+        if k is None:
+            continue
+        special.setdefault(k, []).append({"n": t.get("name", ""), "r": rect_of(p), "p": ring_of(p)})
+    # Other things the game builds on: the memorial's enclosure, the marina, Warrior's jetty.
+    extras = {}
+    mem = named_area("Royal Naval War Memorial")
+    if not mem.is_empty:
+        extras["memorial"] = rect_of(mem)
+    marina = named_area("Gunwharf Quays Marina").difference(land)
+    if not marina.is_empty:
+        extras["marina"] = rect_of(max(polys_of(marina), key=lambda q: q.area))
+    jetty = named_area("HMS Warrior Jetty")
+    if not jetty.is_empty:
+        r = rect_of(jetty)
+        nx2, nz2 = math.cos(r[4]), -math.sin(r[4])          # across the jetty
+        for sd in (1.0, -1.0):
+            off = r[3] / 2 + 7.5
+            sx, sz = r[0] + nx2 * off * sd, r[1] + nz2 * off * sd
+            if not land.contains(Point(sx, sz)) and not piers.contains(Point(sx, sz)):
+                extras["warrior"] = [round(sx, 2), round(sz, 2), r[4]]
+                break
+    # Gunwharf's waterfront, for the boardwalk railings.
+    gw_edge = []
+    if gw_prep is not None:
+        for ln in lines_of(linemerge(land.boundary.intersection(gw_zone.buffer(10.0)))):
+            if ln.length > 4.0:
+                gw_edge.append([round(v, 2) for xy in ln.simplify(0.5).coords for v in xy])
+    extras["gw_edge"] = gw_edge
+    if not clarence.is_empty:
+        extras["clarence"] = rect_of(named_area("Clarence Pier", lambda t: "building" not in t))
+    # A timber boardwalk along Gunwharf's waterfront.
+    if gw_prep is not None and not gw_zone.is_empty:
+        deck = land.boundary.buffer(4.0).intersection(land).intersection(gw_zone).difference(road_surface)
+        deck = deck.difference(unary_union([p for _, p, _ in buildings]).buffer(0.5))
+        for ix in range(nx_):
+            for iz in range(nz_):
+                cb = box(x0 + ix * CHUNK, z0 + iz * CHUNK, x0 + (ix + 1) * CHUNK, z0 + (iz + 1) * CHUNK)
+                for q in polys_of(deck.intersection(cb)):
+                    if q.area > 0.5:
+                        add_flat(get(ground, (ix, iz)), "pier", q, PAVE_H + 0.035)
+    # The marina: a pontoon spine with fingers, yachts in the berths (only on open water).
+    fingers, yachts = [], []
+    if "marina" in extras:
+        mcx, mcz, mL, mW, mrot = extras["marina"]
+        open_water = shapely.prepared.prep(named_area("Gunwharf Quays Marina").difference(land.buffer(2.0)).difference(piers.buffer(1.0)))
+        az, ax = (math.sin(mrot), math.cos(mrot)), (math.cos(mrot), -math.sin(mrot))
+
+        def at(lx, lz):
+            return (mcx + ax[0] * lx + az[0] * lz, mcz + ax[1] * lx + az[1] * lz)
+
+        for spine_x in (-mW * 0.22, mW * 0.22):
+            zs = [z_ for z_ in np.arange(-mL / 2 + 4, mL / 2 - 4, 1.0) if open_water.contains(Point(*at(spine_x, z_)))]
+            if len(zs) < 8:
+                continue
+            za, zb = zs[0], zs[-1]
+            c = at(spine_x, (za + zb) / 2)
+            fingers.append([round(c[0], 2), round(c[1], 2), round(zb - za, 2), 2.2, mrot])
+            k = 0
+            for z_ in np.arange(za + 2.0, zb - 1.0, 6.0):
+                for sd in (-1.0, 1.0):
+                    fc = at(spine_x + sd * 5.1, z_)
+                    if open_water.contains(Point(*fc)) and open_water.contains(Point(*at(spine_x + sd * 9.5, z_))):
+                        fingers.append([round(fc[0], 2), round(fc[1], 2), 8.0, 0.8, round(mrot + math.pi / 2, 4)])
+                        yc = at(spine_x + sd * 5.6, z_ + 3.0)
+                        if h01("yacht", k, sd) < 0.8 and open_water.contains(Point(*yc)):
+                            yachts.append([round(yc[0], 2), round(yc[1], 2),
+                                           round(mrot + (math.pi / 2 if sd > 0 else -math.pi / 2), 4),
+                                           round(7.5 + h01("yl", k, sd) * 4.0, 2), int(h01("yc", k, sd) * 4)])
+                k += 1
+    extras["fingers"] = fingers
+    extras["yachts"] = yachts
+    print(f"marina: {len(fingers)} pontoons, {len(yachts)} yachts")
+    special_src = set()
+    special_polys = []
+    for t, p, src in buildings:
+        if src < 1_000_000 and special_of(t, p) is not None:
+            special_src.add(id(p))
+            special_polys.append(p)
+    buildings = [b for b in buildings if id(b[1]) not in special_src]
+    print("landmark outlines:", {k: len(v) for k, v in special.items()})
+    gw_named = {}
+    for t, p, src in buildings:
+        if t.get("name") in GW_HERITAGE:
+            gw_named[t["name"]] = rect_of(p)
+    n_modern = 0
+    # OSM has Gunwharf's outlet shops as one 100 m block; really they're rows of
+    # shops along open-air streets. Cut streets through anything that big.
+    cut = []
+    for t, p, src in buildings:
+        c = p.centroid
+        if gw_prep is not None and src < 1_000_000 and p.area > 3000.0 and gw_prep.contains(c):
+            cx_, cz_, L1, L2, rot = rect_of(p)
+            u, v = (math.sin(rot), math.cos(rot)), (math.cos(rot), -math.sin(rot))
+            strips = []
+            for a0, a1, b0, b1 in ((-L1, L1, -5.0, 5.0), (-L1 * 0.28 - 5, -L1 * 0.28 + 5, -L2, L2),
+                                   (L1 * 0.28 - 5, L1 * 0.28 + 5, -L2, L2)):
+                strips.append(Polygon([(cx_ + u[0] * a + v[0] * b, cz_ + u[1] * a + v[1] * b)
+                                       for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))]))
+            for k, q in enumerate(polys_of(p.difference(unary_union(strips)))):
+                if q.area > 20.0:
+                    cut.append((t, Polygon(q.exterior), src * 10 + k))
+        else:
+            cut.append((t, p, src))
+    buildings = cut
+
     for t, p, src in buildings:
         kind = t.get("building", "yes")
         levels = None
@@ -684,6 +860,30 @@ def main():
         key = chunk_of(c.x, c.y)
         wm = get(walls, key)
         made_up = src >= 1_000_000
+        if gw_prep is not None and not made_up and gw_prep.contains(c) and t.get("name") not in GW_HERITAGE:
+            # Gunwharf: 0 glass, 1 white panels and ribbon windows, 2 shops, 3 the Lipstick.
+            name = t.get("name", "")
+            if "East Side Plaza" in name:
+                style, hgt = 3, 101.0
+            elif kind in ("apartments", "residential", "flats"):
+                style = 1
+            elif hgt > 18.0:
+                style = 0
+            else:
+                style, hgt = 2, max(hgt, 9.0)
+            mcol = [seed, style / 3.0, lit, 0.0]
+            for a, b in ring_segments(p.exterior):
+                L = math.dist(a, b)
+                if L < 0.05:
+                    continue
+                n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
+                add_wall_strip(wm, "modern", a, b, 0.0, hgt, n, uv1=[L, hgt], col=mcol)
+                rm = get(roofs, key)
+                add_wall_strip(rm, "modern", a, b, hgt, hgt + 0.9, n, uv1=[L, -1.0], col=mcol)
+                add_wall_strip(rm, "roof_flat", b, a, hgt, hgt + 0.9, (-n[0], -n[1]))
+            add_flat(get(roofs, key), "roof_flat", p, hgt)
+            n_modern += 1
+            continue
         house = kind in BAY_KINDS and hgt <= 12.0
         shop = ("shop" in t or kind in ("retail", "commercial")) and hgt < 16.0
         if not shop and shop_tree is not None and hgt < 20.0:
@@ -801,6 +1001,7 @@ def main():
     if DEBUG_FILL:
         import collections
         print("fill", collections.Counter(round(f[0], 1) for f in DEBUG_FILL).most_common(8), DEBUG_FILL[:5])
+    print(f"{n_modern} Gunwharf buildings")
     print(f"{n_pitched} pitched roofs, {n_chimneys} chimneys, {n_bays} bay windows, {n_shops} shopfronts, {len(bins)} bins")
 
     # ---- write the glb
@@ -813,7 +1014,7 @@ def main():
         meshes[f"roofs_{ix}_{iz}"] = m
     os.makedirs(os.path.join(out_dir, "assets", "map"), exist_ok=True)
     write_glb(os.path.join(out_dir, "assets", "map", "pompey.glb"), meshes,
-              ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof", "roof_flat"])
+              ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof", "roof_flat", "modern"])
 
     # ---- minimap picture, GTA radar style
     draw_minimap(os.path.join(out_dir, "assets", "map", "pompey_minimap.png"), (x0, z0, x1, z1), [
@@ -824,7 +1025,7 @@ def main():
         ((58, 54, 50), rail, None),
         ((112, 102, 82), beach.union(beach_land.difference(road_surface)), None),
         ((92, 76, 60), piers, None),
-        ((40, 41, 45), unary_union([p for _, p, _ in buildings]), None),
+        ((40, 41, 45), unary_union([p for _, p, _ in buildings] + special_polys), None),
     ], land_colour=(66, 68, 70))
 
     # ---- walking / driving graph from OSM node ids
@@ -864,7 +1065,7 @@ def main():
 
     # ---- street lamps
     lamps, grid = [], {}
-    bld_tree = shapely.STRtree([p for _, p, _ in buildings])
+    bld_tree = shapely.STRtree([p for _, p, _ in buildings] + special_polys)
     road_prep = shapely.prepared.prep(road_surface)
     for r in roads:
         if r["w"] < 5.5:
@@ -928,6 +1129,9 @@ def main():
     # ---- trees in the parks and on the Common
     trees = []
     green_prep = shapely.prepared.prep(green.difference(water)) if not green.is_empty else None
+    common = named_area("Southsea Common").intersection(green)
+    common_prep = shapely.prepared.prep(common) if not common.is_empty else None
+    landmark_clear = shapely.prepared.prep(unary_union(special_polys + [mem]).buffer(6.0))
     keep_clear = shapely.prepared.prep(corridor.buffer(1.5))
     if green_prep is not None:
         gx0, gz0, gx1, gz1 = green.bounds
@@ -939,11 +1143,91 @@ def main():
                 jx = xx + (h01("tx", round(xx), round(zz)) - 0.5) * 7.0
                 jz = zz + (h01("tz", round(xx), round(zz)) - 0.5) * 7.0
                 pt = Point(jx, jz)
-                if h01("tk", round(xx), round(zz)) < 0.45 and green_prep.contains(pt) and not keep_clear.contains(pt):
+                if landmark_clear.contains(pt):
+                    pass
+                elif common_prep is not None and common_prep.contains(pt):
+                    pass    # the Common is open grass; its trees line the paths (below)
+                elif h01("tk", round(xx), round(zz)) < 0.45 and green_prep.contains(pt) and not keep_clear.contains(pt):
                     trees.append([round(jx, 2), round(jz, 2), round(0.75 + h01("ts", round(xx), round(zz)) * 0.6, 2)])
                 xx += step
             zz += step
+    if common_prep is not None:
+        # Southsea Common: open grass, with avenues of trees along the paths and roads.
+        n0 = len(trees)
+        reach = common.buffer(15.0)
+        for x in [w for w in walks if "line" in w] + roads:
+            line = x["line"]
+            if not line.intersects(reach):
+                continue
+            off = x["w"] / 2 + 2.4
+            s_ = 4.0
+            while s_ < line.length:
+                pt = line.interpolate(s_)
+                q = line.interpolate(min(s_ + 1.0, line.length))
+                tx, tz = q.x - pt.x, q.y - pt.y
+                tl = math.hypot(tx, tz) or 1.0
+                for sd in (1.0, -1.0):
+                    tp = Point(pt.x - tz / tl * off * sd, pt.y + tx / tl * off * sd)
+                    if common_prep.contains(tp) and not keep_clear.contains(tp) and not landmark_clear.contains(tp) and h01("av", round(tp.x), round(tp.y)) < 0.85:
+                        trees.append([round(tp.x, 2), round(tp.y, 2), round(0.95 + h01("as", round(tp.x), round(tp.y)) * 0.35, 2)])
+                s_ += 8.0
+        print(f"{len(trees) - n0} avenue trees on the Common")
     print(f"{len(trees)} trees")
+
+    # ---- timber groynes down the shingle, every 70 m along the beach
+    groynes = []
+    if not beach.is_empty:
+        beach_prep = shapely.prepared.prep(beach.buffer(0.5))
+        land_prep = shapely.prepared.prep(land_all)
+        for ln in lines_of(linemerge(coast_geom) if coast_geom.geom_type != "LineString" else coast_geom):
+            s_ = 35.0
+            while s_ < ln.length - 10.0:
+                pt = ln.interpolate(s_)
+                q = ln.interpolate(min(s_ + 1.0, ln.length))
+                tx, tz = q.x - pt.x, q.y - pt.y
+                tl = math.hypot(tx, tz) or 1.0
+                for sd in (1.0, -1.0):
+                    nx2, nz2 = -tz / tl * sd, tx / tl * sd
+                    probe = Point(pt.x + nx2 * 4.0, pt.y + nz2 * 4.0)
+                    if beach_prep.contains(probe) and not land_prep.contains(probe):
+                        d = 4.0
+                        while d < 45.0 and beach_prep.contains(Point(pt.x + nx2 * d, pt.y + nz2 * d)):
+                            d += 2.0
+                        if d > 10.0:
+                            groynes.append([round(pt.x, 2), round(pt.y, 2), round(pt.x + nx2 * (d + 6.0), 2),
+                                            round(pt.y + nz2 * (d + 6.0), 2)])
+                        break
+                s_ += 70.0
+    print(f"{len(groynes)} groynes")
+
+    # ---- cast-iron piles under the piers, and railings round their edges
+    piles, pier_rails = [], []
+    for pp in polys_of(piers):
+        if pp.area < 40.0:
+            continue
+        px0, pz0, px1, pz1 = pp.bounds
+        inner = shapely.prepared.prep(pp.buffer(-0.8))
+        zz = pz0 + 2.0
+        while zz < pz1:
+            xx = px0 + 2.0
+            while xx < px1:
+                if inner.contains(Point(xx, zz)):
+                    piles.append([round(xx, 1), round(zz, 1)])
+                xx += 6.0
+            zz += 6.0
+        edge = pp.exterior.difference(land.buffer(1.0))
+        for ln in lines_of(linemerge(edge) if edge.geom_type == "MultiLineString" else edge):
+            if ln.length > 3.0:
+                pier_rails.append([round(v, 2) for xy in ln.simplify(0.4).coords for v in xy])
+    # The promenade: wherever shingle runs down from the sea wall.
+    prom = []
+    if not beach.is_empty:
+        sea_side = beach.buffer(3.0)
+        edge = coast_geom.intersection(sea_side)
+        for ln in lines_of(linemerge(edge) if edge.geom_type == "MultiLineString" else edge):
+            if ln.length > 6.0:
+                prom.append([round(v, 2) for xy in ln.simplify(0.6).coords for v in xy])
+    print(f"{len(piles)} pier piles, {len(pier_rails)} pier rails, {len(prom)} prom railings")
 
     # ---- street furniture: litter bins on the main roads, benches on the seafront
     for ri, r in enumerate(roads):
@@ -1002,6 +1286,13 @@ def main():
         "plots": plots,
         "landmarks": {k: [round(v[0], 1), round(v[1], 1)] for k, v in landmarks.items()},
         "pois": pois,
+        "special": special,
+        "gunwharf": gw_named,
+        "groynes": groynes,
+        "piles": piles,
+        "pier_rails": pier_rails,
+        "prom": prom,
+        "extras": extras,
     }
     os.makedirs(os.path.join(out_dir, "data"), exist_ok=True)
     with open(os.path.join(out_dir, "data", "pompey.json"), "w") as f:
