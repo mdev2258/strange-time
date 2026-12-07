@@ -1,0 +1,780 @@
+{
+ "_note": "Housing-style zones for tools/pompey/zones.py. Polygons are [lon, lat]. Later zones win.",
+ "default_style": "bay_terrace",
+ "view": [
+  50.7745,
+  -1.118,
+  50.8375,
+  -1.028
+ ],
+ "styles": {
+  "bay_terrace": {
+   "colour": "#4a90d9",
+   "label": "Victorian/Edwardian bay-fronted terrace"
+  },
+  "flat_terrace": {
+   "colour": "#1f3f8f",
+   "label": "Victorian flat-fronted terrace (two-up two-down)"
+  },
+  "owen_villa": {
+   "colour": "#f2d16b",
+   "label": "Stucco villas (Owen's Southsea)"
+  },
+  "large_villa": {
+   "colour": "#c9a227",
+   "label": "Big Edwardian red-brick houses (Craneswater)"
+  },
+  "seafront": {
+   "colour": "#ff8c1a",
+   "label": "Seafront grand terraces and hotels"
+  },
+  "old_town": {
+   "colour": "#8c2d19",
+   "label": "Georgian / old town (Old Pompey, Spice Island)"
+  },
+  "interwar": {
+   "colour": "#5cb85c",
+   "label": "1920s-30s semis, pebbledash"
+  },
+  "council": {
+   "colour": "#9b59b6",
+   "label": "Post-war council low-rise and maisonettes"
+  },
+  "tower": {
+   "colour": "#e0218a",
+   "label": "Tower blocks (7+ storeys)"
+  },
+  "modern": {
+   "colour": "#20b2aa",
+   "label": "Modern estates (1970s-2000s)"
+  },
+  "shopfront": {
+   "colour": "#e74c3c",
+   "label": "Shops with flats above"
+  },
+  "city_centre": {
+   "colour": "#7f8c8d",
+   "label": "City centre: precinct, civic, university"
+  },
+  "gunwharf": {
+   "colour": "#00d5ee",
+   "label": "Gunwharf glass and steel"
+  },
+  "naval": {
+   "colour": "#6b4f2a",
+   "label": "Dockyard, barracks and forts"
+  },
+  "industrial": {
+   "colour": "#3d3d3d",
+   "label": "Industrial, sheds, big retail"
+  },
+  "civic": {
+   "colour": "#d8c7a0",
+   "label": "Churches, schools, hospitals, stations"
+  },
+  "outbuilding": {
+   "colour": "#bbbbbb",
+   "label": "Garages and sheds"
+  }
+ },
+ "zones": [
+  {
+   "name": "Fratton, Kingston, Buckland E",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.079,
+     50.796
+    ],
+    [
+     -1.0715,
+     50.796
+    ],
+    [
+     -1.066,
+     50.805
+    ],
+    [
+     -1.064,
+     50.81
+    ],
+    [
+     -1.064,
+     50.8145
+    ],
+    [
+     -1.08,
+     50.8145
+    ]
+   ]
+  },
+  {
+   "name": "North Southsea / Somers Town E",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.086,
+     50.7915
+    ],
+    [
+     -1.068,
+     50.7915
+    ],
+    [
+     -1.068,
+     50.7955
+    ],
+    [
+     -1.086,
+     50.7955
+    ]
+   ]
+  },
+  {
+   "name": "Castle Road quarter",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.0965,
+     50.784
+    ],
+    [
+     -1.0925,
+     50.784
+    ],
+    [
+     -1.0925,
+     50.7905
+    ],
+    [
+     -1.0965,
+     50.7905
+    ]
+   ]
+  },
+  {
+   "name": "Stamshaw",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.0945,
+     50.814
+    ],
+    [
+     -1.0845,
+     50.814
+    ],
+    [
+     -1.0845,
+     50.8245
+    ],
+    [
+     -1.0945,
+     50.8245
+    ]
+   ]
+  },
+  {
+   "name": "Hilsea",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.088,
+     50.8255
+    ],
+    [
+     -1.065,
+     50.8255
+    ],
+    [
+     -1.065,
+     50.8345
+    ],
+    [
+     -1.088,
+     50.8345
+    ]
+   ]
+  },
+  {
+   "name": "Copnor N",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.065,
+     50.82
+    ],
+    [
+     -1.059,
+     50.82
+    ],
+    [
+     -1.059,
+     50.8255
+    ],
+    [
+     -1.065,
+     50.8255
+    ]
+   ]
+  },
+  {
+   "name": "Baffins E / Copnor E",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.0578,
+     50.7985
+    ],
+    [
+     -1.043,
+     50.7985
+    ],
+    [
+     -1.043,
+     50.817
+    ],
+    [
+     -1.0578,
+     50.817
+    ]
+   ]
+  },
+  {
+   "name": "Langstone Rd",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.062,
+     50.799
+    ],
+    [
+     -1.0578,
+     50.799
+    ],
+    [
+     -1.0578,
+     50.8045
+    ],
+    [
+     -1.062,
+     50.8045
+    ]
+   ]
+  },
+  {
+   "name": "Milton E",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.058,
+     50.7915
+    ],
+    [
+     -1.0455,
+     50.7915
+    ],
+    [
+     -1.0455,
+     50.7985
+    ],
+    [
+     -1.058,
+     50.7985
+    ]
+   ]
+  },
+  {
+   "name": "Moorings Way",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.0545,
+     50.7965
+    ],
+    [
+     -1.04,
+     50.7965
+    ],
+    [
+     -1.04,
+     50.8025
+    ],
+    [
+     -1.0545,
+     50.8025
+    ]
+   ]
+  },
+  {
+   "name": "St James's Hospital",
+   "style": "civic",
+   "polygon": [
+    [
+     -1.0535,
+     50.7955
+    ],
+    [
+     -1.0478,
+     50.7955
+    ],
+    [
+     -1.0478,
+     50.799
+    ],
+    [
+     -1.0535,
+     50.799
+    ]
+   ]
+  },
+  {
+   "name": "Airport / Burrfields industry",
+   "style": "industrial",
+   "polygon": [
+    [
+     -1.06,
+     50.8165
+    ],
+    [
+     -1.045,
+     50.8165
+    ],
+    [
+     -1.045,
+     50.83
+    ],
+    [
+     -1.06,
+     50.83
+    ]
+   ]
+  },
+  {
+   "name": "Hilsea industry",
+   "style": "industrial",
+   "polygon": [
+    [
+     -1.066,
+     50.83
+    ],
+    [
+     -1.045,
+     50.83
+    ],
+    [
+     -1.045,
+     50.835
+    ],
+    [
+     -1.066,
+     50.835
+    ]
+   ]
+  },
+  {
+   "name": "Anchorage Park",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.0545,
+     50.824
+    ],
+    [
+     -1.045,
+     50.824
+    ],
+    [
+     -1.045,
+     50.833
+    ],
+    [
+     -1.0545,
+     50.833
+    ]
+   ]
+  },
+  {
+   "name": "Tipner",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.0975,
+     50.8225
+    ],
+    [
+     -1.088,
+     50.8225
+    ],
+    [
+     -1.088,
+     50.83
+    ],
+    [
+     -1.0975,
+     50.83
+    ]
+   ]
+  },
+  {
+   "name": "Whale Island",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.103,
+     50.813
+    ],
+    [
+     -1.092,
+     50.813
+    ],
+    [
+     -1.092,
+     50.8215
+    ],
+    [
+     -1.103,
+     50.8215
+    ]
+   ]
+  },
+  {
+   "name": "Ferry port",
+   "style": "industrial",
+   "polygon": [
+    [
+     -1.0957,
+     50.804
+    ],
+    [
+     -1.087,
+     50.804
+    ],
+    [
+     -1.087,
+     50.8135
+    ],
+    [
+     -1.0957,
+     50.8135
+    ]
+   ]
+  },
+  {
+   "name": "Dockyard",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.116,
+     50.7999
+    ],
+    [
+     -1.0957,
+     50.7999
+    ],
+    [
+     -1.0957,
+     50.8125
+    ],
+    [
+     -1.116,
+     50.8125
+    ]
+   ]
+  },
+  {
+   "name": "Portsea",
+   "style": "council",
+   "polygon": [
+    [
+     -1.11,
+     50.7955
+    ],
+    [
+     -1.0957,
+     50.7955
+    ],
+    [
+     -1.0957,
+     50.7999
+    ],
+    [
+     -1.11,
+     50.7999
+    ]
+   ]
+  },
+  {
+   "name": "Landport / Buckland W",
+   "style": "council",
+   "polygon": [
+    [
+     -1.088,
+     50.7997
+    ],
+    [
+     -1.0778,
+     50.7997
+    ],
+    [
+     -1.0778,
+     50.811
+    ],
+    [
+     -1.088,
+     50.811
+    ]
+   ]
+  },
+  {
+   "name": "Somers Town",
+   "style": "council",
+   "polygon": [
+    [
+     -1.096,
+     50.7903
+    ],
+    [
+     -1.086,
+     50.7903
+    ],
+    [
+     -1.086,
+     50.7953
+    ],
+    [
+     -1.096,
+     50.7953
+    ]
+   ]
+  },
+  {
+   "name": "City centre",
+   "style": "city_centre",
+   "polygon": [
+    [
+     -1.096,
+     50.795
+    ],
+    [
+     -1.083,
+     50.795
+    ],
+    [
+     -1.083,
+     50.7975
+    ],
+    [
+     -1.0868,
+     50.7997
+    ],
+    [
+     -1.0878,
+     50.8045
+    ],
+    [
+     -1.0927,
+     50.8043
+    ],
+    [
+     -1.095,
+     50.7995
+    ],
+    [
+     -1.0962,
+     50.7975
+    ]
+   ]
+  },
+  {
+   "name": "Old Portsmouth",
+   "style": "old_town",
+   "polygon": [
+    [
+     -1.112,
+     50.788
+    ],
+    [
+     -1.101,
+     50.788
+    ],
+    [
+     -1.0995,
+     50.7915
+    ],
+    [
+     -1.103,
+     50.793
+    ],
+    [
+     -1.112,
+     50.793
+    ]
+   ]
+  },
+  {
+   "name": "Gunwharf",
+   "style": "gunwharf",
+   "polygon": [
+    [
+     -1.1115,
+     50.792
+    ],
+    [
+     -1.1048,
+     50.792
+    ],
+    [
+     -1.1048,
+     50.7966
+    ],
+    [
+     -1.1115,
+     50.7966
+    ]
+   ]
+  },
+  {
+   "name": "Owen's Southsea",
+   "style": "owen_villa",
+   "polygon": [
+    [
+     -1.0925,
+     50.783
+    ],
+    [
+     -1.0825,
+     50.783
+    ],
+    [
+     -1.0825,
+     50.7885
+    ],
+    [
+     -1.0925,
+     50.7885
+    ]
+   ]
+  },
+  {
+   "name": "Craneswater",
+   "style": "large_villa",
+   "polygon": [
+    [
+     -1.077,
+     50.7815
+    ],
+    [
+     -1.0655,
+     50.7815
+    ],
+    [
+     -1.0655,
+     50.786
+    ],
+    [
+     -1.077,
+     50.786
+    ]
+   ]
+  },
+  {
+   "name": "Eastney Barracks",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.053,
+     50.785
+    ],
+    [
+     -1.0443,
+     50.785
+    ],
+    [
+     -1.0443,
+     50.7889
+    ],
+    [
+     -1.053,
+     50.7889
+    ]
+   ]
+  },
+  {
+   "name": "Eastney Point",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.044,
+     50.7872
+    ],
+    [
+     -1.036,
+     50.7872
+    ],
+    [
+     -1.036,
+     50.7905
+    ],
+    [
+     -1.044,
+     50.7905
+    ]
+   ]
+  },
+  {
+   "name": "Fort Cumberland",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.036,
+     50.7865
+    ],
+    [
+     -1.03,
+     50.7865
+    ],
+    [
+     -1.03,
+     50.7898
+    ],
+    [
+     -1.036,
+     50.7898
+    ]
+   ]
+  },
+  {
+   "name": "Seafront",
+   "style": "seafront",
+   "within": 40,
+   "streets": [
+    "Clarence Parade",
+    "South Parade",
+    "Western Parade",
+    "Eastern Parade",
+    "St Helens Parade",
+    "St Helen's Parade",
+    "Burgoyne Road",
+    "Southsea Terrace"
+   ]
+  },
+  {
+   "name": "High streets",
+   "style": "shopfront",
+   "within": 14,
+   "streets": [
+    "Albert Road",
+    "Elm Grove",
+    "Palmerston Road",
+    "Osborne Road",
+    "Marmion Road",
+    "Castle Road",
+    "Fratton Road",
+    "Kingston Road",
+    "London Road",
+    "Arundel Street"
+   ]
+  }
+ ]
+}
