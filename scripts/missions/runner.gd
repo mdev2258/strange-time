@@ -81,9 +81,11 @@ var auto_play := false          # test harness: cheat through everything
 
 var _pending = null             # next story mission (not started), for its blip
 var _jobs: Array = []           # job instances (not started), for their blips
-## Where the last mission/job ended: nothing auto-starts round here until you've
-## walked off, or finishing Kev's cat (at Kev) would start it all over again.
+## Where the last mission/job ended, and which one it was: that one doesn't start
+## again round here until you've walked off, or finishing Kev's cat (at Kev) would
+## start it all over again. Anything else (the next story mission) starts as normal.
 var _ended_at = null
+var _ended_script = null
 var _marker: Node3D
 var _start_beam: Node3D
 var _free_npcs: Array = []      # [npc, expires_at]
@@ -206,7 +208,10 @@ func _free_roam() -> void:
         if d < nearest_d:
             nearest = m
             nearest_d = d
-        var fresh: bool = _ended_at == null or _flat_dist(at, _ended_at) > 14.0
+        # Near where the last one ended, only the next story mission starts by itself:
+        # not the same one again, and no job ambushing you on the way out.
+        var fresh: bool = _ended_at == null or _flat_dist(at, _ended_at) > 14.0 \
+                or (not m.is_job and m.get_script() != _ended_script)
         if fresh and _who_ok(m, active) and d < (7.0 if active.vehicle != null else 3.2):
             _start(m)
             return
@@ -244,7 +249,6 @@ func _who_name(m) -> String:
 
 
 func _go_to_start(m) -> void:
-    _ended_at = null
     var want = neil if m.who == "neil" else (kane if m.who == "kane" else sm.get_active())
     if sm.get_active() != want and want.present:
         sm._apply(sm.index_of(want))
@@ -299,6 +303,7 @@ func _passed(m) -> void:
     var was_index := current_index
     wanted.suppressed = false
     _ended_at = _follow_pos(sm.get_active())
+    _ended_script = m.get_script()
     m.outcome()
     m.cleanup()
     current = null
@@ -348,6 +353,7 @@ func fail(m, reason: String) -> void:
     print("Mission failed: %s (%s)" % [m.title, reason])
     wanted.suppressed = false
     _ended_at = _follow_pos(sm.get_active())
+    _ended_script = m.get_script()
     hud.show_title("MISSION FAILED" if not m.is_job else "JOB FAILED", reason, 3.0, Color(0.9, 0.25, 0.2))
     hud.set_objective("")
     _marker.visible = false
