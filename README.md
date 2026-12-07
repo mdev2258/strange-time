@@ -69,6 +69,7 @@ scripts/
   camera_rig.gd           # third-person camera
   switch_manager.gd       # switching (whip-pan, sky cam, one body) + blackouts
   car.gd                  # raycast car physics (tyres, springs, roll bars) + model loading
+  tyre_fx.gd              # skid marks and tyre smoke
   npc.gd                  # everyone in the story: Dave, Tully, Lou, Kev, the flashback puppets
   pedestrian.gd           # people walking the pavements
   police.gd               # bobbies on foot

@@ -11,6 +11,7 @@ extends RigidBody3D
 ## Driven by whichever personality is sitting in it; Neil's has a 30 mph limiter.
 
 const MODEL_PATH := "res://assets/cars/A02City.glb"
+const TyreFx := preload("res://scripts/tyre_fx.gd")
 const GEN_INDEX := "res://assets/cars/gen/cars.json"
 ## How often the A02City turns up among the generated cars (they have weights 2-5).
 const A02_WEIGHT := 4
@@ -182,6 +183,9 @@ func setup(paint: Color, police := false, model := "a02city") -> void:
     _apply_handling(HANDLING.get(model, {}))
     if police:
         _apply_handling(HANDLING["police"])
+    var fx := TyreFx.new()
+    fx.name = "TyreFx"
+    add_child(fx)
 
 
 func _apply_handling(h: Dictionary) -> void:
