@@ -35,8 +35,7 @@ func run() -> void:
     kane.set_present(false)
     sm.set_mode(sm.Mode.SOLO)
 
-    var walmer: Transform3D = locs["walmer_xf"]
-    var kev = spawn_ped("Kev", walmer * Vector3(-4.0, 0.3, -1.0), false, Color(0.5, 0.45, 0.3))
+    var kev = spawn_ped("Kev", locs["walmer_out"] * Vector3(-4.0, 0.3, -1.0), false, Color(0.5, 0.45, 0.3))
     kev.face_towards(locs["home_parking"])
     await drive(neil, locs["home_parking"], 9.0, "Drive home to Walmer Road.", car)
     await get_out(neil)

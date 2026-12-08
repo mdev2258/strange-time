@@ -62,7 +62,7 @@ tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
-tools/test/               # headless smoke test and screenshot script
+tools/test/               # headless smoke test, story playthrough and screenshot script
 assets/people/            # the cast: MakeHuman people as glTF (generated)
 tools/people/             # builds them: cast.json + make_people.py
 scripts/
@@ -73,7 +73,8 @@ scripts/
   landmarks.gd            # stations, piers, castle, memorial, Warrior, Gunwharf, groynes
   pompey_map.gd           # map data: road graph, nearest road, plots
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
-  props.gd                # parked cars, trees, garden walls, bins, benches (instanced)
+  props.gd                # parked cars, trees, collision for garden walls (instanced)
+  doors.gd                # the flats' front doors: in and out of the interiors below
   minimap.gd              # GTA-style radar
   map_view.gd             # the big map (M): pan, zoom, waypoints
   gps.gd                  # sat nav: shortest route along the roads
@@ -115,8 +116,11 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    gzipped 400 m tiles in `assets/map/tiles/`. House styles come from
    `data/housing_zones.json`; `python3 tools/pompey/zones.py path/to/osm docs/housing_zones.jpg`
    redraws the zone map so you can check them.
-3. Check the streaming still works:
+3. Check the streaming and the flats' doors still work:
    `godot --headless --path . --script res://tools/test/smoke.gd`
+4. Cheat through every story mission to see none of them get stuck:
+   `godot --headless --path . --script res://tools/test/playthrough.gd` (about 10 minutes;
+   `-- from=N` starts at mission N + 1).
 
 ## Grime and textures
 
@@ -191,4 +195,16 @@ Parked cars pick a model by position, so the same street looks the same every ti
 
 Story locations (the flats, The Anchor, the shop, the nick, the lock-ups) are
 `make_plot(...)` calls in `build_map.py`: a lat/lon and a street. The builder clears
-those plots and the game builds the story buildings on them.
+those plots and the game builds the story buildings on them, except the two flats.
+Neil's (Walmer Road) and Kane's (Napier Road) are ordinary houses in the terrace,
+built by the kit like their neighbours. The builder picks the real front door
+nearest each plot (`door` in the plot's entry in `pompey.json`). The flat itself
+is built 20 m below the house (`INTERIOR_Y` in `world_builder.gd`), so the minimap
+and GPS still show you at home. Press E at the front door to fade through
+(`scripts/doors.gd`); whoever's following you comes too. Missions get two
+transforms per flat, `walmer_xf` / `napier_xf` inside and `walmer_out` /
+`napier_out` on the street. Both have the front door at local (-2.5, 0, 0) and
++Z running into the house. Objective markers, `go()` and the other brother's
+walking all route through the door when the target is on the other side of it.
+
+![Kane's front door on Napier Road, and the flat behind it](docs/flat_door.jpg)

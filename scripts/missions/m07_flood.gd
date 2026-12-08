@@ -12,7 +12,7 @@ func _init() -> void:
 
 
 func start_pos() -> Vector3:
-    return locs["walmer_xf"] * Vector3(-2.5, 0.3, -1.6)
+    return locs["walmer_out"] * Vector3(-2.5, 0.3, -1.6)
 
 
 func run() -> void:
@@ -46,13 +46,13 @@ func run() -> void:
     await line("Water. Everywhere. The bath's overflowing.", 3.5)
     await inspect(bath, "Turn the bath off.  [E]", neil)
     await line("You don't remember running it.", 3.5)
-    var kev = spawn_ped("Kev", flat * Vector3(-2.5, 0.3, -1.6), false, Color(0.5, 0.45, 0.3))
+    var kev = spawn_ped("Kev", locs["walmer_out"] * Vector3(-2.5, 0.3, -1.6), false, Color(0.5, 0.45, 0.3))
     await line("Someone's hammering on the door.", 2.5)
     await go(neil, kev, 2.5, "Answer the door.")
     kev.face_towards(neil.global_position)
     await line("Kev: \"My ceiling's come down! It's in my kitchen, Neil! In my KITCHEN!\"", 4.5)
-    var landlord = spawn_ped("Landlord", flat * Vector3(3.0, 0.3, -4.0), false, Color(0.2, 0.2, 0.3))
-    landlord.walk_to(flat * Vector3(-1.0, 0.3, -1.8))
+    var landlord = spawn_ped("Landlord", locs["walmer_out"] * Vector3(3.0, 0.3, -4.0), false, Color(0.2, 0.2, 0.3))
+    landlord.walk_to(locs["walmer_out"] * Vector3(-1.0, 0.3, -1.8))
     await wait(2.0)
     landlord.face_towards(neil.global_position)
     await line("Landlord: \"That's it. I've had it with you. You're out. Tonight.\"", 4.5)

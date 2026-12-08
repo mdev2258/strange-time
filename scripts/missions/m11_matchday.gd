@@ -16,13 +16,12 @@ func _init() -> void:
 
 
 func start_pos() -> Vector3:
-    return locs["napier_xf"] * Vector3(-2.5, 0.3, -1.8)
+    return locs["napier_out"] * Vector3(-2.5, 0.3, -1.8)
 
 
 func run() -> void:
     play_as(neil)
-    var napier: Transform3D = locs["napier_xf"]
-    lou = spawn_lou(napier * Vector3(2.0, 0.3, -3.5))
+    lou = spawn_lou(locs["napier_out"] * Vector3(2.0, 0.3, -3.5))
     lou.face_towards(neil.global_position)
     await line("Lou: \"Neil! Look what I've got. Two for Fratton Park. Like old times.\"", 4.5)
     await line("Lou: \"You look awful. Are you sleeping?\"", 3.0)

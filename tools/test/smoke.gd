@@ -47,6 +47,14 @@ func _frames(n: int) -> void:
         await process_frame
 
 
+func _door_done(doors) -> void:
+    var t0 := Time.get_ticks_msec()
+    await _frames(2)
+    while doors._busy and Time.get_ticks_msec() - t0 < 5000:
+        await process_frame
+    await _frames(2)
+
+
 func _ll(lat: float, lon: float) -> Vector3:
     var origin: Array = main.locs.get("origin_ll", [50.791, -1.084])
     var x := (lon - float(origin[1])) * cos(deg_to_rad(float(origin[0]))) * 111320.0
@@ -101,6 +109,34 @@ func _run() -> void:
     if props != null:
         _check(props.built_count() > 0 and props.built_count() < 6000,
                "props stream around the camera (%d cells built)" % props.built_count())
+    # The flats' front doors: in, out, and the way markers find through them.
+    var doors = load("res://scripts/doors.gd").current
+    _check(doors != null and doors.links.size() == 2, "two front doors to the flats")
+    if doors != null and doors.links.size() > 0:
+        var neil = main.neil
+        main.switcher._apply(main.switcher.index_of(neil))
+        for l in doors.links:
+            # Outside the door: street underfoot (not a roof, not inside a wall).
+            var out: Vector3 = l["out"]
+            cam.global_position = out + Vector3(0, 30, 0)
+            var t1 := Time.get_ticks_msec()
+            while not streamer.is_loaded_at(out) and Time.get_ticks_msec() - t1 < 15000:
+                await process_frame
+            await physics_frame
+            var space2 := cam.get_world_3d().direct_space_state
+            var down := space2.intersect_ray(PhysicsRayQueryParameters3D.create(out + Vector3(0, 1.0, 0), out + Vector3(0, -2.0, 0)))
+            _check(not down.is_empty() and absf(down["position"].y) < 0.5,
+                   "%s: pavement outside the door (y=%.2f)" % [l["name"], down.get("position", Vector3(0, 99, 0)).y])
+            neil.teleport(out + Vector3.UP * 0.1)
+            await _frames(3)
+            _check(doors.use(neil), "%s: E at the door" % l["name"])
+            await _door_done(doors)
+            _check(neil.global_position.distance_to(l["in"]) < 1.0, "%s: through it, indoors" % l["name"])
+            _check(doors.route(neil.global_position, out + Vector3(5, 0, 0)).distance_to(l["in"]) < 0.01,
+                   "%s: the way out is the door" % l["name"])
+            _check(doors.use(neil), "%s: E on the way out" % l["name"])
+            await _door_done(doors)
+            _check(neil.global_position.distance_to(out) < 1.0, "%s: back out on the street" % l["name"])
     # Day and night: the December sun over Portsmouth, and rain that soaks the road.
     var sky = main.sky
     _check(sky != null, "sky cycle is running")

@@ -19,7 +19,7 @@ func _init() -> void:
 
 
 func start_pos() -> Vector3:
-    return locs["walmer_xf"] * Vector3(-4.0, 0.3, -1.6)
+    return locs["walmer_out"] * Vector3(-4.0, 0.3, -1.6)
 
 
 func run() -> void:

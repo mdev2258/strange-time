@@ -17,6 +17,7 @@ const Npc := preload("res://scripts/npc.gd")
 const Car := preload("res://scripts/car.gd")
 const Places := preload("res://scripts/missions/places.gd")
 const Humanoid := preload("res://scripts/humanoid.gd")
+const Doors := preload("res://scripts/doors.gd")
 
 signal _halt          # never emitted: a failed mission's script parks on it and is freed
 
@@ -477,6 +478,8 @@ func _pos(where) -> Vector3:
 func _dist(c, where) -> float:
     var a: Vector3 = c.global_position
     var b := _pos(where)
+    if Doors.is_inside(a) != Doors.is_inside(b):
+        return INF                 # right under it isn't there: indoors and out
     return Vector2(a.x - b.x, a.z - b.z).length()
 
 

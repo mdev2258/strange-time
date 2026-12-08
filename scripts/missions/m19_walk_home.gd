@@ -31,7 +31,7 @@ func run() -> void:
     sm.set_mode(sm.Mode.SKY)
     sm.tab_override = true
     _stage()
-    var home: Vector3 = locs["napier_xf"] * Vector3(-2.5, 0.3, -1.8)
+    var home: Vector3 = locs["napier_out"] * Vector3(-2.5, 0.3, -1.8)
     say("Press Tab.", 3.0)
     await until(func():
             if Input.is_action_just_pressed("switch_character"):

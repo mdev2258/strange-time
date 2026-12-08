@@ -264,6 +264,7 @@ class Kit:
     def __init__(self):
         self.items = {}           # tile key -> list of (part, x, y, z, yaw, sx, sy, sz, colour)
         self.counts = {}
+        self.doors = []           # every front door: (x, z, nx, nz, ground y)
 
     # ---- low level
     def put(self, key, part, x, y, z, n, sx=1.0, sy=1.0, sz=1.0, colour=0):
@@ -388,6 +389,7 @@ class Kit:
                 part = door_part(spec.style, ci, src * 7 + house_i)
                 sz, colour = pack_pocket(seed_byte, brick, 0, litq, DOOR_PAL[ci], True, hall)
                 self.put(key, part, x, yb, z, n, 1.0, 1.0, sz, colour)
+                self.doors.append((x, z, n[0], n[1], yb))
             else:
                 part = window_part(spec.style, src, house_i)
                 r10 = window_r10(seed_byte, cell, f, lid)
