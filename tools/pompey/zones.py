@@ -152,8 +152,14 @@ def h01(*parts):
 
 
 def classify(tiles):
-    cfg = json.load(open(ZONES))
     ways, areas, nodes = load(tiles, ISLAND)
+    return classify_loaded(ways, areas, nodes)
+
+
+def classify_loaded(ways, areas, nodes):
+    """Style every OSM building. Each result keeps its OSM ring (the same list object
+    the loader made), so the map builder can look a building's style up by id(ring)."""
+    cfg = json.load(open(ZONES))
     zones = zone_shapes(cfg, ways)
     blds = []
     for wy in ways:
@@ -193,7 +199,7 @@ def classify(tiles):
         zstyle = zone_style(zone, street, cfg)
         b = t.get("building", "yes")
         lv = levels(t)
-        hit = next((o for pt, o in overrides if p.buffer(2.0).contains(pt)), None)
+        hit = next((o for pt, o in overrides if pt.distance(c) < 60 and p.buffer(2.0).contains(pt)), None)
         if hit:
             out.append({"style": hit["style"], "zone": zone["name"] if zone else None, "ring": ring,
                         "levels": hit.get("levels", lv), "osm": b, "street": street})

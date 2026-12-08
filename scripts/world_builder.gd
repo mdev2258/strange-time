@@ -1,7 +1,7 @@
 extends RefCounted
-## Pompey. Southsea, Fratton and Old Portsmouth from OpenStreetMap, squashed to
-## 60% across (heights and road widths kept), built offline by
-## tools/pompey/build_map.py into assets/map/pompey.glb + data/pompey.json.
+## Pompey: the whole of Portsea Island from OpenStreetMap at real scale, built
+## offline by tools/pompey/build_map.py into streamed tiles (assets/map/tiles/,
+## loaded by map_streamer.gd) + data/pompey.json.
 ##
 ## This script loads that, dresses it (materials, sea, lamps, the Spinnaker,
 ## and the bespoke landmarks in landmarks.gd) and
@@ -21,7 +21,7 @@ const LampLights := preload("res://scripts/lamp_lights.gd")
 const Props := preload("res://scripts/props.gd")
 const Landmarks := preload("res://scripts/landmarks.gd")
 const ModernShader := preload("res://shaders/modern.gdshader")
-const MAP_SCENE := "res://assets/map/pompey.glb"
+const MapStreamer := preload("res://scripts/map_streamer.gd")
 
 ## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
 const TEX_DIR := "res://assets/textures/"
@@ -68,6 +68,7 @@ var _unit_cyl := CylinderMesh.new()
 var _unit_sphere := SphereMesh.new()
 var _unit_prism := PrismMesh.new()
 var _pave_h := 0.12
+var streamer = null
 
 
 func build(parent: Node3D) -> Dictionary:
@@ -93,6 +94,8 @@ func build(parent: Node3D) -> Dictionary:
 
     _neil_home()
     _kane_home()
+    # Neil starts the game at home: have his streets there before the first frame.
+    streamer.load_around(locations["neil_spawn"])
     _pub()
     _shop()
     _police_station()
@@ -105,30 +108,16 @@ func build(parent: Node3D) -> Dictionary:
 
 # ================================================================ the map
 
-## The big glb: ground, kerbs, sea wall, buildings and roofs in 200 m chunks.
-## Materials come in as named placeholders; swap in the real ones here.
+## The map itself: streamed tiles of ground, kerbs, sea wall, buildings and roofs.
+## Materials come in as named placeholders; the streamer swaps in the real ones.
 func _map() -> void:
-    var scene: PackedScene = load(MAP_SCENE)
-    if scene == null:
-        push_error("Missing %s - run tools/pompey/build_map.py" % MAP_SCENE)
-        return
-    var map := scene.instantiate()
-    map.name = "Pompey"
-    root.add_child(map)
-    var mats := _map_materials()
-    var shadowless := ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"]
-    for mi in map.find_children("*", "MeshInstance3D", true, false):
-        var m := mi as MeshInstance3D
-        var ground := true
-        for i in range(m.mesh.get_surface_count()):
-            var key := _surface_key(m.mesh, i)
-            if mats.has(key):
-                m.set_surface_override_material(i, mats[key])
-            if not key in shadowless:
-                ground = false
-        if ground:
-            m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        m.visibility_range_end = 1000.0
+    streamer = MapStreamer.new()
+    streamer.name = "Pompey"
+    root.add_child(streamer)
+    streamer.setup(PompeyMap.data.get("tiles", {}), _map_materials(),
+        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"])
+    locations["streamer"] = streamer
+    locations["origin_ll"] = PompeyMap.data.get("origin", [50.791, -1.084])
 
 
 func _surface_key(mesh: Mesh, i: int) -> String:
@@ -187,7 +176,7 @@ func _sea() -> void:
     var sea := MeshInstance3D.new()
     sea.name = "Sea"
     var pm := PlaneMesh.new()
-    pm.size = Vector2(9000.0, 9000.0)
+    pm.size = Vector2(24000.0, 24000.0)
     sea.mesh = pm
     var water := StandardMaterial3D.new()
     water.albedo_color = Color(0.05, 0.075, 0.085)
@@ -324,7 +313,7 @@ func _isle_of_wight() -> void:
     var sh := Shader.new()
     sh.code = "shader_type spatial;\nrender_mode unshaded, fog_disabled;\nvoid fragment() { ALBEDO = vec3(0.07, 0.075, 0.09); }\n"
     mat.shader = sh
-    var hills := [[-2600.0, 0.0, 70.0], [-800.0, 400.0, 110.0], [1200.0, 0.0, 90.0], [3000.0, -300.0, 60.0]]
+    var hills := [[-4300.0, 0.0, 70.0], [-1300.0, 700.0, 110.0], [2000.0, 0.0, 90.0], [5000.0, -500.0, 60.0]]
     for h in hills:
         var mi := MeshInstance3D.new()
         var sm := SphereMesh.new()
@@ -332,8 +321,8 @@ func _isle_of_wight() -> void:
         sm.height = 2.0
         mi.mesh = sm
         mi.material_override = mat
-        mi.scale = Vector3(1700.0, h[2], 500.0)
-        mi.position = Vector3(h[0], SEA_LEVEL - 2.0, 4200.0 + h[1])
+        mi.scale = Vector3(2800.0, h[2], 800.0)
+        mi.position = Vector3(h[0], SEA_LEVEL - 2.0, 8600.0 + h[1])
         mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         root.add_child(mi)
 
@@ -596,22 +585,33 @@ func _batch(mesh: Mesh, mat: Material, xf: Transform3D, shadows := false) -> voi
     list.append(xf)
 
 
+## Batches are split into 250 m cells so the far ones cull: the island has
+## thousands of lamp posts.
 func _flush_batches() -> void:
+    const CELL := 250.0
     for key in _batches:
         var b: Dictionary = _batches[key]
-        var xforms: Array = b["xforms"]
-        var mm := MultiMesh.new()
-        mm.transform_format = MultiMesh.TRANSFORM_3D
-        mm.mesh = b["mesh"]
-        mm.instance_count = xforms.size()
-        for i in range(xforms.size()):
-            mm.set_instance_transform(i, xforms[i])
-        var mmi := MultiMeshInstance3D.new()
-        mmi.multimesh = mm
-        mmi.material_override = b["mat"]
-        if not b["shadows"]:
-            mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        root.add_child(mmi)
+        var cells := {}
+        for xf in b["xforms"]:
+            var c := Vector2i(floori(xf.origin.x / CELL), floori(xf.origin.z / CELL))
+            if not cells.has(c):
+                cells[c] = []
+            cells[c].append(xf)
+        for c in cells:
+            var xforms: Array = cells[c]
+            var mm := MultiMesh.new()
+            mm.transform_format = MultiMesh.TRANSFORM_3D
+            mm.mesh = b["mesh"]
+            mm.instance_count = xforms.size()
+            for i in range(xforms.size()):
+                mm.set_instance_transform(i, xforms[i])
+            var mmi := MultiMeshInstance3D.new()
+            mmi.multimesh = mm
+            mmi.material_override = b["mat"]
+            mmi.visibility_range_end = 1200.0
+            if not b["shadows"]:
+                mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            root.add_child(mmi)
     _batches.clear()
 
 

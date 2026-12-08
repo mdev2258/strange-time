@@ -17,9 +17,9 @@ The name is a Fight Club reference. The game is not about time.
     These get more frequent every time. Getting knocked out also triggers one.
 
 ## World
-- **Actually Portsmouth.** Southsea, Fratton, Old Pompey and Gunwharf from
-  OpenStreetMap: the real street layout, squashed to 60% across so it's quicker to get
-  round (heights and road widths stay real, so it doesn't feel like a model village).
+- **Actually Portsmouth.** The whole of Portsea Island from OpenStreetMap at real
+  scale, bridges off the island included, streamed in 400 m tiles around you. Each
+  street's housing style comes from data/housing_zones.json, checked on Street View.
   Terraces, the Spinnaker on the skyline, the seafront, constant drizzle.
 - Where OSM has no building outlines (a lot of Southsea), the map builder fills street
   frontage with made-up terraced houses.

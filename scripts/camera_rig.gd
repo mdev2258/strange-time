@@ -40,7 +40,7 @@ func _ready() -> void:
     _ball.radius = 0.25
     camera = Camera3D.new()
     camera.fov = 70.0
-    camera.far = 4500.0
+    camera.far = 12000.0
     _pitch_node.add_child(camera)
     camera.make_current()
 

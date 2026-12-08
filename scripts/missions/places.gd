@@ -70,7 +70,7 @@ static func plot_pos(key: String) -> Vector2:
 # ---------------------------------------------------------------- the seafront
 
 static func esplanade_east() -> Vector3:
-    return v3(on_road("Clarence Esplanade", Vector2(205.0, 805.0)))
+    return v3(on_road("Clarence Esplanade", Vector2(342.0, 1342.0)))
 
 
 ## The corner by the Castle. Kane always brakes here and won't say why.
@@ -79,7 +79,7 @@ static func castle_corner() -> Vector3:
 
 
 static func esplanade_west() -> Vector3:
-    return v3(on_road("Clarence Esplanade", Vector2(-600.0, 440.0)))
+    return v3(on_road("Clarence Esplanade", Vector2(-1000.0, 733.0)))
 
 
 ## East to west along Clarence Esplanade, past the Castle.
@@ -159,7 +159,7 @@ static func fratton_park() -> Vector3:
 
 
 static func gunwharf() -> Vector3:
-    return v3(on_road("Gunwharf Road", Vector2(-840.0, -140.0)))
+    return v3(on_road("Gunwharf Road", Vector2(-1400.0, -233.0)))
 
 
 static func ferry_terminal() -> Vector3:

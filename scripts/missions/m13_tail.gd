@@ -26,7 +26,7 @@ func run() -> void:
     await line("Tully: \"Someone's been asking round about me. Questions. I don't like questions.\"", 4.5)
     await line("Tully: \"Little blue car, Fratton Road. Follow it. Don't get seen.\"", 4.0)
     var ride = spawn_car("saloon", Color(0.12, 0.12, 0.14), locs["garages_parking"], locs["garages_rot"])
-    var start := Places.v3(Places.on_road("Fratton Road", Vector2(300.0, -470.0)))
+    var start := Places.v3(Places.on_road("Fratton Road", Vector2(500.0, -783.0)))
     var home: Vector3 = locs["home_parking"]
     var route := Places.Gps.route(Vector2(start.x, start.z), Vector2(home.x, home.z))
     var yaw := 0.0
