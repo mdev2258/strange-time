@@ -52,6 +52,19 @@ The name is a Fight Club reference. The game is not about time.
     Neil's car is stolen from outside his flat on Walmer Road.
   - (Plus a few one-line barks, a glitchy blackout screen, and the clock jumping.)
 
+## Sound
+- **All synthesised** (`tools/audio/make_audio.py`), so it's one consistent source,
+  like everything else here.
+- **The town:** rain (light and heavy, following the weather), wind, distant traffic,
+  gulls by day. Sit in a car and the outside goes dull.
+- **One tune, two people.** Neil's theme is a timid felt piano; Kane's is distorted
+  bass, drums and a nasty lead. They're the same melody over the same chords, in sync,
+  and a switch just crossfades between them. Nobody's told. Once they're one body
+  (Act 4), the other theme never quite goes away.
+- **Heat** brings in a ticking string ostinato in the same key, and a bobby's whistle
+  every time the level goes up.
+- **Blackouts:** ringing ears and a heartbeat while everything else ducks away.
+
 ## Wanted level (shared)
 - Heat goes from 0 to 3. Punching pedestrians or police, running people over and
   nicking the panda car all raise it.

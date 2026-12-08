@@ -11,6 +11,7 @@ extends CharacterBody3D
 
 const Humanoid := preload("res://scripts/humanoid.gd")
 const Props := preload("res://scripts/props.gd")
+const Audio := preload("res://scripts/audio.gd")
 
 signal knocked_out(who)
 signal hurt(who, amount)
@@ -288,6 +289,7 @@ func _spar(delta: float) -> Array:
     if d > 0.01 and d < 1.7 and _ai_punch <= 0.0:
         _ai_punch = randf_range(1.6, 2.6)
         Humanoid.punch(_parts)
+        Audio.play("swing", global_position + Vector3.UP, -6.0)
         if other.vehicle == null:
             other.take_hit(2.0, to / d)
     if d < 0.01:
@@ -320,6 +322,7 @@ func _flat(v: Vector3) -> Vector3:
 func _punch() -> void:
     _punch_timer = punch_cooldown
     Humanoid.punch(_parts)
+    Audio.play("swing", global_position + Vector3.UP, -6.0)
 
     var forward: Vector3 = -_visual.global_transform.basis.z
     forward.y = 0.0
@@ -342,6 +345,7 @@ func _punch() -> void:
 func take_hit(damage: float, from_dir: Vector3) -> void:
     if vehicle != null or not present:
         return
+    Audio.play("hit", global_position + Vector3.UP, -6.0 if spar_with != null else 0.0)
     if spar_with != null:
         spar_hits += 1          # he's only sparring: flinch, don't fall over
         Humanoid.hit(_parts)
@@ -420,6 +424,7 @@ func enter_vehicle(car, want := "driver") -> void:
         car.passenger = self
     vehicle = car
     seat = which
+    Audio.play("door_close", car.global_position, -3.0)
     add_collision_exception_with(car)
     _collision.disabled = true
     velocity = Vector3.ZERO
@@ -454,6 +459,7 @@ func exit_vehicle() -> void:
         return
     var car = vehicle
     _leave_seat()
+    Audio.play("door_open", car.global_position, -3.0)
     # Car faces +Z, so its right-hand side is -X. British car, driver's door on the right.
     var side: Vector3 = -car.global_transform.basis.x
     if seat == "passenger":

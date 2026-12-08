@@ -10,3 +10,7 @@ __pycache__/
 # ...and the textures', which need mipmaps on (Godot only turns them on when it
 # sees a texture used in the editor, and ours are loaded at runtime).
 !assets/textures/**/*.import
+# Your own music for the car radio: stays on your machine (see music/README.md).
+music/*
+!music/README.md
+!music/.gdignore

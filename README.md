@@ -21,7 +21,8 @@ Progress saves itself after every mission.
 3. Press **F5**.
 
 It's mostly built in code: Poly Haven textures, MakeHuman people, a kaytomasu car plus six generated ones, wet roads with puddle
-reflections, volumetric fog round the street lamps, and a lot of drizzle. If it runs
+reflections, volumetric fog round the street lamps, and a lot of drizzle. Every sound and the
+whole score are synthesised too (no samples). If it runs
 slowly, press **F3** to turn off the expensive effects.
 
 ## Controls
@@ -41,6 +42,8 @@ slowly, press **F3** to turn off the expensive effects.
 | Map: back | M or Esc | B |
 | Free / capture mouse | Esc | |
 | Graphics high / low | F3 | |
+| Music on / off | F4 | |
+| Car radio: next track / off | R | D-pad right |
 | Look at / use (story items) | E | Y |
 | Skip the current mission | F8 | |
 | Restart the story (hold) | F7 | |
@@ -63,6 +66,8 @@ data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
 tools/test/               # headless smoke test and screenshot script
+assets/audio/             # every sound and the music (generated)
+tools/audio/make_audio.py # synthesises them (see below)
 assets/people/            # the cast: MakeHuman people as glTF (generated)
 tools/people/             # builds them: cast.json + make_people.py
 scripts/
@@ -98,6 +103,8 @@ scripts/
   hud.gd                  # UI, fades, glitch
   sky_cycle.gd            # day and night (the real December sun), weather, wet roads
   humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
+  audio.gd                # sound and music: rain, gulls, footsteps, engine, crashes, stings, the score
+  radio.gd                # car radio: plays your own tracks from music/
   input_setup.gd          # input map
 ```
 
@@ -175,6 +182,26 @@ litter, more of it where the grime map says so.
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit
 `tools/people/cast.json` (age, build, skin, hair, clothes; `tint_top` / `tint_legs`
 say how much the game may re-dye them) and see `tools/people/README.md`.
+
+## Your own music (car radio)
+
+Drop `.mp3` or `.ogg` files in `music/` and they play whenever you're in a car. R
+changes track. The folder is git-ignored, so what you put there stays on your machine.
+See [music/README.md](music/README.md) for what's safe to commit.
+
+## Rebuilding the sounds
+
+There are no recordings: rain is filtered noise, the engine is a pulse train, the piano
+is a few decaying partials. Needs Python 3 with numpy, and ffmpeg with libvorbis.
+
+```bash
+python3 -I tools/audio/make_audio.py .
+```
+
+That rewrites everything in `assets/audio/` in about 40 seconds. The score is one tune
+done three ways (`music_neil`, `music_kane`, `music_heat`): same key, same tempo, same
+48 seconds, so the game runs all three in sync and only moves the faders. If you change
+the tune, keep them the same length.
 
 ## Rebuilding the cars
 
