@@ -8,6 +8,7 @@ shader_type spatial;
 
 uniform float ground = 0.12;
 uniform float lit_energy = 1.8;
+uniform float lights_on = 1.0;    // set by scripts/sky_cycle.gd
 
 const vec3 FASCIAS[7] = vec3[](vec3(0.04), vec3(0.75, 0.08, 0.1), vec3(0.06, 0.18, 0.4), vec3(0.85, 0.85, 0.82),
                                vec3(0.1, 0.35, 0.3), vec3(0.6, 0.45, 0.2), vec3(0.35, 0.1, 0.35));
@@ -23,7 +24,7 @@ float hash(vec2 p) {
 void glass(float cell, float fl, float seed, float lit, float x01, float y01,
            inout vec3 albedo, inout vec3 emit, inout float rough, inout float metal) {
     float r = hash(vec2(cell + seed * 17.0, fl * 7.0 + seed));
-    if (r < lit) {
+    if (r < lit * lights_on) {
         // Ceiling lights in rows, a bit of furniture below.
         float rows = step(0.85, y01) * step(0.5, fract(x01 * 3.0));
         vec3 c = mix(vec3(0.95, 0.95, 1.0), vec3(1.0, 0.85, 0.6), step(0.5, fract(r * 11.0)));

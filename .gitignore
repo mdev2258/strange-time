@@ -6,9 +6,6 @@ export/
 # regenerates these on open, so committing them only causes pull conflicts.
 *.import
 assets/cars/A02City_*.png
-# ...except the map, whose import settings matter (no LODs: they'd take ages to
-# generate on a 38 MB town and wouldn't help).
-!assets/map/pompey.glb.import
 __pycache__/
 # ...and the textures', which need mipmaps on (Godot only turns them on when it
 # sees a texture used in the editor, and ours are loaded at runtime).

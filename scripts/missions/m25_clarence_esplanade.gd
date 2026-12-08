@@ -38,6 +38,7 @@ func run() -> void:
     var dir := Places.along(route, 12.0) - start
     park(car, start, atan2(dir.x, dir.z))
     hud.clock_minutes = 2.0 * 60.0 + 9.0
+    weather("rain")
     await get_in(neil, car, "Get in the car.")
     await line("Clarence Esplanade. 2:13 am. Raining. It's always raining.", 4.0)
     say("Throttle is Kane. The handbrake is Neil.", 5.0)

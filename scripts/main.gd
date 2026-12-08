@@ -10,6 +10,7 @@ const Character := preload("res://scripts/character.gd")
 const Car := preload("res://scripts/car.gd")
 const CameraRig := preload("res://scripts/camera_rig.gd")
 const Hud := preload("res://scripts/hud.gd")
+const SkyCycle := preload("res://scripts/sky_cycle.gd")
 const SwitchManager := preload("res://scripts/switch_manager.gd")
 const Runner := preload("res://scripts/missions/runner.gd")
 const Story := preload("res://scripts/story.gd")
@@ -34,6 +35,7 @@ var missions = null
 var police_car = null
 var wanted = null
 var environment: Environment
+var sky = null
 var high_graphics := true
 var _ped_rng := RandomNumberGenerator.new()
 var _ped_timer := 0.0
@@ -73,6 +75,12 @@ func _ready() -> void:
     rig.name = "CameraRig"
     add_child(rig)
     _add_rain(rig)
+
+    sky = SkyCycle.new()
+    sky.name = "SkyCycle"
+    add_child(sky)
+    sky.setup(hud, locs, rig)
+    locs["sky"] = sky
 
     switcher = SwitchManager.new()
     switcher.name = "SwitchManager"
@@ -167,27 +175,33 @@ func _on_hurt(who, _amount) -> void:
         hud.damage_flash()
 
 
-## It's England. It's raining.
+## It's England. It's usually raining. Three layers of drops that sky_cycle.gd
+## switches on and off for drizzle, rain and a downpour (CPU particles can't
+## change their count without restarting, layers can).
 func _add_rain(parent: Node3D) -> void:
-    var rain := CPUParticles3D.new()
+    var rain := Node3D.new()
     rain.name = "Rain"
-    rain.amount = 1200
-    rain.lifetime = 1.2
-    rain.local_coords = false
     rain.position = Vector3(0.0, 12.0, 0.0)
-    rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-    rain.emission_box_extents = Vector3(18.0, 1.0, 18.0)
-    rain.direction = Vector3(0.1, -1.0, 0.0)
-    rain.spread = 3.0
-    rain.initial_velocity_min = 18.0
-    rain.initial_velocity_max = 22.0
-    rain.gravity = Vector3(0.0, -9.8, 0.0)
-    var drop := BoxMesh.new()
-    drop.size = Vector3(0.015, 0.45, 0.015)
+    parent.add_child(rain)
     var m := StandardMaterial3D.new()
     m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     m.albedo_color = Color(0.7, 0.75, 0.8, 0.35)
-    drop.material = m
-    rain.mesh = drop
-    parent.add_child(rain)
+    for layer in [[500, 0.3], [800, 0.45], [1500, 0.5]]:
+        var p := CPUParticles3D.new()
+        p.name = "Layer%d" % rain.get_child_count()
+        p.amount = layer[0]
+        p.lifetime = 1.2
+        p.local_coords = false
+        p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+        p.emission_box_extents = Vector3(18.0, 1.0, 18.0)
+        p.direction = Vector3(0.1, -1.0, 0.0)
+        p.spread = 3.0
+        p.initial_velocity_min = 18.0
+        p.initial_velocity_max = 22.0
+        p.gravity = Vector3(0.0, -9.8, 0.0)
+        var drop := BoxMesh.new()
+        drop.size = Vector3(0.015, layer[1], 0.015)
+        drop.material = m
+        p.mesh = drop
+        rain.add_child(p)

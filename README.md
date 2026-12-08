@@ -6,7 +6,7 @@ A third-person, open-world psychological game set in a grim British town. You pl
 characters and switch between them GTA-style. Neil is timid and Kane is reckless, and the
 hints build until you find out they're the same person.
 
-Portsmouth (Southsea, Fratton and Old Pompey, built from OpenStreetMap), both characters,
+Portsmouth (the whole of Portsea Island at real scale, built from OpenStreetMap), both characters,
 switching (whip-pan, sky cam, blackouts), cars you can nick off the street, melee, and the
 whole story from [STORY.md](STORY.md): 25 missions over four acts, a finale with two
 endings, and five repeatable odd jobs (yellow blips are story, blue are jobs).
@@ -15,6 +15,8 @@ Progress saves itself after every mission.
 ## Running it
 
 1. Install **Godot 4.3 or newer** (the standard build, not .NET): <https://godotengine.org/download>
+   and **Git LFS** (<https://git-lfs.com>; run `git lfs install` once). The map tiles live
+   in LFS: if you've already cloned without it, run `git lfs pull` in this folder.
 2. Open Godot, then go to **Import** and pick this folder's `project.godot`.
 3. Press **F5**.
 
@@ -42,6 +44,7 @@ slowly, press **F3** to turn off the expensive effects.
 | Look at / use (story items) | E | Y |
 | Skip the current mission | F8 | |
 | Restart the story (hold) | F7 | |
+| Debug: clock on an hour / next weather | F9 / F10 | |
 | Controls help | F1 | |
 
 ## Layout
@@ -50,18 +53,25 @@ slowly, press **F3** to turn off the expensive effects.
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
 shaders/                  # building (brick/render, windows, doors, shopfronts), road (wet + puddles), clothes
-assets/map/pompey.glb     # the town: ground, kerbs, buildings, roofs (generated)
+assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
+                          #   plus X_Z.kit: where the house kit goes on that tile
+assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chimneys... (generated)
+tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
-tools/pompey/             # builds the two files above from OpenStreetMap
+data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
+tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
+tools/test/               # headless smoke test and screenshot script
 assets/people/            # the cast: MakeHuman people as glTF (generated)
 tools/people/             # builds them: cast.json + make_people.py
 scripts/
   main.gd                 # wires it all together
   world_builder.gd        # loads Pompey, sea, lamps, Spinnaker + story buildings
+  map_streamer.gd         # streams the map tiles around the camera
+  kit_streamer.gd         # builds the house kit (3D window and door dressing) near the camera
   landmarks.gd            # stations, piers, castle, memorial, Warrior, Gunwharf, groynes
   pompey_map.gd           # map data: road graph, nearest road, plots
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
-  props.gd                # parked cars, trees, chimneys, bins, benches (instanced)
+  props.gd                # parked cars, trees, garden walls, bins, benches (instanced)
   minimap.gd              # GTA-style radar
   map_view.gd             # the big map (M): pan, zoom, waypoints
   gps.gd                  # sat nav: shortest route along the roads
@@ -84,6 +94,7 @@ scripts/
     m01_*.gd .. m25_*.gd  # the story, one file a mission
     job_*.gd              # odd jobs
   hud.gd                  # UI, fades, glitch
+  sky_cycle.gd            # day and night (the real December sun), weather, wet roads
   humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
   input_setup.gd          # input map
 ```
@@ -95,10 +106,25 @@ See [DESIGN.md](DESIGN.md) for the design decisions and [STORY.md](STORY.md) for
 The map is generated, so you only need this to change it (different area, wider
 roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
 
-1. Download OSM tiles for the box in `tools/pompey/build_map.py` (`BOX`) from
-   `https://api.openstreetmap.org/api/0.6/map?bbox=W,S,E,N`. Keep each tile small
-   (the API refuses big ones); about 0.005 x 0.0075 degrees works.
-2. Run `python tools/pompey/build_map.py . path/to/tiles/*.osm`
+1. Download the island's OSM data in tiles (it splits any tile the API refuses):
+   `python3 tools/pompey/fetch_osm_api.py path/to/osm`
+2. Build it: `python3 -u tools/pompey/build_map.py . path/to/osm/*.osm`
+   (about 15 minutes). This writes `data/pompey.json`, the minimap and the
+   gzipped 400 m tiles in `assets/map/tiles/`. House styles come from
+   `data/housing_zones.json`; `python3 tools/pompey/zones.py path/to/osm docs/housing_zones.jpg`
+   redraws the zone map so you can check them.
+3. Check the streaming still works:
+   `godot --headless --path . --script res://tools/test/smoke.gd`
+
+## Rebuilding the house kit
+
+The kit is modelled in code with Blender's Python module (`pip install bpy`, which
+needs Python 3.13). Each part comes in a detailed L0 and a plain L1.
+
+1. `python tools/kit/make_kit.py` writes `assets/kit/house_kit.glb`
+   (add `--preview docs/house_kit.jpg` for a picture of every part).
+2. Where each part goes is decided by `tools/pompey/kit_place.py` while the map
+   builds, so after changing that, rebuild the map.
 
 ## Rebuilding the people
 

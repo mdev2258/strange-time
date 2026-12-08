@@ -40,7 +40,7 @@ func _ready() -> void:
     _ball.radius = 0.25
     camera = Camera3D.new()
     camera.fov = 70.0
-    camera.far = 4500.0
+    camera.far = 12000.0
     _pitch_node.add_child(camera)
     camera.make_current()
 
@@ -154,9 +154,8 @@ func _set_indoors(on: bool) -> void:
     if on == indoors:
         return
     indoors = on
-    var rain := get_node_or_null("Rain") as CPUParticles3D
+    var rain := get_node_or_null("Rain") as Node3D
     if rain != null:
-        rain.emitting = not on
         rain.visible = not on
 
 

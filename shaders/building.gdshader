@@ -1,10 +1,17 @@
 // Every building wall in Pompey. The map builder gives each wall quad:
 //   UV    = (metres along this wall, height in metres)
 //   UV2   = (wall length, building height)
-//   COLOR = (per-building random, brick? 1/0, chance a window is lit, kind)
-//   kind (alpha * 3): 3 = ordinary wall, 2 = bay window, 1 = shopfront
+//   COLOR bytes (tools/pompey/kit_place.py, wall_colour):
+//     r  per-building random
+//     g  128 if brick + number of window columns (0: work it out from the length)
+//     b  16 * lit level + storey code (storey = 2.5 + 0.1 * code; 0 means 2.8 m)
+//     a  64 * kind (3 ordinary wall, 2 bay window, 1 shopfront) + door code:
+//        0 none, 1..31 one door in column code - 1, 32..63 a terrace row:
+//        a door every 2 + (code - 32) / 4 columns from column (code - 32) % 4
+//   The map builder puts the house kit's 3D sills, lintels and door cases on
+//   the same grid, so the painted windows and the 3D parts line up.
 // From that we paint brick or render, sash windows with stone sills and lintels
-// (one row per 2.8 m storey), a front door with the odd porch light, rain
+// (one row per storey), a front door with the odd porch light, rain
 // streaks and damp, and on shop streets a ground-floor shopfront.
 shader_type spatial;
 
@@ -15,9 +22,13 @@ uniform sampler2D render_normal : hint_normal, filter_linear_mipmap_anisotropic,
 uniform float brick_size = 1.0;
 uniform float render_size = 2.23;
 uniform float ground = 0.12;
-uniform float storey = 2.8;
 uniform float window_spacing = 2.6;
 uniform float lit_energy = 2.2;
+// Set by scripts/sky_cycle.gd as the day goes round.
+uniform float lights_on = 1.0;    // scales the chance a window is lit (0 at noon, ~1.5 at teatime)
+uniform float shops_open = 0.6;   // fraction of shops open
+uniform float night = 1.0;        // porch lights and hall lights on
+uniform float wetness = 0.0;      // rain-darkened walls
 
 const vec3 BRICKS[4] = vec3[](vec3(1.0), vec3(0.92, 0.84, 0.8), vec3(0.78, 0.72, 0.7), vec3(1.0, 0.9, 0.8));
 const vec3 RENDERS[5] = vec3[](vec3(1.0, 0.97, 0.88), vec3(0.93), vec3(0.84, 0.92, 0.87), vec3(0.85, 0.89, 1.0), vec3(1.0, 0.87, 0.84));
@@ -45,8 +56,16 @@ void fragment() {
     float height = UV2.y;
     float seed = floor(COLOR.r * 255.0 + 0.5);      // 0..255, per building
     float len_id = floor(len * 4.0 + 0.5);
-    float kind = floor(COLOR.a * 3.0 + 0.5);
-    bool brick = COLOR.g > 0.5;
+    float gb = floor(COLOR.g * 255.0 + 0.5);
+    float bb = floor(COLOR.b * 255.0 + 0.5);
+    float ab = floor(COLOR.a * 255.0 + 0.5);
+    float kind = floor(ab / 64.0);
+    float door_code = ab - kind * 64.0;
+    bool brick = gb >= 128.0;
+    float cols_set = mod(gb, 128.0);
+    float storey_code = mod(bb, 16.0);
+    float storey = storey_code > 0.5 ? 2.5 + 0.1 * storey_code : 2.8;
+    float lit_chance = (0.04 + 0.02 * floor(bb / 16.0)) * lights_on;
     bool bay = kind > 1.5 && kind < 2.5;
     bool shop = kind > 0.5 && kind < 1.5;
 
@@ -76,14 +95,21 @@ void fragment() {
 
     float floor_i = floor(h / storey);
     float in_storey = h - floor_i * storey;
-    float cells = len >= 0.6 ? max(1.0, floor(len / window_spacing)) : 0.0;
+    float cells = len < 0.6 ? 0.0 : (cols_set > 0.5 ? cols_set : max(1.0, floor(len / window_spacing)));
 
     // ---- shopfront: the whole ground floor is glass under a painted fascia
     if (shop && h < 3.35 && len > 2.0) {
+        // A row of shops: one per two window columns, each with its own fascia.
+        float units = cols_set > 0.5 ? max(1.0, floor(cols_set / 2.0)) : 1.0;
+        float unit_w = len / units;
+        float unit = min(floor(u / unit_w), units - 1.0);
+        float row_u = u;
+        u -= unit * unit_w;
+        len = unit_w;
         float pil = 0.35;                                       // brick piers at each end
         bool inner = u > pil && u < len - pil;
-        vec3 fascia = FASCIAS[int(seed * 5.0 + len_id) % 6];
-        float open_r = hash(vec2(seed + 7.0, len_id + 3.0));
+        vec3 fascia = FASCIAS[int(seed * 5.0 + len_id + unit * 7.0) % 6];
+        float open_r = hash(vec2(seed + 7.0 + unit, len_id + 3.0));
         if (h > 2.75 && inner) {
             albedo = fascia;                                    // the sign board
             rough = 0.4;
@@ -91,7 +117,7 @@ void fragment() {
             // A lit strip of "lettering" in the middle.
             if (abs(h - 3.05) < 0.11 && abs(u - len * 0.5) < len * 0.3 && fract(u * 2.3) < 0.7) {
                 vec3 ink = mix(vec3(1.0, 0.95, 0.85), FASCIAS[(int(seed) + 3) % 6] * 2.5 + 0.3, 0.5);
-                emit = ink * (open_r < 0.6 ? 0.8 : 0.12);
+                emit = ink * (open_r < shops_open ? 0.8 : 0.12);
             }
         } else if (h > 0.45 && h < 2.75 && inner) {
             float door_x = len < 5.0 ? len - pil - 0.55 : len * 0.5;
@@ -101,12 +127,12 @@ void fragment() {
             if (mullion || (is_door && abs(abs(u - door_x) - 0.45) < 0.05)) {
                 albedo = vec3(0.12);
                 rough = 0.4;
-            } else if (open_r < 0.6) {
+            } else if (open_r < shops_open) {
                 // Open: warm or fluorescent glow, with shelves.
                 vec3 glow = open_r < 0.3 ? vec3(1.0, 0.85, 0.6) : vec3(0.8, 0.92, 1.0);
                 // Shelves of stuff: dark bands and blocks of goods, brighter near the top.
                 float shelf = step(0.82, fract(h * 2.2));
-                float goods = hash(vec2(floor(u * 3.0) + seed, floor(h * 2.2)));
+                float goods = hash(vec2(floor(row_u * 3.0) + seed, floor(h * 2.2)));
                 float lum = mix(0.25, 0.75, goods) * (1.0 - shelf * 0.8) * mix(0.7, 1.0, h / 2.75);
                 albedo = vec3(0.0);
                 emit = glow * lum;
@@ -115,7 +141,7 @@ void fragment() {
                 // Shut: roller shutter.
                 albedo = vec3(0.42, 0.43, 0.45) * (0.8 + 0.2 * step(0.5, fract(h * 12.0)));
                 rough = 0.6;
-                float tag = hash(vec2(floor(u * 1.5) + seed, 9.0));
+                float tag = hash(vec2(floor(row_u * 1.5) + seed, 9.0));
                 if (h < 1.6 && tag < 0.12) {
                     albedo = mix(albedo, vec3(0.6, 0.1, 0.4), 0.7);     // a bit of graffiti
                 }
@@ -154,11 +180,12 @@ void fragment() {
             float cw = len / cells;
             float cell = floor(u / cw);
             float x = u - (cell + 0.5) * cw;                    // metres from cell centre
-            float door_cell = floor(hash(vec2(seed + 0.5, len_id + 17.0)) * cells);
-            bool is_door = !bay && floor_i < 0.5 && cell == door_cell && cw > 1.4;
+            bool door_col = door_code < 31.5 ? cell == door_code - 1.0
+                          : mod(cell, 2.0 + floor((door_code - 32.0) / 4.0)) == mod(door_code - 32.0, 4.0);
+            bool is_door = !bay && floor_i < 0.5 && door_col && cw > 1.4;
             float half_w = bay ? cw * 0.38 : (is_door ? 0.5 : min(0.55, cw * 0.32));
             float y0 = is_door ? 0.0 : 0.85;
-            float y1 = is_door ? 2.1 : 2.25;
+            float y1 = is_door ? 2.1 : storey - 0.55;
             bool fits = floor_i * storey + y1 + 0.25 < height - ground;
             vec2 local = vec2(x, in_storey - (y0 + y1) * 0.5);
             float hh = (y1 - y0) * 0.5;
@@ -200,7 +227,7 @@ void fragment() {
                         nrm = flat_n;
                         if (is_door) {
                             rough = 0.5;
-                            albedo = (pane ? DOORS[int(seed * 3.0) % 6] : vec3(0.75)) * shade;
+                            albedo = (pane ? DOORS[int(hash(vec2(seed + cell * 3.1, len_id + 5.0)) * 6.0) % 6] : vec3(0.75)) * shade;
                             // Door panels.
                             vec2 pp = vec2(abs(x) - half_w * 0.5, local.y + 0.35);
                             if (pane && abs(pp.x) < half_w * 0.36 && abs(abs(pp.y) - 0.33) < 0.24 && local.y < hh - 0.45) {
@@ -210,7 +237,7 @@ void fragment() {
                             if (pane && local.y > hh - 0.35 && abs(x) < half_w - 0.06) {
                                 float hall = hash(vec2(seed + 2.0, len_id));
                                 albedo = vec3(0.02);
-                                emit = hall < 0.4 ? vec3(1.0, 0.8, 0.5) * 1.2 : vec3(0.0);
+                                emit = hall < 0.4 ? vec3(1.0, 0.8, 0.5) * 1.2 * night : vec3(0.0);
                                 rough = 0.1;
                             }
                             // Brass knocker and letterbox.
@@ -228,7 +255,7 @@ void fragment() {
                             if (sash) {
                                 albedo = vec3(0.78) * shade;
                                 rough = 0.6;
-                            } else if (r < COLOR.b) {
+                            } else if (r < lit_chance) {
                                 vec3 c = LIT[int(r * 97.0) % 4];
                                 float tv = hash(vec2(r * 991.0, seed));
                                 if (tv < 0.18) {
@@ -262,15 +289,17 @@ void fragment() {
                 } else if (is_door && in_storey > y1 + fr + 0.2 && in_storey < y1 + fr + 0.36 && abs(x) < 0.1) {
                     // Porch light above some doors.
                     float porch = hash(vec2(seed + 4.0, len_id + 1.0));
-                    if (porch < 0.35) {
+                    if (porch < 0.35 * night) {
                         albedo = vec3(0.0);
                         emit = vec3(1.0, 0.75, 0.45) * 3.0;
                     }
                 }
             }
         }
-        ALBEDO = albedo;
-        ROUGHNESS = rough;
+        // Rain soaks render and brick darker and a bit shinier; glass is glass.
+        float soak = wetness * step(0.15, rough);
+        ALBEDO = albedo * mix(1.0, 0.72, soak);
+        ROUGHNESS = mix(rough, rough * 0.6, soak);
         NORMAL_MAP = nrm;
         EMISSION = emit;
         SPECULAR = 0.5;

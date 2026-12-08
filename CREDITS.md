@@ -1,12 +1,13 @@
 # Credits
 
 ## Map: OpenStreetMap (ODbL)
-Portsmouth (Southsea, Fratton, Old Portsmouth, Gunwharf) is built from
+Portsea Island (all of it, at real scale) is built from
 **© OpenStreetMap contributors**, available under the
 [Open Database Licence](https://www.openstreetmap.org/copyright). The roads and
-buildings in `assets/map/pompey.glb` and `data/pompey.json` are a derived database,
-also under the ODbL. It's been squashed to 60% across and has made-up terraces
-added where OSM has no building outlines.
+buildings in `assets/map/tiles/` and `data/pompey.json` are a derived database,
+also under the ODbL. It has made-up terraces added where OSM has no building
+outlines. Housing styles were checked against Google Street View by eye; no Street
+View imagery is stored or shipped.
 
 The landmarks (`scripts/landmarks.gd`, `shaders/modern.gdshader`) are modelled by hand
 on the real outlines, from public descriptions: the Wikipedia articles on Portsmouth &
@@ -14,6 +15,11 @@ Southsea station, Portsmouth Harbour station, Gunwharf Quays, No. 1 Gunwharf Qua
 (the Lipstick), HMS Warrior, Clarence Pier, South Parade Pier, the Portsmouth Naval
 Memorial and Southsea Castle, and the Historic England list entries for them. No
 photos or Street View imagery were used.
+
+## House kit
+`assets/kit/house_kit.glb` is modelled from scratch in code (`tools/kit/make_kit.py`)
+with [Blender](https://www.blender.org)'s Python module (GPL; the models it makes are ours).
+No downloaded models.
 
 ## Textures: Poly Haven (CC0)
 All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but they deserve it.

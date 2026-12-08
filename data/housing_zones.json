@@ -1,0 +1,1549 @@
+{
+ "_note": "Housing-style zones for tools/pompey/zones.py. Polygons are [lon, lat]. Later zones win.",
+ "default_style": "bay_terrace",
+ "view": [
+  50.7745,
+  -1.118,
+  50.8375,
+  -1.028
+ ],
+ "styles": {
+  "bay_terrace": {
+   "colour": "#4a90d9",
+   "label": "Bigger Victorian/Edwardian terrace: two-storey bays"
+  },
+  "flat_terrace": {
+   "colour": "#1f3f8f",
+   "label": "Small Victorian terrace: flat front or one-storey bay"
+  },
+  "owen_villa": {
+   "colour": "#f2d16b",
+   "label": "Stucco villas (Owen's Southsea)"
+  },
+  "large_villa": {
+   "colour": "#c9a227",
+   "label": "Big Edwardian red-brick houses (Craneswater)"
+  },
+  "seafront": {
+   "colour": "#ff8c1a",
+   "label": "Seafront grand terraces and hotels"
+  },
+  "old_town": {
+   "colour": "#8c2d19",
+   "label": "Georgian / old town (Old Pompey, Spice Island)"
+  },
+  "interwar": {
+   "colour": "#5cb85c",
+   "label": "1920s-30s terraces and semis"
+  },
+  "council": {
+   "colour": "#9b59b6",
+   "label": "Post-war council: houses, low-rise flats, maisonettes"
+  },
+  "slab": {
+   "colour": "#c0398f",
+   "label": "Council slab blocks (5-8 storeys)"
+  },
+  "tower": {
+   "colour": "#e0218a",
+   "label": "Tower blocks (7+ storeys)"
+  },
+  "modern": {
+   "colour": "#20b2aa",
+   "label": "Modern estates (1970s-2000s)"
+  },
+  "shopfront": {
+   "colour": "#e74c3c",
+   "label": "Shops with flats above"
+  },
+  "city_centre": {
+   "colour": "#7f8c8d",
+   "label": "City centre: precinct, civic, university"
+  },
+  "gunwharf": {
+   "colour": "#00d5ee",
+   "label": "Gunwharf glass and steel"
+  },
+  "naval": {
+   "colour": "#6b4f2a",
+   "label": "Dockyard, barracks and forts"
+  },
+  "industrial": {
+   "colour": "#3d3d3d",
+   "label": "Industrial, sheds, big retail"
+  },
+  "civic": {
+   "colour": "#d8c7a0",
+   "label": "Churches, schools, hospitals, stations"
+  },
+  "outbuilding": {
+   "colour": "#bbbbbb",
+   "label": "Garages and sheds"
+  }
+ },
+ "zones": [
+  {
+   "name": "Fratton, Kingston, Buckland E",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.079,
+     50.796
+    ],
+    [
+     -1.0715,
+     50.796
+    ],
+    [
+     -1.066,
+     50.805
+    ],
+    [
+     -1.064,
+     50.81
+    ],
+    [
+     -1.064,
+     50.8145
+    ],
+    [
+     -1.08,
+     50.8145
+    ]
+   ]
+  },
+  {
+   "name": "North Southsea / Somers Town E",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.086,
+     50.7915
+    ],
+    [
+     -1.068,
+     50.7915
+    ],
+    [
+     -1.068,
+     50.7955
+    ],
+    [
+     -1.086,
+     50.7955
+    ]
+   ],
+   "mix": {
+    "flat_terrace": 0.75,
+    "bay_terrace": 0.25
+   },
+   "street_styles": {
+    "Orchard Road": "bay_terrace",
+    "St Andrews Road": "bay_terrace",
+    "Somers Road": "bay_terrace",
+    "Cleveland Road": "flat_terrace",
+    "Lawson Road": "flat_terrace",
+    "Hudson Road": "flat_terrace",
+    "Victoria Road North": "large_villa",
+    "St Davids Road": "large_villa",
+    "Havelock Road": "bay_terrace",
+    "Stansted Road": "flat_terrace"
+   }
+  },
+  {
+   "name": "Castle Road quarter",
+   "style": "old_town",
+   "polygon": [
+    [
+     -1.0965,
+     50.784
+    ],
+    [
+     -1.0935,
+     50.784
+    ],
+    [
+     -1.0935,
+     50.7905
+    ],
+    [
+     -1.0965,
+     50.7905
+    ]
+   ],
+   "mix": {
+    "old_town": 0.7,
+    "flat_terrace": 0.3
+   },
+   "street_styles": {
+    "Nightingale Road": "owen_villa"
+   }
+  },
+  {
+   "name": "Stamshaw",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.0945,
+     50.814
+    ],
+    [
+     -1.0845,
+     50.814
+    ],
+    [
+     -1.0845,
+     50.8245
+    ],
+    [
+     -1.0945,
+     50.8245
+    ]
+   ],
+   "mix": {
+    "flat_terrace": 0.7,
+    "bay_terrace": 0.3
+   },
+   "street_styles": {
+    "Meyrick Road": "bay_terrace",
+    "Walden Road": "flat_terrace",
+    "Jervis Road": "flat_terrace",
+    "Twyford Avenue": "flat_terrace",
+    "Gruneisen Road": "flat_terrace",
+    "Target Road": "interwar",
+    "Widley Road": "interwar",
+    "Walker Road": "council",
+    "Lower Derby Road": "flat_terrace",
+    "Hilldowns Avenue": "interwar",
+    "Whale Island Way": "flat_terrace"
+   }
+  },
+  {
+   "name": "Stamshaw estate",
+   "style": "council",
+   "within": 30,
+   "streets": [
+    "Strode Road",
+    "Winstanley Road",
+    "Newcomen Road"
+   ],
+   "clip": [
+    [
+     -1.0945,
+     50.814
+    ],
+    [
+     -1.082,
+     50.814
+    ],
+    [
+     -1.082,
+     50.8245
+    ],
+    [
+     -1.0945,
+     50.8245
+    ]
+   ]
+  },
+  {
+   "name": "Hilsea",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.088,
+     50.8255
+    ],
+    [
+     -1.065,
+     50.8255
+    ],
+    [
+     -1.065,
+     50.8345
+    ],
+    [
+     -1.088,
+     50.8345
+    ]
+   ]
+  },
+  {
+   "name": "Matapan Rd",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.08,
+     50.8285
+    ],
+    [
+     -1.0745,
+     50.8285
+    ],
+    [
+     -1.0745,
+     50.831
+    ],
+    [
+     -1.08,
+     50.831
+    ]
+   ]
+  },
+  {
+   "name": "Copnor N",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.065,
+     50.82
+    ],
+    [
+     -1.059,
+     50.82
+    ],
+    [
+     -1.059,
+     50.8255
+    ],
+    [
+     -1.065,
+     50.8255
+    ]
+   ]
+  },
+  {
+   "name": "Baffins E / Copnor E",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.0636,
+     50.803
+    ],
+    [
+     -1.043,
+     50.803
+    ],
+    [
+     -1.043,
+     50.817
+    ],
+    [
+     -1.0636,
+     50.817
+    ]
+   ],
+   "mix": {
+    "interwar": 0.7,
+    "flat_terrace": 0.3
+   },
+   "street_styles": {
+    "Folkestone Road": "flat_terrace",
+    "Kimbolton Road": "interwar",
+    "Hayling Avenue": "interwar",
+    "Jenkins Grove": "interwar",
+    "Stride Avenue": "interwar",
+    "Dover Road": "flat_terrace",
+    "Stanley Avenue": "interwar",
+    "Station Road": "flat_terrace",
+    "Tangier Road": "interwar",
+    "Chesterfield Road": "flat_terrace",
+    "Lynton Grove": "flat_terrace",
+    "Ripley Grove": "modern",
+    "Idsworth Road": "interwar",
+    "Highgate Road": "flat_terrace",
+    "Martin Road": "interwar",
+    "Algiers Road": "bay_terrace",
+    "Salcombe Avenue": "interwar",
+    "Chilcote Road": "interwar",
+    "Myrtle Grove": "bay_terrace",
+    "Moneyfield Avenue": "interwar",
+    "Paignton Avenue": "interwar",
+    "Manor Park Avenue": "flat_terrace",
+    "Seaton Avenue": "interwar",
+    "Redcar Avenue": "interwar",
+    "Tokio Road": "flat_terrace",
+    "Mayhall Road": "flat_terrace",
+    "Northover Road": "interwar",
+    "Seafield Road": "flat_terrace",
+    "Kendal Avenue": "flat_terrace",
+    "Sidmouth Avenue": "interwar",
+    "Colebrook Avenue": "bay_terrace",
+    "Keswick Avenue": "interwar",
+    "Stapleton Road": "flat_terrace",
+    "Moneyfield Lane": "modern",
+    "Eastbourne Road": "interwar",
+    "Copnor Road": "bay_terrace"
+   }
+  },
+  {
+   "name": "Langstone Rd",
+   "style": "bay_terrace",
+   "polygon": [
+    [
+     -1.062,
+     50.799
+    ],
+    [
+     -1.0578,
+     50.799
+    ],
+    [
+     -1.0578,
+     50.8045
+    ],
+    [
+     -1.062,
+     50.8045
+    ]
+   ],
+   "mix": {
+    "bay_terrace": 0.6,
+    "interwar": 0.4
+   },
+   "street_styles": {
+    "Langstone Road": "bay_terrace",
+    "Cotton Road": "modern"
+   }
+  },
+  {
+   "name": "Milton E",
+   "style": "bay_terrace",
+   "polygon": [
+    [
+     -1.058,
+     50.7915
+    ],
+    [
+     -1.0455,
+     50.7915
+    ],
+    [
+     -1.0455,
+     50.7985
+    ],
+    [
+     -1.058,
+     50.7985
+    ]
+   ],
+   "mix": {
+    "bay_terrace": 0.5,
+    "flat_terrace": 0.3,
+    "interwar": 0.2
+   },
+   "street_styles": {
+    "Mayles Road": "bay_terrace",
+    "Dunbar Road": "flat_terrace",
+    "Meon Road": "flat_terrace",
+    "Velder Avenue": "flat_terrace",
+    "Edgeware Road": "interwar",
+    "Locksway Road": "flat_terrace",
+    "Bonchurch Road": "flat_terrace"
+   }
+  },
+  {
+   "name": "Moorings Way",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.0545,
+     50.7965
+    ],
+    [
+     -1.04,
+     50.7965
+    ],
+    [
+     -1.04,
+     50.8025
+    ],
+    [
+     -1.0545,
+     50.8025
+    ]
+   ]
+  },
+  {
+   "name": "St James's Hospital",
+   "style": "civic",
+   "polygon": [
+    [
+     -1.0535,
+     50.7955
+    ],
+    [
+     -1.0478,
+     50.7955
+    ],
+    [
+     -1.0478,
+     50.799
+    ],
+    [
+     -1.0535,
+     50.799
+    ]
+   ]
+  },
+  {
+   "name": "Airport / Burrfields industry",
+   "style": "industrial",
+   "polygon": [
+    [
+     -1.06,
+     50.8165
+    ],
+    [
+     -1.045,
+     50.8165
+    ],
+    [
+     -1.045,
+     50.83
+    ],
+    [
+     -1.06,
+     50.83
+    ]
+   ]
+  },
+  {
+   "name": "Hilsea industry",
+   "style": "industrial",
+   "polygon": [
+    [
+     -1.066,
+     50.83
+    ],
+    [
+     -1.045,
+     50.83
+    ],
+    [
+     -1.045,
+     50.835
+    ],
+    [
+     -1.066,
+     50.835
+    ]
+   ]
+  },
+  {
+   "name": "North End NE",
+   "style": "interwar",
+   "polygon": [
+    [
+     -1.074,
+     50.8183
+    ],
+    [
+     -1.065,
+     50.8183
+    ],
+    [
+     -1.065,
+     50.8255
+    ],
+    [
+     -1.074,
+     50.8255
+    ]
+   ],
+   "mix": {
+    "interwar": 0.75,
+    "bay_terrace": 0.25
+   },
+   "street_styles": {
+    "Kirby Road": "interwar",
+    "Madeira Road": "interwar",
+    "Compton Road": "interwar",
+    "Merrivale Road": "interwar",
+    "Torrington Road": "interwar",
+    "Battenburg Avenue": "interwar",
+    "Chelmsford Road": "interwar",
+    "Kenyon Road": "interwar",
+    "Crofton Road": "interwar",
+    "Domum Road": "interwar",
+    "Lyndhurst Road": "interwar",
+    "St Swithun's Road": "interwar",
+    "Winton Road": "interwar",
+    "Thurbern Road": "interwar",
+    "London Road": "bay_terrace",
+    "Inhurst Road": "bay_terrace",
+    "Amberley Road": "bay_terrace",
+    "Windermere Road": "interwar",
+    "Fearon Road": "bay_terrace",
+    "Hewett Road": "interwar"
+   }
+  },
+  {
+   "name": "Anchorage Park",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.0545,
+     50.824
+    ],
+    [
+     -1.045,
+     50.824
+    ],
+    [
+     -1.045,
+     50.833
+    ],
+    [
+     -1.0545,
+     50.833
+    ]
+   ]
+  },
+  {
+   "name": "Tipner",
+   "style": "council",
+   "polygon": [
+    [
+     -1.0975,
+     50.8205
+    ],
+    [
+     -1.0895,
+     50.8205
+    ],
+    [
+     -1.0895,
+     50.83
+    ],
+    [
+     -1.0975,
+     50.83
+    ]
+   ],
+   "mix": {
+    "council": 0.6,
+    "modern": 0.4
+   },
+   "street_styles": {
+    "Harbour Way": "council",
+    "Tipner Lane": "council",
+    "Childe Square": "interwar",
+    "Victory Green": "council",
+    "Somerville Place": "council"
+   }
+  },
+  {
+   "name": "Whale Island",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.103,
+     50.813
+    ],
+    [
+     -1.092,
+     50.813
+    ],
+    [
+     -1.092,
+     50.8215
+    ],
+    [
+     -1.103,
+     50.8215
+    ]
+   ]
+  },
+  {
+   "name": "Ferry port",
+   "style": "industrial",
+   "polygon": [
+    [
+     -1.0957,
+     50.804
+    ],
+    [
+     -1.087,
+     50.804
+    ],
+    [
+     -1.087,
+     50.8135
+    ],
+    [
+     -1.0957,
+     50.8135
+    ]
+   ]
+  },
+  {
+   "name": "Dockyard",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.116,
+     50.7999
+    ],
+    [
+     -1.0957,
+     50.7999
+    ],
+    [
+     -1.0957,
+     50.8125
+    ],
+    [
+     -1.116,
+     50.8125
+    ]
+   ]
+  },
+  {
+   "name": "Portsea",
+   "style": "council",
+   "polygon": [
+    [
+     -1.11,
+     50.7955
+    ],
+    [
+     -1.0957,
+     50.7955
+    ],
+    [
+     -1.0957,
+     50.7999
+    ],
+    [
+     -1.11,
+     50.7999
+    ]
+   ],
+   "mix": {
+    "council": 0.6,
+    "modern": 0.25,
+    "bay_terrace": 0.15
+   },
+   "street_styles": {
+    "Curzon Howe Road": "bay_terrace",
+    "St James's Street": "modern",
+    "Queen Street": "old_town"
+   }
+  },
+  {
+   "name": "Landport / Buckland W",
+   "style": "council",
+   "polygon": [
+    [
+     -1.088,
+     50.7997
+    ],
+    [
+     -1.0778,
+     50.7997
+    ],
+    [
+     -1.0778,
+     50.811
+    ],
+    [
+     -1.088,
+     50.811
+    ]
+   ],
+   "mix": {
+    "council": 0.8,
+    "modern": 0.2
+   },
+   "street_styles": {
+    "Sultan Road": "council",
+    "Agincourt Road": "flat_terrace",
+    "Cressy Road": "council",
+    "Seymour Close": "council",
+    "Spenlow Close": "council",
+    "Malins Road": "council",
+    "Steerforth Close": "council",
+    "Emanuel Street": "council",
+    "Church Road": "council",
+    "Kilmiston Close": "council",
+    "Hanway Road": "council",
+    "Stirling Street": "flat_terrace",
+    "Watts Road": "council",
+    "King Albert Street": "council",
+    "Clarendon Street": "council",
+    "Washington Road": "flat_terrace",
+    "Westminster Place": "council",
+    "Grafton Street": "council",
+    "Tottenham Road": "flat_terrace",
+    "Lords Street": "flat_terrace",
+    "Arnaud Close": "council",
+    "Bill Sargent Crescent": "council",
+    "Victoria Street": "council",
+    "Drummond Road": "flat_terrace",
+    "All Saints Road": "council",
+    "Mayo Close": "council",
+    "Crasswell Street": "council",
+    "Timpson Road": "council",
+    "Wingfield Street": "council",
+    "Hertford Place": "council",
+    "Old Commercial Road": "owen_villa",
+    "Charles Street": "council",
+    "Foster Road": "council",
+    "April Square": "modern",
+    "Crown Street": "council",
+    "Lomond Close": "council",
+    "St Faiths Road": "council",
+    "Duke Crescent": "council",
+    "Northbrook Close": "council",
+    "Clifton Street": "council",
+    "Clarendon Place": "council"
+   }
+  },
+  {
+   "name": "Somers Town",
+   "style": "council",
+   "polygon": [
+    [
+     -1.096,
+     50.7903
+    ],
+    [
+     -1.086,
+     50.7903
+    ],
+    [
+     -1.086,
+     50.7953
+    ],
+    [
+     -1.096,
+     50.7953
+    ]
+   ],
+   "mix": {
+    "council": 0.7,
+    "modern": 0.3
+   },
+   "street_styles": {
+    "Somers Road": "bay_terrace",
+    "St Pauls Road": "council",
+    "Waterloo Street": "council",
+    "Belmont Street": "modern"
+   }
+  },
+  {
+   "name": "City centre",
+   "style": "city_centre",
+   "polygon": [
+    [
+     -1.096,
+     50.795
+    ],
+    [
+     -1.083,
+     50.795
+    ],
+    [
+     -1.083,
+     50.7975
+    ],
+    [
+     -1.0868,
+     50.7997
+    ],
+    [
+     -1.0878,
+     50.8045
+    ],
+    [
+     -1.0927,
+     50.8043
+    ],
+    [
+     -1.095,
+     50.7995
+    ],
+    [
+     -1.0962,
+     50.7975
+    ]
+   ]
+  },
+  {
+   "name": "Old Portsmouth",
+   "style": "old_town",
+   "polygon": [
+    [
+     -1.112,
+     50.788
+    ],
+    [
+     -1.101,
+     50.788
+    ],
+    [
+     -1.0995,
+     50.7915
+    ],
+    [
+     -1.103,
+     50.793
+    ],
+    [
+     -1.112,
+     50.793
+    ]
+   ],
+   "mix": {
+    "old_town": 0.6,
+    "council": 0.4
+   },
+   "street_styles": {
+    "High Street": "old_town",
+    "Broad Street": "old_town",
+    "Bath Square": "old_town",
+    "Lombard Street": "old_town",
+    "Grand Parade": "council",
+    "Warblington Street": "council",
+    "Saint Thomas's Street": "council",
+    "Peacock Lane": "council",
+    "Penny Street": "council"
+   }
+  },
+  {
+   "name": "Gunwharf",
+   "style": "gunwharf",
+   "polygon": [
+    [
+     -1.1115,
+     50.792
+    ],
+    [
+     -1.1048,
+     50.792
+    ],
+    [
+     -1.1048,
+     50.7966
+    ],
+    [
+     -1.1115,
+     50.7966
+    ]
+   ]
+  },
+  {
+   "name": "Owen's Southsea",
+   "style": "owen_villa",
+   "polygon": [
+    [
+     -1.0935,
+     50.783
+    ],
+    [
+     -1.0825,
+     50.783
+    ],
+    [
+     -1.0825,
+     50.7885
+    ],
+    [
+     -1.0935,
+     50.7885
+    ]
+   ],
+   "mix": {
+    "owen_villa": 0.55,
+    "large_villa": 0.25,
+    "bay_terrace": 0.2
+   },
+   "street_styles": {
+    "Kent Road": "owen_villa",
+    "Netley Road": "owen_villa",
+    "Elphinstone Road": "bay_terrace",
+    "Shaftesbury Road": "bay_terrace",
+    "Clarendon Road": "large_villa",
+    "Ashburton Road": "bay_terrace",
+    "Sussex Road": "council",
+    "Merton Road": "owen_villa",
+    "Stanley Street": "owen_villa",
+    "Victoria Road South": "large_villa",
+    "Queens Crescent": "owen_villa",
+    "Cavendish Road": "owen_villa",
+    "Hereford Road": "owen_villa",
+    "Queens Grove": "modern",
+    "Netley Terrace": "owen_villa",
+    "Auckland Road East": "owen_villa"
+   }
+  },
+  {
+   "name": "Lennox / Waverley",
+   "style": "owen_villa",
+   "polygon": [
+    [
+     -1.086,
+     50.7808
+    ],
+    [
+     -1.077,
+     50.7808
+    ],
+    [
+     -1.077,
+     50.785
+    ],
+    [
+     -1.086,
+     50.785
+    ]
+   ],
+   "mix": {
+    "owen_villa": 0.4,
+    "large_villa": 0.4,
+    "bay_terrace": 0.2
+   },
+   "street_styles": {
+    "Waverley Road": "large_villa",
+    "Taswell Road": "modern",
+    "Granada Road": "owen_villa",
+    "Clarendon Road": "owen_villa",
+    "Lennox Road South": "owen_villa",
+    "St Ronan's Road": "interwar",
+    "Florence Road": "flat_terrace",
+    "Lowcay Road": "bay_terrace",
+    "St Simon's Road": "modern"
+   }
+  },
+  {
+   "name": "Craneswater",
+   "style": "large_villa",
+   "polygon": [
+    [
+     -1.077,
+     50.7815
+    ],
+    [
+     -1.0655,
+     50.7815
+    ],
+    [
+     -1.0655,
+     50.786
+    ],
+    [
+     -1.077,
+     50.786
+    ]
+   ],
+   "mix": {
+    "large_villa": 0.6,
+    "interwar": 0.3,
+    "bay_terrace": 0.1
+   },
+   "street_styles": {
+    "Craneswater Park": "large_villa",
+    "Craneswater Avenue": "large_villa",
+    "Helena Road": "large_villa",
+    "Festing Road": "interwar",
+    "St Ronan's Road": "interwar",
+    "Gains Road": "bay_terrace",
+    "Welch Road": "bay_terrace",
+    "Allen's Road": "bay_terrace",
+    "Andover Road": "large_villa",
+    "Festing Grove": "bay_terrace",
+    "Exeter Road": "bay_terrace",
+    "Elizabeth Gardens": "interwar",
+    "Nettlecombe Avenue": "large_villa",
+    "Salisbury Road": "large_villa",
+    "Parkstone Avenue": "interwar",
+    "Spencer Road": "large_villa",
+    "Herbert Road": "bay_terrace",
+    "Bruce Road": "large_villa"
+   }
+  },
+  {
+   "name": "Burgoyne Rd",
+   "style": "modern",
+   "polygon": [
+    [
+     -1.082,
+     50.779
+    ],
+    [
+     -1.0798,
+     50.779
+    ],
+    [
+     -1.0798,
+     50.7815
+    ],
+    [
+     -1.082,
+     50.7815
+    ]
+   ]
+  },
+  {
+   "name": "Eastney",
+   "style": "bay_terrace",
+   "polygon": [
+    [
+     -1.0555,
+     50.7855
+    ],
+    [
+     -1.044,
+     50.7855
+    ],
+    [
+     -1.044,
+     50.7915
+    ],
+    [
+     -1.0555,
+     50.7915
+    ]
+   ],
+   "mix": {
+    "bay_terrace": 0.5,
+    "flat_terrace": 0.2,
+    "interwar": 0.3
+   },
+   "street_styles": {
+    "Bransbury Road": "interwar",
+    "Fordingbridge Road": "bay_terrace",
+    "Ringwood Road": "bay_terrace"
+   }
+  },
+  {
+   "name": "Kassassin St",
+   "style": "flat_terrace",
+   "polygon": [
+    [
+     -1.0612,
+     50.784
+    ],
+    [
+     -1.057,
+     50.784
+    ],
+    [
+     -1.057,
+     50.787
+    ],
+    [
+     -1.0612,
+     50.787
+    ]
+   ]
+  },
+  {
+   "name": "Eastney Barracks",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.053,
+     50.785
+    ],
+    [
+     -1.0443,
+     50.785
+    ],
+    [
+     -1.0443,
+     50.7889
+    ],
+    [
+     -1.053,
+     50.7889
+    ]
+   ]
+  },
+  {
+   "name": "Eastney Point",
+   "style": "council",
+   "polygon": [
+    [
+     -1.044,
+     50.7872
+    ],
+    [
+     -1.036,
+     50.7872
+    ],
+    [
+     -1.036,
+     50.7905
+    ],
+    [
+     -1.044,
+     50.7905
+    ]
+   ],
+   "mix": {
+    "council": 0.7,
+    "modern": 0.3
+   }
+  },
+  {
+   "name": "Fort Cumberland",
+   "style": "naval",
+   "polygon": [
+    [
+     -1.036,
+     50.7865
+    ],
+    [
+     -1.03,
+     50.7865
+    ],
+    [
+     -1.03,
+     50.7898
+    ],
+    [
+     -1.036,
+     50.7898
+    ]
+   ]
+  },
+  {
+   "name": "Seafront",
+   "style": "seafront",
+   "within": 40,
+   "streets": [
+    "Clarence Parade",
+    "South Parade",
+    "Western Parade",
+    "Eastern Parade",
+    "St Helens Parade",
+    "St Helen's Parade",
+    "Southsea Terrace"
+   ]
+  },
+  {
+   "name": "High streets",
+   "style": "shopfront",
+   "within": 14,
+   "streets": [
+    "Albert Road",
+    "Elm Grove",
+    "Palmerston Road",
+    "Osborne Road",
+    "Marmion Road",
+    "Castle Road",
+    "Fratton Road",
+    "Kingston Road",
+    "London Road",
+    "Arundel Street"
+   ]
+  }
+ ],
+ "default_mix": {
+  "flat_terrace": 0.55,
+  "bay_terrace": 0.45
+ },
+ "buildings": [
+  {
+   "at": [
+    -1.08699,
+    50.79378
+   ],
+   "style": "tower",
+   "levels": 12,
+   "note": "Street View check #3"
+  },
+  {
+   "at": [
+    -1.08632,
+    50.79453
+   ],
+   "style": "tower",
+   "levels": 12,
+   "note": "Street View check #54"
+  },
+  {
+   "at": [
+    -1.10369,
+    50.79694
+   ],
+   "style": "tower",
+   "levels": 11,
+   "note": "Street View check #72"
+  },
+  {
+   "at": [
+    -1.10507,
+    50.79737
+   ],
+   "style": "tower",
+   "levels": 14,
+   "note": "Street View check #79"
+  },
+  {
+   "at": [
+    -1.08546,
+    50.80558
+   ],
+   "style": "tower",
+   "levels": 12,
+   "note": "Street View check #98"
+  },
+  {
+   "at": [
+    -1.08444,
+    50.80516
+   ],
+   "style": "tower",
+   "levels": 12,
+   "note": "Street View check #100"
+  },
+  {
+   "at": [
+    -1.07766,
+    50.79617
+   ],
+   "style": "tower",
+   "levels": 9,
+   "note": "Street View check #40"
+  },
+  {
+   "at": [
+    -1.08546,
+    50.81
+   ],
+   "style": "slab",
+   "levels": 7,
+   "note": "Street View check #105"
+  },
+  {
+   "at": [
+    -1.08553,
+    50.80953
+   ],
+   "style": "slab",
+   "levels": 7,
+   "note": "Street View check #106"
+  },
+  {
+   "at": [
+    -1.08667,
+    50.80779
+   ],
+   "style": "slab",
+   "levels": 7,
+   "note": "Street View check #107"
+  },
+  {
+   "at": [
+    -1.08514,
+    50.81106
+   ],
+   "style": "slab",
+   "levels": 7,
+   "note": "Street View check #108"
+  },
+  {
+   "at": [
+    -1.08808,
+    50.79321
+   ],
+   "style": "slab",
+   "levels": 6,
+   "note": "Street View check #6"
+  },
+  {
+   "at": [
+    -1.09802,
+    50.79962
+   ],
+   "style": "slab",
+   "levels": 6,
+   "note": "Street View check #64"
+  },
+  {
+   "at": [
+    -1.0786,
+    50.79724
+   ],
+   "style": "slab",
+   "levels": 5,
+   "note": "Street View check #58"
+  }
+ ],
+ "_checked": "Zones checked against Google Street View, Dec 2026: ~140 streets plus 112 big blocks looked at from the pavement.",
+ "default_street_styles": {
+  "Eastfield Road": "flat_terrace",
+  "Laburnum Grove": "bay_terrace",
+  "Westfield Road": "flat_terrace",
+  "Stubbington Avenue": "bay_terrace",
+  "Cardiff Road": "flat_terrace",
+  "Shadwell Road": "bay_terrace",
+  "Oriel Road": "bay_terrace",
+  "Nelson Avenue": "flat_terrace",
+  "North End Grove": "flat_terrace",
+  "London Avenue": "flat_terrace",
+  "Wadham Road": "bay_terrace",
+  "North End Avenue": "flat_terrace",
+  "Seagrove Road": "flat_terrace",
+  "Monmouth Road": "flat_terrace",
+  "Allaway Avenue": "interwar",
+  "Liss Road": "bay_terrace",
+  "Devonshire Avenue": "bay_terrace",
+  "Copnor Road": "bay_terrace",
+  "Stamshaw Road": "flat_terrace",
+  "Middlesex Road": "flat_terrace",
+  "Pitcroft Road": "flat_terrace",
+  "Cheltenham Road": "council",
+  "Wykeham Road": "bay_terrace",
+  "Empshott Road": "flat_terrace",
+  "Hartley Road": "interwar",
+  "Bevis Road": "flat_terrace",
+  "Lyndhurst Road": "bay_terrace",
+  "Tredegar Road": "bay_terrace",
+  "Hawthorn Crescent": "interwar",
+  "Haslemere Road": "flat_terrace",
+  "Thurbern Road": "interwar",
+  "Angerstein Road": "flat_terrace",
+  "Highbury Grove": "interwar",
+  "Chatsworth Avenue": "interwar",
+  "Montague Road": "bay_terrace",
+  "Epworth Road": "flat_terrace",
+  "Munster Road": "flat_terrace",
+  "Winter Road": "interwar",
+  "Magdala Road": "interwar",
+  "Landguard Road": "flat_terrace",
+  "Suffolk Road": "flat_terrace",
+  "Inhurst Road": "bay_terrace",
+  "Maxwell Road": "flat_terrace",
+  "Fawcett Road": "flat_terrace",
+  "Farlington Road": "flat_terrace",
+  "Beaulieu Road": "flat_terrace",
+  "Kirby Road": "interwar",
+  "Belgravia Road": "flat_terrace",
+  "Beresford Road": "bay_terrace",
+  "Fearon Road": "bay_terrace",
+  "Burlington Road": "flat_terrace",
+  "Canterbury Road": "bay_terrace",
+  "Lawrence Road": "flat_terrace",
+  "Bonchurch Road": "flat_terrace",
+  "Clydebank Road": "council",
+  "Aston Road": "bay_terrace",
+  "Heathcote Road": "interwar",
+  "Medina Road": "interwar",
+  "Harold Road": "flat_terrace",
+  "Connaught Road": "flat_terrace",
+  "Portsdown Avenue": "interwar",
+  "Chelmsford Road": "interwar",
+  "Dean Road": "interwar",
+  "Saint Augustine Road": "interwar",
+  "Prince Albert Road": "bay_terrace",
+  "Duncan Road": "flat_terrace",
+  "Nessus Street": "council",
+  "Kenyon Road": "interwar",
+  "Westways": "interwar",
+  "Pervin Road": "interwar",
+  "Edgeware Road": "interwar",
+  "Mulberry Lane": "interwar",
+  "Collingwood Road": "flat_terrace",
+  "Wallington Road": "flat_terrace",
+  "Lodge Avenue": "interwar",
+  "Hercules Street": "council",
+  "Lendorber Avenue": "interwar",
+  "Burbidge Grove": "interwar",
+  "Crofton Road": "flat_terrace",
+  "Bernard Avenue": "interwar",
+  "Hunter Road": "bay_terrace",
+  "Firgrove Crescent": "interwar",
+  "Windsor Road": "owen_villa",
+  "Wisborough Road": "flat_terrace",
+  "Victoria Road North": "large_villa",
+  "Bucklers Court": "modern",
+  "Tewkesbury Close": "council",
+  "Eastney Road": "bay_terrace",
+  "Exmouth Road": "modern",
+  "Stratton Close": "council",
+  "Outram Road": "large_villa",
+  "Albert Grove": "bay_terrace",
+  "St Edward's Road": "bay_terrace",
+  "Ophir Road": "bay_terrace",
+  "Grange Road": "flat_terrace",
+  "Colwell Road": "interwar",
+  "Painswick Close": "council",
+  "Rochester Road": "bay_terrace",
+  "Greenwood Avenue": "interwar",
+  "Lydney Close": "council",
+  "Brading Avenue": "large_villa",
+  "Chelsea Road": "bay_terrace",
+  "Centaur Street": "council",
+  "Twyford Avenue": "flat_terrace",
+  "Magdalen Road": "interwar",
+  "Mulberry Avenue": "interwar",
+  "Sudbury Road": "council",
+  "Auckland Road East": "bay_terrace",
+  "Wilson Grove": "flat_terrace",
+  "Pelham Road": "bay_terrace",
+  "Wilberforce Road": "bay_terrace",
+  "Dursley Crescent": "council",
+  "Whitwell Road": "large_villa",
+  "Essex Road": "flat_terrace",
+  "St Andrews Road": "large_villa",
+  "Milford Road": "council",
+  "Dartmouth Road": "flat_terrace",
+  "Seafield Road": "flat_terrace",
+  "Tokio Road": "flat_terrace",
+  "Donaldson Road": "interwar",
+  "Festing Grove": "bay_terrace",
+  "Cousins Grove": "large_villa",
+  "Marine Court": "modern",
+  "Seaway Crescent": "interwar",
+  "Victoria Road South": "owen_villa",
+  "Livingstone Road": "owen_villa",
+  "Vernon Road": "flat_terrace",
+  "Mayhall Road": "flat_terrace",
+  "Hewett Road": "interwar",
+  "Castle Street": "owen_villa",
+  "Fifth Avenue": "council",
+  "Freshwater Road": "interwar",
+  "Stanford Close": "modern",
+  "Victoria Grove": "large_villa",
+  "Yarborough Road": "large_villa",
+  "Longshore Way": "modern",
+  "Highfield Road": "modern",
+  "King Edwards Crescent": "flat_terrace",
+  "Dorking Crescent": "modern",
+  "Compass Road": "modern",
+  "Almond Close": "interwar",
+  "Granada Road": "owen_villa",
+  "Frensham Road": "flat_terrace",
+  "The Thicket": "council",
+  "The Old Road": "interwar",
+  "Brighstone Road": "council",
+  "Totland Road": "council",
+  "Sixth Avenue": "interwar",
+  "Lomond Close": "council",
+  "Sandown Road": "council",
+  "First Avenue": "council",
+  "Railway View": "council",
+  "The Close": "modern",
+  "Second Avenue": "council",
+  "Alhambra Road": "owen_villa",
+  "Brompton Road": "flat_terrace",
+  "Bath Road": "council",
+  "Woodpath": "bay_terrace",
+  "Armory Lane": "modern",
+  "Whitcombe Gardens": "modern",
+  "Emsworth Road": "flat_terrace",
+  "Jasmond Road": "interwar",
+  "Wymering Lane": "council",
+  "Washbrook Road": "council",
+  "Albany Road": "owen_villa",
+  "Lorne Road": "bay_terrace",
+  "Cottage View": "council",
+  "Garfield Road": "council",
+  "Croft Road": "flat_terrace",
+  "Gurnard Road": "council"
+ }
+}

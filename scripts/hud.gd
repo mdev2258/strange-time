@@ -8,6 +8,8 @@ extends CanvasLayer
 const GLITCH_WORDS := ["NEIL", "KANE", "N E I L", "K A N E", "WHO", "2B", "????", "KANEIL"]
 
 var clock_minutes := 17.0 * 60.0 + 42.0
+## Shown after the time ("Drizzle"); sky_cycle.gd keeps it up to date.
+var weather_word := ""
 
 var _character = null
 var _root: Control
@@ -168,7 +170,7 @@ void fragment() {
 
 func _process(delta: float) -> void:
     clock_minutes += delta  # one real second = one in-game minute
-    _clock_label.text = clock_text()
+    _clock_label.text = clock_text() + ("   " + weather_word if weather_word != "" else "")
 
     if _character != null:
         _health_bar.max_value = _character.max_health

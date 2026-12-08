@@ -3,16 +3,21 @@
     python build_map.py OUT_DIR tile1.osm tile2.osm ...      (or one .pbf / Overpass .json)
 
 Writes:
-    OUT_DIR/assets/map/pompey.glb   chunked meshes; "-col" nodes get trimesh collision on import
-    OUT_DIR/data/pompey.json        roads, walking graph, lamps, POIs, landmarks, story plots
+    OUT_DIR/assets/map/tiles/X_Z.tile   one glTF binary per 400 m tile: ground, walls, roofs
+    OUT_DIR/assets/map/tiles/floor.tile the whole island's ground as one flat collision mesh
+    OUT_DIR/data/pompey.json            roads, walking graph, lamps, POIs, landmarks, story plots
 
-The map is real Portsmouth (Southsea, Fratton, Old Portsmouth/Gunwharf) squashed to 60%
-horizontally. Heights, road widths and pavements stay full size so people and cars fit.
+The map is the whole of Portsea Island at real scale, plus the bridges off it. The game
+streams the tiles near you (scripts/map_streamer.gd). The .tile files are gzipped .glb; the
+extension stops Godot importing hundreds of them in the editor.
+Each house's look comes from the housing-style zones (zones.py, data/housing_zones.json).
 Map data (c) OpenStreetMap contributors, ODbL.
 """
+import glob
 import hashlib
 import json
 import math
+import time
 import os
 import sys
 
@@ -25,11 +30,13 @@ from shapely.ops import linemerge, polygonize, unary_union
 sys.path.insert(0, os.path.dirname(__file__))
 from glb import Mesh, write_glb  # noqa: E402
 from osm_load import load  # noqa: E402
+from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes
+import kit_place  # noqa: E402
 
-BOX = (50.776, -1.113, 50.806, -1.055)   # south, west, north, east
+BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
 LAT0, LON0 = 50.791, -1.084
-SQUASH = 0.6
-CHUNK = 200.0
+SQUASH = 1.0
+CHUNK = 400.0          # tile size: one streamed file each
 PAVE_H = 0.06          # kerb height: low enough to walk up without jumping
 PAVE_W = 1.8           # pavement kept clear of buildings beside each road
 SEA_WALL_DEPTH = 2.5
@@ -58,10 +65,28 @@ NO_FILL = {
                 "grave_yard", "bus_station", "kindergarten", "community_centre", "library"},
     "natural": {"water", "beach", "scrub", "wood", "grassland"},
 }
-FILL_FRONT = 4.2    # made-up terraced house frontage (m, already squashed-ish)
-FILL_DEPTH = 6.5
+FILL_FRONT = 4.8    # made-up terraced house frontage (m)
+FILL_DEPTH = 8.5
 DEBUG_FILL = [] if os.environ.get("DEBUG_FILL") else None
-GARDEN = 1.7        # front garden between pavement and house on quiet streets
+GARDEN = 2.2        # front garden between pavement and house on quiet streets
+
+# Housing styles (zones.py): storeys when OSM doesn't say, and odds of brick (vs render),
+# of a bay window, and of that bay going up both floors.
+STYLE_STOREYS = {"flat_terrace": 2, "bay_terrace": 2, "interwar": 2, "owen_villa": 3, "large_villa": 3,
+                 "seafront": 4, "old_town": 3, "council": 3, "modern": 2, "shopfront": 3, "city_centre": 4,
+                 "naval": 3, "slab": 6, "tower": 12}
+STOREY_H = {"flat_terrace": 2.8, "bay_terrace": 3.0, "interwar": 2.7, "owen_villa": 3.3, "large_villa": 3.2,
+            "seafront": 3.3, "old_town": 3.0, "council": 2.7, "modern": 2.6, "shopfront": 3.1, "slab": 2.7,
+            "tower": 2.7}
+BRICK_P = {"flat_terrace": 0.75, "bay_terrace": 0.55, "interwar": 0.35, "owen_villa": 0.05, "large_villa": 0.85,
+           "seafront": 0.25, "old_town": 0.5, "council": 0.85, "slab": 0.8, "tower": 0.35, "modern": 0.85,
+           "shopfront": 0.6, "naval": 0.95}
+BAY_P = {"flat_terrace": 0.4, "bay_terrace": 0.95, "interwar": 0.9, "large_villa": 0.8, "seafront": 0.7,
+         "owen_villa": 0.25, "old_town": 0.1, "council": 0.0, "modern": 0.1}
+TWO_STOREY_BAY = {"flat_terrace": 0.0, "bay_terrace": 0.9, "interwar": 0.85, "large_villa": 0.8, "seafront": 0.9,
+                  "owen_villa": 0.5}
+HOUSEISH = {"yes", "house", "terrace", "residential", "semidetached_house", "detached", "semi", "apartments",
+            "flats", "dormitory"}
 
 LANDMARKS = {   # lat, lon fallbacks; refined from OSM names where possible
     "spinnaker": (50.79553, -1.10856),
@@ -73,6 +98,13 @@ LANDMARKS = {   # lat, lon fallbacks; refined from OSM names where possible
 }
 
 COS0 = math.cos(math.radians(LAT0))
+
+
+OLD_SQUASH = 0.6     # a few spots below were measured on the old 60% map
+
+
+def old(x, z):
+    return (x / OLD_SQUASH * SQUASH, z / OLD_SQUASH * SQUASH)
 
 
 def proj(lon, lat):
@@ -101,6 +133,26 @@ def polys_of(g):
             out += polys_of(x)
         return out
     return []
+
+
+def gzip_in_place(path):
+    """Tiles are stored gzipped (about 4.5x smaller); the game unzips them as it loads."""
+    import gzip
+    raw = open(path, "rb").read()
+    with open(path, "wb") as f:
+        f.write(gzip.compress(raw, 9, mtime=0))
+
+
+def clip(geom, cb):
+    """geom inside the box cb, quickly: clip_by_rect is linear, intersection with a
+    whole-island polygon per tile is not. Tidied with buffer(0) since clipping can leave
+    slivers that touch themselves."""
+    x0, z0, x1, z1 = cb.bounds
+    try:
+        g = shapely.clip_by_rect(geom, x0, z0, x1, z1)
+    except shapely.errors.GEOSException:
+        return geom.intersection(cb)      # clip_by_rect can make a degenerate ring; do it the slow way
+    return g if g.is_valid else g.buffer(0)
 
 
 def lines_of(g):
@@ -192,7 +244,7 @@ def ring_segments(ring):
 
 # ---------------------------------------------------------------- minimap
 
-MINIMAP_PPM = 1.5    # pixels per metre in pompey_minimap.png
+MINIMAP_PPM = 0.6    # pixels per metre in pompey_minimap.png
 
 
 def draw_minimap(path, bounds, layers, land_colour):
@@ -229,8 +281,11 @@ def draw_minimap(path, bounds, layers, land_colour):
 def main():
     out_dir = sys.argv[1]
     paths = sys.argv[2:]
+    T0 = time.time()
     ways, areas, nodes = load(paths, BOX)
     print(f"loaded {len(ways)} ways, {len(areas)} areas, {len(nodes)} nodes")
+    styled = {id(b["ring"]): b for b in classify_loaded(ways, areas, nodes)[1]}
+    print(f"{len(styled)} buildings styled from the housing zones")
 
     x0, z1 = proj(BOX[1], BOX[0])
     x1, z0 = proj(BOX[3], BOX[2])
@@ -238,13 +293,14 @@ def main():
     print(f"map is {x1 - x0:.0f} x {z1 - z0:.0f} m")
 
     # ---- buildings first pass (used to tell land from sea)
-    raw_buildings = []
+    raw_buildings, raw_style = [], []
     for w in ways:
         t = w["tags"]
         if "building" in t and t["building"] not in ("no", "roof", "construction") and w["closed"]:
             p = to_poly(proj_all(w["coords"]))
             if p is not None:
                 raw_buildings.append((t, p))
+                raw_style.append(styled.get(id(w["coords"])))
     for a in areas:
         t = a["tags"]
         if "building" in t and t["building"] not in ("no", "roof"):
@@ -252,6 +308,18 @@ def main():
                 p = to_poly(proj_all(ring))
                 if p is not None:
                     raw_buildings.append((t, p))
+                    raw_style.append(styled.get(id(ring)))
+    # Made-up houses (below) copy the style of the nearest real house.
+    house_styles = {"flat_terrace", "bay_terrace", "interwar", "owen_villa", "large_villa", "council", "modern",
+                    "old_town", "seafront"}
+    style_pts = [(raw_buildings[i][1].centroid, st["style"]) for i, st in enumerate(raw_style)
+                 if st and st["style"] in house_styles]
+    style_tree = shapely.STRtree([pt for pt, _ in style_pts])
+
+    def style_near(p):
+        if not style_pts:
+            return "flat_terrace"
+        return style_pts[int(style_tree.nearest(p.centroid))][1]
 
     # ---- land: cut the box up with the coastline, keep the faces full of buildings
     coast = [LineString(proj_all(w["coords"])) for w in ways if w["tags"].get("natural") == "coastline"]
@@ -434,6 +502,12 @@ def main():
     for a in areas:
         if any(a["tags"].get(k) in v for k, v in NO_FILL.items()):
             nofill += [p for p in (to_poly(proj_all(r)) for r in a["rings"]) if p is not None]
+    # ...nor inside the zones that aren't housing: the Dockyard, the industrial estates, the city centre.
+    zcfg = json.load(open(ZONES_PATH))
+    for z, g in zone_shapes(zcfg, ways):
+        if z["style"] in ("naval", "industrial", "gunwharf", "city_centre", "civic"):
+            for q in polys_of(g):
+                nofill.append(Polygon([(x, -y) for x, y in q.exterior.coords]))
     nofill_prep = shapely.prepared.prep(unary_union(nofill).union(clear_geom)) if nofill else shapely.prepared.prep(clear_geom)
     osm_tree = shapely.STRtree([p for _, p, _ in buildings])
     osm_polys = [p for _, p, _ in buildings]
@@ -521,14 +595,15 @@ def main():
                                 gz = a[1] + uz * gm + iz * 0.12
                                 garden_walls.append([round(gx, 2), round(gz, 2), round(math.atan2(ux, uz), 3),
                                                      round(g1 - g0, 2), hedge])
-                buildings.append(({"building": "terrace", "building:levels": str(storeys)},
+                buildings.append(({"building": "terrace"},
                                   Polygon(house_poly.simplify(0.05).exterior), 1_000_000 + rng_k))
                 filled += 1
-    print(f"filled {filled} made-up terraced houses")
+    print(f"filled {filled} made-up terraced houses ({time.time() - T0:.0f} s)")
     beach_land = unary_union(beach_land).buffer(0) if beach_land else Polygon()
     garden_grass = unary_union(garden_grass) if garden_grass else Polygon()
     garden_paved = unary_union(garden_paved) if garden_paved else Polygon()
     print(f"{len(garden_walls)} front garden walls")
+    t0 = time.time()
 
     # ---- ground layers
     land_all = land.union(piers)
@@ -562,6 +637,7 @@ def main():
                 rail.append(p)
     rail = unary_union(rail).intersection(pave).difference(green) if rail else Polygon()
     green = green.difference(water)
+    print(f"ground polygons {time.time() - t0:.0f} s")
 
     # ---- chunked meshes
     nx_ = int(math.ceil((x1 - x0) / CHUNK))
@@ -582,17 +658,20 @@ def main():
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
               ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H),
               ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H)]
+    t0 = time.time()
     for ix in range(nx_):
         for iz in range(nz_):
             cb = box(x0 + ix * CHUNK, z0 + iz * CHUNK, x0 + (ix + 1) * CHUNK, z0 + (iz + 1) * CHUNK)
             for mat, geom, y in layers:
                 if geom.is_empty:
                     continue
-                for p in polys_of(geom.intersection(cb)):
+                for p in polys_of(clip(geom, cb)):
                     if p.area > 0.05:
                         add_flat(get(ground, (ix, iz)), mat, p, y)
 
+    print(f"ground layers {time.time() - t0:.0f} s")
     # Kerbs: the edge of the road surface, facing into the road.
+    land_near = shapely.prepared.prep(land_all.buffer(0.5))
     for p in polys_of(road_surface):
         for ring in [shapely.geometry.polygon.orient(p, 1.0).exterior] + list(shapely.geometry.polygon.orient(p, 1.0).interiors):
             for a, b in ring_segments(ring):
@@ -601,7 +680,7 @@ def main():
                 if L < 1e-3:
                     continue
                 mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-                if not land_all.buffer(0.5).contains(Point(mid)):
+                if not land_near.contains(Point(mid)):
                     continue
                 add_wall_strip(get(ground, chunk_of(*mid)), "kerb", a, b, -0.05, PAVE_H, (-dz / L, dx / L))
 
@@ -683,9 +762,9 @@ def main():
         if kind == "train_station":
             for k, at, r in (("harbour_station", (-1000, -395), 130), ("pns_station", (-280, -505), 70),
                              ("fratton_station", (427, -364), 60)):
-                if math.dist((c.x, c.y), at) < r:
+                if math.dist((c.x, c.y), old(*at)) < r / OLD_SQUASH:
                     return k
-        if name == "Fratton Railway Station" or (kind == "roof" and math.dist((c.x, c.y), (427, -360)) < 8):
+        if name == "Fratton Railway Station" or (kind == "roof" and math.dist((c.x, c.y), old(427, -360)) < 14):
             return "fratton_station"
         if name == "Landing Craft LCT 7074":
             return "lct"
@@ -695,7 +774,7 @@ def main():
             return "castle"
         if name == "Pyramids Centre":
             return "pyramids"
-        if math.dist((c.x, c.y), (330, 792)) < 30:
+        if math.dist((c.x, c.y), old(330, 792)) < 50:
             return "south_parade_pier"
         if not clarence.is_empty and clarence.contains(c):
             return "clarence_pier"
@@ -758,7 +837,7 @@ def main():
         for ix in range(nx_):
             for iz in range(nz_):
                 cb = box(x0 + ix * CHUNK, z0 + iz * CHUNK, x0 + (ix + 1) * CHUNK, z0 + (iz + 1) * CHUNK)
-                for q in polys_of(deck.intersection(cb)):
+                for q in polys_of(clip(deck, cb)):
                     if q.area > 0.5:
                         add_flat(get(ground, (ix, iz)), "pier", q, PAVE_H + 0.035)
     # The marina: a pontoon spine with fingers, yachts in the berths (only on open water).
@@ -826,7 +905,17 @@ def main():
             cut.append((t, p, src))
     buildings = cut
 
-    for t, p, src in buildings:
+    # The house kit (tools/kit), and which walls are party walls (another
+    # building right behind them), so nothing gets stuck on those.
+    kit = kit_place.Kit()
+    bpolys = [p for _, p, _ in buildings]
+    btree = shapely.STRtree(bpolys)
+
+    def party_wall(a, b, n, me):
+        pt = Point((a[0] + b[0]) / 2 + n[0] * 0.35, (a[1] + b[1]) / 2 + n[1] * 0.35)
+        return any(int(j) != me for j in btree.query(pt, predicate="intersects"))
+
+    for bi, (t, p, src) in enumerate(buildings):
         kind = t.get("building", "yes")
         levels = None
         try:
@@ -838,13 +927,22 @@ def main():
             hgt = float(t.get("height", "").replace("m", "").strip())
         except ValueError:
             pass
+        info = raw_style[src] if src < len(raw_style) else None
+        st = info["style"] if info else (style_near(p) if src >= 1_000_000 else "civic")
+        osm_given = levels is not None or hgt is not None
+        if st in ("tower", "slab") and info and info.get("levels"):
+            levels, hgt, osm_given = float(info["levels"]), None, True
+        if not osm_given and kind in HOUSEISH and st in STYLE_STOREYS:
+            levels = STYLE_STOREYS[st]
+            if st in ("flat_terrace", "bay_terrace", "modern") and h01("st3", src) < 0.08:
+                levels += 1
         if hgt is None:
             if levels is None:
                 levels = {"apartments": 4, "flats": 4, "hotel": 4, "commercial": 3, "retail": 2, "office": 3,
                           "civic": 3, "public": 3, "school": 2, "college": 3, "university": 3, "hospital": 4,
                           "supermarket": 2}.get(kind)
             if levels is not None:
-                hgt = levels * 2.8 + 0.5
+                hgt = levels * STOREY_H.get(st, 2.8) + 0.5
             else:
                 hgt = {"church": 11.0, "cathedral": 16.0, "chapel": 8.0, "industrial": 8.0, "warehouse": 8.0,
                        "train_station": 8.0, "transportation": 6.0, "sports_centre": 9.0, "stadium": 10.0,
@@ -852,9 +950,12 @@ def main():
                        "kiosk": 2.8, "service": 3.0, "toilets": 3.0, "bunker": 3.0}.get(kind, 6.1)
         hgt = min(hgt, 80.0) + PAVE_H
         seed = h01("b", src)
-        brick = 1.0 if (seed * 7.31) % 1.0 < 0.62 else 0.0
+        brick = 1.0 if (seed * 7.31) % 1.0 < BRICK_P.get(st, 0.62) else 0.0
         lit = 0.08 + 0.3 * ((seed * 13.7) % 1.0)
-        col = [seed, brick, lit, 1.0]
+        storey = kit_place.storey_of(kit_place.storey_code(STOREY_H.get(st, 2.8)))
+        seed_byte = int(round(seed * 255))
+        col = kit_place.wall_colour(seed, brick, lit, 3, 0, 0, storey)     # gables and parapets
+        spec = kit_place.Spec(st, brick, seed_byte, src)
         p = shapely.geometry.polygon.orient(p, 1.0)
         c = p.centroid
         key = chunk_of(c.x, c.y)
@@ -884,47 +985,78 @@ def main():
             add_flat(get(roofs, key), "roof_flat", p, hgt)
             n_modern += 1
             continue
-        house = kind in BAY_KINDS and hgt <= 12.0
-        shop = ("shop" in t or kind in ("retail", "commercial")) and hgt < 16.0
+        house = kind in BAY_KINDS and hgt <= 14.0 and st not in ("council", "slab", "tower", "industrial", "naval")
+        shop = st == "shopfront" or (("shop" in t or kind in ("retail", "commercial")) and hgt < 16.0)
         if not shop and shop_tree is not None and hgt < 20.0:
             shop = len(shop_tree.query(p.buffer(3.0), predicate="intersects")) > 0
-        wants_bay = house and not shop and h01("bay", src) < (0.7 if made_up else 0.45)
-        bay_top = PAVE_H + (5.75 if h01("bay2", src) < 0.35 and hgt > 6.5 else 2.95)
+        wants_bay = house and not shop and h01("bay", src) < BAY_P.get(st, 0.45)
+        two_storey = h01("bay2", src) < TWO_STOREY_BAY.get(st, 0.35) and hgt > 6.5
+        bay_top = PAVE_H + (2 * storey - 0.05 if two_storey else storey + 0.15)
+        houseish = kind in HOUSEISH or made_up
         for a, b in ring_segments(p.exterior):
             dx, dz = b[0] - a[0], b[1] - a[1]
             L = math.hypot(dx, dz)
             if L < 0.05:
                 continue
             n = (dz / L, -dx / L)
-            wcol = col
-            road = facing_road(a, b, n) if L > 2.0 else None
+            u = (dx / L, dz / L)
+            party = L > 0.3 and party_wall(a, b, n, bi)
+            road = facing_road(a, b, n) if L > 2.0 and not party else None
+            wkind, bays, door_pref, cols = 3, [], None, None
             if road is not None:
                 shop_odds = {"primary": 0.55, "secondary": 0.45, "tertiary": 0.15}.get(road["t"], 0.0)
                 is_shop = shop or (made_up and h01("shop", src) < shop_odds)
                 if is_shop:
-                    wcol = [seed, brick, lit, SHOP]
+                    wkind = 1
                     n_shops += 1
-                elif wants_bay and L >= 3.2:
-                    # A Victorian bay window, so the terrace isn't a flat cliff.
-                    u = (dx / L, dz / L)
-                    bw = min(2.4, L * 0.55)
-                    sc = L * 0.62 if L >= 4.5 else L * 0.5
-                    a2 = (a[0] + u[0] * (sc - bw / 2), a[1] + u[1] * (sc - bw / 2))
-                    b2 = (a[0] + u[0] * (sc + bw / 2), a[1] + u[1] * (sc + bw / 2))
-                    fa = (a2[0] + u[0] * 0.35 + n[0] * 0.6, a2[1] + u[1] * 0.35 + n[1] * 0.6)
-                    fb = (b2[0] - u[0] * 0.35 + n[0] * 0.6, b2[1] - u[1] * 0.35 + n[1] * 0.6)
-                    bcol = [seed, brick, lit, BAY]
-                    for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
-                        ql = math.dist(q0, q1)
-                        qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
-                        add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
-                    add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
-                    n_bays += 1
+                    shops_here = max(1, int(round(L / 5.5)))
+                    cols = 2 * shops_here
+                    kit.shopfront(key, a, b, n, shops_here, seed_byte)
+                elif house and L >= 3.8:
+                    # House fronts: a long OSM outline is a terrace row, so cut it into
+                    # houses, each a door and a window (or a canted bay) wide, doors
+                    # all on the same side, like every other street in Southsea.
+                    nh = max(1, int(round(L / kit_place.UNIT.get(st, 5.0))))
+                    if nh >= 2:
+                        cols = 2 * nh
+                        off = 0 if h01("dside", src) < 0.5 else 1
+                        door_pref = (2, off)
+                        bay_cells = [2 * k + 1 - off for k in range(nh)]
+                    elif L < 7.0:
+                        cols = 2
+                        door_pref = 0 if h01("dside", src) < 0.5 else 1
+                        bay_cells = [1 - door_pref]
+                    else:
+                        cols = int(L // kit_place.WINDOW_SPACING)
+                        door_pref = int(h01("door", src) * cols)
+                        bay_cells = [door_pref + 1 if door_pref + 1 < cols else door_pref - 1]
+                    cw = L / cols
+                    bw = min(2.4, cw * 0.85)
+                    ch = 0.35 * bw / 2.4
+                    bcol = kit_place.wall_colour(seed, brick, lit, 2, 0, 0, storey)
+                    for bay_cell in (bay_cells if wants_bay and bw >= 1.6 else []):
+                        sc = (bay_cell + 0.5) * cw
+                        a2 = (a[0] + u[0] * (sc - bw / 2), a[1] + u[1] * (sc - bw / 2))
+                        b2 = (a[0] + u[0] * (sc + bw / 2), a[1] + u[1] * (sc + bw / 2))
+                        fa = (a2[0] + u[0] * ch + n[0] * 0.6, a2[1] + u[1] * ch + n[1] * 0.6)
+                        fb = (b2[0] - u[0] * ch + n[0] * 0.6, b2[1] - u[1] * ch + n[1] * 0.6)
+                        for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
+                            ql = math.dist(q0, q1)
+                            qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
+                            add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
+                        add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
+                        kit.bay(key, ((a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2), n, u, bw, bay_top, storey, spec, two_storey)
+                        bays.append((sc - bw / 2, sc + bw / 2, bay_top))
+                        n_bays += 1
                 if house and not is_shop and h01("bin", src, a) < 0.35:
                     # Wheelie bin out front.
                     bx = a[0] + dx * 0.22 + n[0] * 0.45
                     bz = a[1] + dz * 0.22 + n[1] * 0.45
                     bins.append([round(bx, 2), round(bz, 2), round(math.atan2(n[0], n[1]), 3)])
+            ncols, door_code = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
+                                          road is not None, party, houseish and hgt < 16.0, src,
+                                          bays=bays, door_pref=door_pref, cols=cols)
+            wcol = kit_place.wall_colour(seed, brick, lit, wkind, ncols, door_code, storey)
             add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[L, hgt], col=wcol)
 
         rm = get(roofs, key)
@@ -973,6 +1105,7 @@ def main():
                     fdir = (ub[0] * side, ub[1] * side)
                     add_wall_strip(rm, "roof_flat", (e0[0], e0[2]), (e1[0], e1[2]), hgt - 0.22, hgt + 0.02, fdir)
                     add_wall_strip(rm, "roof_flat", (e1[0], e1[2]), (e0[0], e0[2]), hgt - 0.22, hgt + 0.02, (-fdir[0], -fdir[1]))
+                    kit.gutter(key, (e0[0], e0[2]), (e1[0], e1[2]), hgt + 0.02, fdir)
                     # gable end, in wall material, with no windows (uv1.y = hgt)
                     tri = np.array([P(side * ha, -hb, hgt), P(side * ha, hb, hgt), P(side * ha, 0, hgt + rise)])
                     gn = np.tile([ua[0] * side, 0.0, ua[1] * side], (3, 1))
@@ -983,8 +1116,7 @@ def main():
                 for side in (-1.0, 1.0):
                     if h01("ch", src, side) < 0.75 and ha > 1.2:
                         cxz = P(side * (ha - 0.4), 0.0, 0.0)
-                        chimneys.append([round(cxz[0], 2), round(cxz[2], 2), round(hgt + rise - 0.8, 2),
-                                         round(hgt + rise + 0.9, 2), round(math.atan2(ua[0], ua[1]), 3)])
+                        kit.chimney(key, cxz[0], cxz[2], hgt + rise - 0.8, ua, src, side)
                         n_chimneys += 1
                 n_pitched += 1
         if not pitched:
@@ -1004,17 +1136,46 @@ def main():
     print(f"{n_modern} Gunwharf buildings")
     print(f"{n_pitched} pitched roofs, {n_chimneys} chimneys, {n_bays} bay windows, {n_shops} shopfronts, {len(bins)} bins")
 
-    # ---- write the glb
-    meshes = {}
-    for (ix, iz), m in sorted(ground.items()):
-        meshes[f"ground_{ix}_{iz}-col"] = m
-    for (ix, iz), m in sorted(walls.items()):
-        meshes[f"walls_{ix}_{iz}-col"] = m
-    for (ix, iz), m in sorted(roofs.items()):
-        meshes[f"roofs_{ix}_{iz}"] = m
-    os.makedirs(os.path.join(out_dir, "assets", "map"), exist_ok=True)
-    write_glb(os.path.join(out_dir, "assets", "map", "pompey.glb"), meshes,
-              ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof", "roof_flat", "modern"])
+    # ---- write the tiles: one glTF binary per CHUNK square, streamed by the game.
+    # Node names ending "-col" get trimesh collision when the game loads them.
+    tile_dir = os.path.join(out_dir, "assets", "map", "tiles")
+    os.makedirs(tile_dir, exist_ok=True)
+    for old_tile in glob.glob(os.path.join(tile_dir, "*.tile")):
+        os.remove(old_tile)
+    materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof",
+                 "roof_flat", "modern", "floor"]
+    tile_list, total = [], 0
+    for key in sorted(set(ground) | set(walls) | set(roofs)):
+        ix, iz = key
+        meshes = {}
+        if key in ground:
+            meshes["ground-col"] = ground[key]
+        if key in walls:
+            meshes["walls-col"] = walls[key]
+        if key in roofs:
+            meshes["roofs"] = roofs[key]
+        if all(m.empty() for m in meshes.values()):
+            continue
+        path = os.path.join(tile_dir, f"{ix}_{iz}.tile")
+        write_glb(path, meshes, materials)
+        gzip_in_place(path)
+        total += os.path.getsize(path)
+        tile_list.append([ix, iz])
+    # The island's ground in one piece, collision only, always loaded: things far from
+    # you (a parked car, the other character) need something to stand on while their
+    # tile isn't. Flat at road level.
+    floor = Mesh()
+    for q in polys_of(land_all.simplify(1.5).buffer(0)):
+        if q.area > 20.0:
+            add_flat(floor, "floor", q, -0.01)
+    write_glb(os.path.join(tile_dir, "floor.tile"), {"floor-colonly": floor}, materials)
+    gzip_in_place(os.path.join(tile_dir, "floor.tile"))
+    print(f"{len(tile_list)} tiles, {total / 1e6:.1f} MB")
+    for old_kit in glob.glob(os.path.join(tile_dir, "*.kit")):
+        os.remove(old_kit)
+    kit_bytes = kit.write(tile_dir, (x0, z0), CHUNK)
+    print(f"house kit: {sum(kit.counts.values())} parts, {kit_bytes / 1e6:.1f} MB:",
+          dict(sorted(kit.counts.items(), key=lambda kv: -kv[1])))
 
     # ---- minimap picture, GTA radar style
     draw_minimap(os.path.join(out_dir, "assets", "map", "pompey_minimap.png"), (x0, z0, x1, z1), [
@@ -1065,6 +1226,7 @@ def main():
 
     # ---- street lamps
     lamps, grid = [], {}
+    land_p = shapely.prepared.prep(land)
     bld_tree = shapely.STRtree([p for _, p, _ in buildings] + special_polys)
     road_prep = shapely.prepared.prep(road_surface)
     for r in roads:
@@ -1083,7 +1245,7 @@ def main():
             pt = Point(lx, lz)
             cell = (int(lx // 10), int(lz // 10))
             near = any(math.dist((lx, lz), o) < 14 for dx in (-1, 0, 1) for dz in (-1, 0, 1) for o in grid.get((cell[0] + dx, cell[1] + dz), []))
-            if not near and not road_prep.contains(pt) and land.contains(pt) and len(bld_tree.query(pt, predicate="intersects")) == 0 \
+            if not near and not road_prep.contains(pt) and land_p.contains(pt) and len(bld_tree.query(pt, predicate="intersects")) == 0 \
                     and not clear_geom.contains(pt):
                 lamps.append([round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3)])
                 grid.setdefault(cell, []).append((lx, lz))
@@ -1230,6 +1392,7 @@ def main():
     print(f"{len(piles)} pier piles, {len(pier_rails)} pier rails, {len(prom)} prom railings")
 
     # ---- street furniture: litter bins on the main roads, benches on the seafront
+    near_coast = shapely.prepared.prep(coast_geom.buffer(25.0))
     for ri, r in enumerate(roads):
         if r["t"] not in ("primary", "secondary", "tertiary") or r["line"].length < 30:
             continue
@@ -1245,12 +1408,12 @@ def main():
             nx2, nz2 = -tz * sd, tx * sd
             fx, fz = pt.x + nx2 * (r["w"] / 2 + 0.45), pt.y + nz2 * (r["w"] / 2 + 0.45)
             fp = Point(fx, fz)
-            if land.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp, predicate="intersects").size:
-                seafront = coast_geom.distance(fp) < 25.0
+            if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp, predicate="intersects").size:
+                seafront = near_coast.contains(fp)
                 kind = "bench" if seafront else "bin"
                 # Benches face the sea / road; bins just sit there.
                 furniture.append([kind, round(fx, 2), round(fz, 2), round(math.atan2(-nx2, -nz2), 3)])
-            s_ += 55.0 if not coast_geom.distance(pt) < 25.0 else 22.0
+            s_ += 55.0 if not near_coast.contains(pt) else 22.0
     print(f"{len(furniture)} bits of street furniture")
 
     # ---- POIs and landmarks
@@ -1268,11 +1431,12 @@ def main():
             landmarks["fratton_park"] = (c.x, c.y)
 
     data = {
-        "credit": "Map data (c) OpenStreetMap contributors, ODbL. Squashed to 60% horizontally.",
+        "credit": "Map data (c) OpenStreetMap contributors, ODbL. Portsea Island at real scale.",
         "squash": SQUASH, "origin": [LAT0, LON0],
         "bounds": [round(x0, 1), round(z0, 1), round(x1, 1), round(z1, 1)],
         "pave_h": PAVE_H,
         "minimap_ppm": MINIMAP_PPM,
+        "tiles": {"size": CHUNK, "x0": round(x0, 2), "z0": round(z0, 2), "list": tile_list},
         "roads": [{"t": r["t"], "w": r["w"], "n": r["n"], "p": [round(v, 2) for xy in part.coords for v in xy]}
                   for r in roads for part in lines_of(r["line"].intersection(bounds)) if part.length > 1.0],
         "graph": {"nodes": gnodes, "edges": edges},

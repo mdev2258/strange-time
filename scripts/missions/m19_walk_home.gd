@@ -23,6 +23,7 @@ func start_pos() -> Vector3:
 
 
 func run() -> void:
+    weather("rain")
     if sm.get_active() != neil:
         play_as(neil)
     if _dist(neil, locs["station_spawn"]) > 20.0:
