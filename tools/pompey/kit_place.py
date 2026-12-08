@@ -11,7 +11,10 @@ The wall colour bytes are:
   r  per-building random (0..255)
   g  128 if brick, plus the number of window columns (0 = the shader's own guess)
   b  16 * lit level (lit chance = 0.04 + 0.02 * level) + storey code (height 2.5 + 0.1 * code; 0 = 2.8 m)
-  a  64 * kind (1 shopfront, 2 bay, 3 wall) + door (0 none, 1..62 the column + 1, 63 the shader's guess)
+  a  64 * kind (1 shopfront, 2 bay, 3 wall) + door code:
+       0 none, 1..31 one door in column code - 1,
+       32..63 a door every `period` columns from column `offset` (a terrace row):
+       period = 2 + (code - 32) // 4, offset = (code - 32) % 4
 
 Instances are written per map tile as X_Z.kit: gzip of a JSON header line,
 then little-endian int16s, 8 per instance (see write()).
@@ -61,7 +64,31 @@ def storey_of(code):
     return 2.5 + 0.1 * code if code > 0 else 2.8
 
 
-def wall_colour(seed, brick, lit, kind, cols=0, door=63, storey=2.8):
+# Frontage of one house, by style: a long OSM outline is cut into houses this wide.
+UNIT = {"flat_terrace": 4.6, "bay_terrace": 5.0, "old_town": 5.0, "interwar": 6.5, "owen_villa": 7.5,
+        "large_villa": 8.0, "seafront": 6.0, "council": 5.5, "modern": 5.0, "shopfront": 5.0}
+
+
+def door_code(doors, cols):
+    """Code for the wall colour from a door spec: None, a column, or (period, offset)."""
+    if doors is None:
+        return 0
+    if isinstance(doors, tuple):
+        period, off = doors
+        return 32 + (period - 2) * 4 + off
+    return doors + 1 if doors < 31 else 0
+
+
+def door_cells(doors, cols):
+    if doors is None:
+        return set()
+    if isinstance(doors, tuple):
+        period, off = doors
+        return {c for c in range(cols) if c % period == off}
+    return {doors}
+
+
+def wall_colour(seed, brick, lit, kind, cols=0, door=0, storey=2.8):
     """The wall's vertex colour as 0..1 floats (see the module docstring)."""
     lit_q = max(0, min(15, int(round((lit - 0.04) / 0.02))))
     g = (128 if brick else 0) + max(0, min(127, cols))
@@ -128,9 +155,10 @@ class Kit:
 
     # ---- a wall
     def facade(self, key, a, b, n, hgt, storey, spec, seed_byte, brick, kind, front, party, house, src,
-               bay=None, door_pref=None, cols=None):
-        """Lay out one wall: returns (cols, door code) for wall_colour(). `bay` is
-        (u0, u1, two_storey_top) of the bay standing in front of this wall."""
+               bays=(), door_pref=None, cols=None):
+        """Lay out one wall: returns (cols, door code) for wall_colour(). `bays` are
+        (u0, u1, top) of the bays standing in front of this wall; door_pref is a
+        column or (period, offset)."""
         L = math.dist(a, b)
         u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         if cols is None:
@@ -147,12 +175,12 @@ class Kit:
                 door = int(h01("door", src, round(a[0], 1)) * cols)
             elif h01("bdoor", src, round(a[0], 1)) < (0.3 if house else 0.4):
                 door = int(h01("bdoorc", src, round(a[0], 1)) * cols)
-        if door is not None and bay is not None:
-            dc = (door + 0.5) * cw
-            if bay[0] - 0.7 < dc < bay[1] + 0.7:
-                door = None
+        if isinstance(door, int) and (door >= 31 or any(b[0] - 0.7 < (door + 0.5) * cw < b[1] + 0.7 for b in bays)):
+            door = None
+        doors = door_cells(door, cols)
+        code = door_code(door, cols)
         if party:
-            return cols, 0 if door is None else door + 1
+            return cols, code
         top = hgt - GROUND
         y1w = storey - 0.55
         p = lambda uu, y, out=0.0: (a[0] + u[0] * uu + n[0] * out, y, a[1] + u[1] * uu + n[1] * out)
@@ -164,9 +192,9 @@ class Kit:
             fy = GROUND + f * storey
             for c in range(cols):
                 uc = (c + 0.5) * cw
-                if bay is not None and bay[0] - 0.1 < uc < bay[1] + 0.1 and (f == 0 or fy < bay[2]):
-                    continue      # hidden behind the bay
-                is_door = kind == 3 and f == 0 and c == door
+                if any(b[0] - 0.1 < uc < b[1] + 0.1 and (f == 0 or fy < b[2]) for b in bays):
+                    continue      # hidden behind a bay
+                is_door = kind == 3 and f == 0 and c in doors
                 if kind == 1 and f == 0:
                     continue      # shopfront: done by shopfront()
                 if is_door:
@@ -188,29 +216,34 @@ class Kit:
                     x, y, z = p(uc, fy)
                     deep = 0.55 if spec.style == "seafront" else 1.0
                     self.put(key, spec.balcony, x, y, z, n, sx=min(1.0, cw * 0.92 / 2.4), sz=deep, colour=CONCRETE)
-        # Clutter on house fronts.
+        # Clutter on house fronts, house by house along a terrace row.
         if front and house and kind == 3 and floors >= 1:
-            if L > 2.4 and hgt < 13.0:
-                x, y, z = p(0.14, GROUND)
-                self.put(key, "downpipe", x, y, z, n, sy=max(0.5, hgt - 0.3 - GROUND))
-                x, y, z = p(0.14, hgt - 0.3)
-                self.put(key, "hopper", x, y, z, n)
-            r = h01("clut", src, round(a[0], 1))
-            if floors >= 2 and r < 0.3:
-                uu = cw if cols >= 2 else L * 0.7
-                x, y, z = p(uu, GROUND + storey + 1.75)
-                if y + 0.45 < hgt:
-                    self.put(key, "alarm_box", x, y, z, n, colour=ALARMS[int(r * 1000) % 4])
-            r2 = h01("dish", src, round(a[0], 1))
-            if r2 < (0.25 if not brick else 0.15):
-                uu = L - 0.5 if cols >= 2 else L * 0.25
-                x, y, z = p(uu, GROUND + (storey + 1.2 if floors >= 2 else 2.0))
-                self.put(key, "satellite", x, y, z, n)
-            if door is not None and h01("meter", src) < 0.3:
-                uu = (door + 0.5) * cw + (0.95 if door == 0 else -0.95)
-                x, y, z = p(uu, GROUND + 0.25)
-                self.put(key, "meter_box", x, y, z, n)
-        return cols, 0 if door is None else door + 1
+            period = door[0] if isinstance(door, tuple) else cols
+            for h in range(max(1, cols // period)):
+                u0, uw = h * period * cw, period * cw
+                hk = (src, round(a[0], 1), h)
+                if uw > 2.4 and hgt < 13.0:
+                    x, y, z = p(u0 + 0.14, GROUND)
+                    self.put(key, "downpipe", x, y, z, n, sy=max(0.5, hgt - 0.3 - GROUND))
+                    x, y, z = p(u0 + 0.14, hgt - 0.3)
+                    self.put(key, "hopper", x, y, z, n)
+                r = h01("clut", *hk)
+                if floors >= 2 and r < 0.3:
+                    uu = u0 + (cw if period >= 2 else uw * 0.7)
+                    x, y, z = p(uu, GROUND + storey + 1.75)
+                    if y + 0.45 < hgt:
+                        self.put(key, "alarm_box", x, y, z, n, colour=ALARMS[int(r * 1000) % 4])
+                r2 = h01("dish", *hk)
+                if r2 < (0.25 if not brick else 0.15):
+                    uu = u0 + (uw - 0.5 if period >= 2 else uw * 0.25)
+                    x, y, z = p(uu, GROUND + (storey + 1.2 if floors >= 2 else 2.0))
+                    self.put(key, "satellite", x, y, z, n)
+            for d in sorted(doors):
+                if h01("meter", src, d) < 0.3:
+                    uu = (d + 0.5) * cw + (0.95 if d % 2 == 0 else -0.95)
+                    x, y, z = p(uu, GROUND + 0.25)
+                    self.put(key, "meter_box", x, y, z, n)
+        return cols, code
 
     def door(self, key, p, uc, n, spec, front):
         x, y, z = p(uc, GROUND)

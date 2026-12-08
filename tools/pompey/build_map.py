@@ -1002,7 +1002,7 @@ def main():
             u = (dx / L, dz / L)
             party = L > 0.3 and party_wall(a, b, n, bi)
             road = facing_road(a, b, n) if L > 2.0 and not party else None
-            wkind, bay_info, door_pref, cols = 3, None, None, None
+            wkind, bays, door_pref, cols = 3, [], None, None
             if road is not None:
                 shop_odds = {"primary": 0.55, "secondary": 0.45, "tertiary": 0.15}.get(road["t"], 0.0)
                 is_shop = shop or (made_up and h01("shop", src) < shop_odds)
@@ -1010,34 +1010,42 @@ def main():
                     wkind = 1
                     n_shops += 1
                     kit.shopfront(key, a, b, n, kit_place.FASCIA0 + int(seed_byte * 5 + math.floor(L * 4 + 0.5)) % 6)
-                elif wants_bay and L >= 3.8:
-                    # A canted bay window on one side, the front door on the other,
-                    # like every other house in Southsea.
-                    if L < 7.0:
+                elif house and L >= 3.8:
+                    # House fronts: a long OSM outline is a terrace row, so cut it into
+                    # houses, each a door and a window (or a canted bay) wide, doors
+                    # all on the same side, like every other street in Southsea.
+                    nh = max(1, int(round(L / kit_place.UNIT.get(st, 5.0))))
+                    if nh >= 2:
+                        cols = 2 * nh
+                        off = 0 if h01("dside", src) < 0.5 else 1
+                        door_pref = (2, off)
+                        bay_cells = [2 * k + 1 - off for k in range(nh)]
+                    elif L < 7.0:
                         cols = 2
                         door_pref = 0 if h01("dside", src) < 0.5 else 1
-                        bay_cell = 1 - door_pref
+                        bay_cells = [1 - door_pref]
                     else:
                         cols = int(L // kit_place.WINDOW_SPACING)
                         door_pref = int(h01("door", src) * cols)
-                        bay_cell = door_pref + 1 if door_pref + 1 < cols else door_pref - 1
+                        bay_cells = [door_pref + 1 if door_pref + 1 < cols else door_pref - 1]
                     cw = L / cols
-                    sc = (bay_cell + 0.5) * cw
                     bw = min(2.4, cw * 0.85)
                     ch = 0.35 * bw / 2.4
-                    a2 = (a[0] + u[0] * (sc - bw / 2), a[1] + u[1] * (sc - bw / 2))
-                    b2 = (a[0] + u[0] * (sc + bw / 2), a[1] + u[1] * (sc + bw / 2))
-                    fa = (a2[0] + u[0] * ch + n[0] * 0.6, a2[1] + u[1] * ch + n[1] * 0.6)
-                    fb = (b2[0] - u[0] * ch + n[0] * 0.6, b2[1] - u[1] * ch + n[1] * 0.6)
                     bcol = kit_place.wall_colour(seed, brick, lit, 2, 0, 0, storey)
-                    for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
-                        ql = math.dist(q0, q1)
-                        qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
-                        add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
-                    add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
-                    kit.bay(key, ((a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2), n, u, bw, bay_top, storey, spec, two_storey)
-                    bay_info = (sc - bw / 2, sc + bw / 2, bay_top)
-                    n_bays += 1
+                    for bay_cell in (bay_cells if wants_bay and bw >= 1.6 else []):
+                        sc = (bay_cell + 0.5) * cw
+                        a2 = (a[0] + u[0] * (sc - bw / 2), a[1] + u[1] * (sc - bw / 2))
+                        b2 = (a[0] + u[0] * (sc + bw / 2), a[1] + u[1] * (sc + bw / 2))
+                        fa = (a2[0] + u[0] * ch + n[0] * 0.6, a2[1] + u[1] * ch + n[1] * 0.6)
+                        fb = (b2[0] - u[0] * ch + n[0] * 0.6, b2[1] - u[1] * ch + n[1] * 0.6)
+                        for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
+                            ql = math.dist(q0, q1)
+                            qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
+                            add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
+                        add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
+                        kit.bay(key, ((a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2), n, u, bw, bay_top, storey, spec, two_storey)
+                        bays.append((sc - bw / 2, sc + bw / 2, bay_top))
+                        n_bays += 1
                 if house and not is_shop and h01("bin", src, a) < 0.35:
                     # Wheelie bin out front.
                     bx = a[0] + dx * 0.22 + n[0] * 0.45
@@ -1045,7 +1053,7 @@ def main():
                     bins.append([round(bx, 2), round(bz, 2), round(math.atan2(n[0], n[1]), 3)])
             ncols, door_code = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
                                           road is not None, party, houseish and hgt < 16.0, src,
-                                          bay=bay_info, door_pref=door_pref, cols=cols)
+                                          bays=bays, door_pref=door_pref, cols=cols)
             wcol = kit_place.wall_colour(seed, brick, lit, wkind, ncols, door_code, storey)
             add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[L, hgt], col=wcol)
 
