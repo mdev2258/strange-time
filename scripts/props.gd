@@ -61,6 +61,18 @@ func _cell(x: float, z: float) -> Vector2i:
     return Vector2i(floori(x / CELL), floori(z / CELL))
 
 
+## One static body per cell, so no body holds tens of thousands of shapes (removing
+## children from a huge list is quadratic, and the island has 100,000 garden walls).
+func _body_at(bodies: Dictionary, name: String, x: float, z: float) -> StaticBody3D:
+    var c := _cell(x, z)
+    if not bodies.has(c):
+        var b := StaticBody3D.new()
+        b.name = "%s_%d_%d" % [name, c.x, c.y]
+        root.add_child(b)
+        bodies[c] = b
+    return bodies[c]
+
+
 ## One MultiMeshInstance per cell. `items` is an Array of [Transform3D, Color].
 func _instances(name: String, mesh: Mesh, mat: Material, items: Array, range_end: float, shadows := true, colours := false) -> void:
     var cells := {}
@@ -118,9 +130,7 @@ func _parked_cars(list: Array) -> void:
         return
     var models := CarScript.models()
     var kinds := {}    # model name -> {parts, shape, items (per part)}
-    var body := StaticBody3D.new()
-    body.name = "ParkedCars"
-    root.add_child(body)
+    var bodies := {}
     for c in list:
         var x: float = c[0]
         var z: float = c[1]
@@ -142,7 +152,7 @@ func _parked_cars(list: Array) -> void:
         var cs := CollisionShape3D.new()
         cs.shape = k["shape"]
         cs.transform = Transform3D(xf.basis, xf * (k["shape_at"] as Vector3))
-        body.add_child(cs)
+        _body_at(bodies, "ParkedCars", x, z).add_child(cs)
         _parked.append([xf.origin, xf, name, paint, cs, []])
     for name in kinds:
         var k: Dictionary = kinds[name]
@@ -274,9 +284,7 @@ func _trees(list: Array) -> void:
     var leaves := _mat(Color(0.75, 0.85, 0.7), 0.95, 0.0, true)
     var trunks: Array = []
     var crowns: Array = []
-    var body := StaticBody3D.new()
-    body.name = "TreeTrunks"
-    root.add_child(body)
+    var bodies := {}
     var shape := CylinderShape3D.new()
     shape.radius = 0.25
     shape.height = 4.0
@@ -296,7 +304,7 @@ func _trees(list: Array) -> void:
         var cs := CollisionShape3D.new()
         cs.shape = shape
         cs.position = p + Vector3.UP * 2.0
-        body.add_child(cs)
+        _body_at(bodies, "TreeTrunks", p.x, p.z).add_child(cs)
     _instances("Trunks", trunk_mesh, bark, trunks, 500.0)
     _instances("Crowns", blob, leaves, crowns, 700.0, true, true)
 
@@ -329,9 +337,7 @@ func _garden_walls(list: Array, brick: Material) -> void:
     var walls: Array = []
     var copings: Array = []
     var hedges: Array = []
-    var body := StaticBody3D.new()
-    body.name = "GardenWalls"
-    root.add_child(body)
+    var bodies := {}
     for i in range(list.size()):
         var w: Array = list[i]
         var b := Basis(Vector3.UP, float(w[2]))
@@ -352,7 +358,7 @@ func _garden_walls(list: Array, brick: Material) -> void:
         shape.size = size
         cs.shape = shape
         cs.transform = Transform3D(b, p + Vector3.UP * size.y * 0.5)
-        body.add_child(cs)
+        _body_at(bodies, "GardenWalls", p.x, p.z).add_child(cs)
     var unit := _box_mesh(Vector3.ONE)
     _instances("GardenWalls", unit, brick, walls, 160.0)
     _instances("Copings", unit, _mat(Color(0.6, 0.58, 0.54), 0.85), copings, 160.0, false)
