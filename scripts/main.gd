@@ -16,6 +16,7 @@ const Runner := preload("res://scripts/missions/runner.gd")
 const Story := preload("res://scripts/story.gd")
 const WantedManager := preload("res://scripts/wanted_manager.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
+const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
@@ -88,6 +89,14 @@ func _ready() -> void:
     switcher.name = "SwitchManager"
     add_child(switcher)
     switcher.start([neil, kane], rig, hud, 0)
+
+    # The flats' front doors: in and out of the interiors under the houses.
+    var doors = Doors.new()
+    doors.name = "Doors"
+    add_child(doors)
+    doors.setup(self)
+    for l in locs.get("door_links", []):
+        doors.add(l[0], l[1], l[2], l[3], l[4], l[5])
 
     neil.hurt.connect(_on_hurt)
     kane.hurt.connect(_on_hurt)

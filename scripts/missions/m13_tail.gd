@@ -63,9 +63,8 @@ func run() -> void:
     hud.set_status("")
     blue.stop_autopilot()
     lou.exit_vehicle()
-    var walmer: Transform3D = locs["walmer_xf"]
-    var kev = spawn_ped("Kev", walmer * Vector3(-4.0, 0.3, -1.0), false, Color(0.5, 0.45, 0.3))
-    lou.walk_to(walmer * Vector3(-3.0, 0.3, -1.3))
+    var kev = spawn_ped("Kev", locs["walmer_out"] * Vector3(-4.0, 0.3, -1.0), false, Color(0.5, 0.45, 0.3))
+    lou.walk_to(locs["walmer_out"] * Vector3(-3.0, 0.3, -1.3))
     await until(func(): return _dist(kane, lou) < 30.0 and kane.vehicle == null, "Get out and get a look at her.", kane, lou,
             func(): kane.teleport(lou.global_position + Vector3(12, 0.3, 0)))
     await line("A woman. She goes up to Kev's door. Something about the flood.", 4.0)

@@ -54,6 +54,7 @@ const GroundShader := preload("res://shaders/ground.gdshader")
 const RevealShader := preload("res://shaders/reveal.gdshader")
 const WindowShader := preload("res://shaders/window.gdshader")
 const FoliageShader := preload("res://shaders/foliage.gdshader")
+const INTERIOR_Y := -20.0         # the flats' floors, under their houses (scripts/doors.gd)
 const RoofShader := preload("res://shaders/roof.gdshader")
 const WeatheredShader := preload("res://shaders/weathered.gdshader")
 
@@ -77,6 +78,7 @@ const IRON := Color(0.12, 0.12, 0.13)
 var root: Node3D
 var rng := RandomNumberGenerator.new()
 var locations := {}
+var door_links: Array = []      # [key, label, outside spot, yaw, inside spot, yaw]
 var environment: Environment
 
 var _mats := {}
@@ -122,6 +124,7 @@ func build(parent: Node3D) -> Dictionary:
     _flush_batches()
 
     locations["environment"] = environment
+    locations["door_links"] = door_links
     return locations
 
 
@@ -138,6 +141,11 @@ func _map() -> void:
         ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"], _kit_materials())
     locations["streamer"] = streamer
     locations["map_materials"] = map_mats
+    # No pockets to fill them: don't cut the holes, keep the painted windows.
+    if streamer.kit == null or not streamer.kit.has_pockets():
+        for m in map_mats.values():
+            if m is ShaderMaterial and (m as ShaderMaterial).shader == BuildingShader:
+                (m as ShaderMaterial).set_shader_parameter("cut_dist", 0.0)
     locations["origin_ll"] = PompeyMap.data.get("origin", [50.791, -1.084])
 
 
@@ -503,34 +511,51 @@ func _prism(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
     parent.add_child(mi)
 
 
+## The story flats are real houses on the street, built by the kit like their
+## neighbours. The flat itself is 20 m underneath, behind the front door
+## (scripts/doors.gd). Returns [the flat's transform, the street outside's]:
+## both have local +Z running into the house and the front door at (-2.5, 0, 0),
+## so the missions' "xf * Vector3(...)" spots mean the same in either.
+func _home(key: String, label: String, messy: bool) -> Array:
+    var p := PompeyMap.plot(key)
+    var rot := float(p["rot"])
+    var b := Basis(Vector3.UP, rot)
+    var door: Vector3
+    if p.has("door"):
+        door = Vector3(p["door"][0], maxf(float(p.get("door_y", 0.0)), PompeyMap.pave_h()), p["door"][1])
+    else:
+        door = PompeyMap.plot_transform(key) * Vector3(-2.5, 0.0, 0.0)   # old map data
+    var to_door := b * Vector3(-2.5, 0.0, 0.0)
+    var out := Transform3D(b, door - to_door)
+    var flat := _flat(Vector3(door.x, INTERIOR_Y, door.z) - to_door, rot, messy)
+    # Standing just outside facing the street, and just inside facing in.
+    door_links.append([key, label, out * Vector3(-2.5, 0.1, -0.9), rot, flat.transform * Vector3(-2.5, 0.1, 0.9), rot + PI])
+    return [flat.transform, out]
+
+
 func _neil_home() -> void:
     var key := "neil_flat"
-    var flat := _flat(PompeyMap.plot_transform(key).origin, float(PompeyMap.plot(key)["rot"]), false)
-    locations["neil_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
-    locations["walmer_xf"] = flat.transform
+    var xfs := _home(key, "Flat 2B", false)
+    locations["neil_spawn"] = xfs[0] * Vector3(-1.5, 0.3, 2.0)
+    locations["walmer_xf"] = xfs[0]
+    locations["walmer_out"] = xfs[1]
     # His car, parked at the kerb out front.
     var kerb := _kerb(key)
     var along := float(PompeyMap.plot(key)["kerb_rot"])
     locations["car_spawn"] = kerb + Vector3.UP * 0.7
     locations["car_rot"] = along
     locations["home_parking"] = kerb
-    _street_sign_local(flat, "WALMER ROAD", Vector3(5.5, 0.0, -1.0))
 
 
 func _kane_home() -> void:
     var key := "kane_flat"
-    var flat := _flat(PompeyMap.plot_transform(key).origin, float(PompeyMap.plot(key)["rot"]), true)
-    locations["kane_spawn"] = flat.transform * Vector3(-1.5, 0.3, 2.0)
-    locations["napier_xf"] = flat.transform
+    var xfs := _home(key, "Flat 2B", true)
+    locations["kane_spawn"] = xfs[0] * Vector3(-1.5, 0.3, 2.0)
+    locations["napier_xf"] = xfs[0]
+    locations["napier_out"] = xfs[1]
     var kerb := _kerb(key)
     locations["napier_parking"] = kerb + Vector3.UP * 0.7
     locations["napier_parking_rot"] = float(PompeyMap.plot(key)["kerb_rot"])
-    _street_sign_local(flat, "NAPIER ROAD", Vector3(-6.0, 0.0, -1.0))
-
-
-func _street_sign_local(parent: Node3D, text: String, local_pos: Vector3) -> void:
-    var xf := parent.transform
-    _street_sign(text, xf * local_pos, parent.rotation.y + PI)
 
 
 func _pub() -> void:
@@ -965,10 +990,16 @@ func _flat(origin: Vector3, rot_y: float, messy: bool) -> Node3D:
     _box(Vector3(right_start + right_w * 0.5, H * 0.5, T * 0.5), Vector3(right_w, H, T), wall, true, false, flat, 0.0, wall_mat)
     _box(Vector3(door_x, H - 0.4, T * 0.5), Vector3(door_w, 0.8, T), wall, true, false, flat, 0.0, wall_mat)
     _box(Vector3(0.0, H + 0.1, D * 0.5), Vector3(W + 0.4, 0.2, D + 0.4), Color(0.22, 0.22, 0.24), true, false, flat)
-    # Front window: frame + warm glow.
-    _box(Vector3(2.2, 1.6, -0.02), Vector3(2.2, 1.4, 0.05), WHITE_PAINT, false, false, flat)
-    _box(Vector3(2.2, 1.6, -0.05), Vector3(2.0, 1.2, 0.04), Color(1.0, 0.78, 0.5), false, true, flat)
-    _sign("FLAT 2B", Vector3(door_x, 2.45, -0.06), PI, Color(0.9, 0.9, 0.85), 22, flat)
+    # The front door, shut (it's the way out: scripts/doors.gd), and the mat.
+    var leaf := _box(Vector3(door_x, 1.1, T * 0.7), Vector3(door_w - 0.04, 2.2, 0.06), Color(0.32, 0.12, 0.1), true, false, flat)
+    for py in [0.55, 1.5]:
+        _box(Vector3(0.0, py, 0.035), Vector3(door_w - 0.5, 0.7, 0.02), Color(0.28, 0.1, 0.08), false, false, leaf)
+    _box(Vector3(0.55, 0.0, 0.05), Vector3(0.05, 0.12, 0.06), Color(0.7, 0.62, 0.35), false, false, leaf)   # handle
+    _box(Vector3(0.0, 0.25, 0.05), Vector3(0.3, 0.05, 0.03), Color(0.7, 0.62, 0.35), false, false, leaf)   # letterbox
+    _box(Vector3(door_x, 0.11, 0.65), Vector3(0.9, 0.012, 0.55), Color(0.3, 0.24, 0.16), false, false, flat)
+    # Front window from inside: frame and net curtains.
+    _box(Vector3(2.2, 1.6, T + 0.02), Vector3(2.2, 1.4, 0.05), WHITE_PAINT, false, false, flat)
+    _box(Vector3(2.2, 1.6, T + 0.05), Vector3(2.0, 1.2, 0.02), Color(0.78, 0.78, 0.74), false, false, flat)
 
     # Furniture. Identical positions in both flats.
     _box(Vector3(-3.0, 0.35, 5.8), Vector3(1.4, 0.5, 2.0), Color(0.5, 0.5, 0.62), true, false, flat)       # bed

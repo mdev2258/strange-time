@@ -14,16 +14,15 @@ func _init() -> void:
 
 
 func start_pos() -> Vector3:
-    return locs["walmer_xf"] * Vector3(-2.5, 0.3, -1.6)
+    return locs["walmer_out"] * Vector3(-2.5, 0.3, -1.6)
 
 
 func run() -> void:
-    var walmer: Transform3D = locs["walmer_xf"]
     var napier: Transform3D = locs["napier_xf"]
     play_as(neil)
     sm.set_mode(sm.Mode.BUDDY)
     kane.set_present(true)
-    place(kane, walmer * Vector3(4.0, 0.3, -4.0))
+    place(kane, locs["walmer_out"] * Vector3(4.0, 0.3, -4.0))
     kane.leader = null
     kane.goal = neil.global_position + Vector3(1.0, 0, 0.5)
     await wait(2.5)
@@ -59,7 +58,7 @@ func run() -> void:
                 it.inspect(neil))
     await line("Kane: \"Make yourself at home. I've got errands.\"", 3.5)
     kane.leader = null
-    kane.goal = napier * Vector3(-2.5, 0.3, -6.0)
+    kane.goal = locs["napier_out"] * Vector3(-2.5, 0.3, -6.0)
     await wait(3.0)
     sm.set_mode(sm.Mode.SKY)
     kane.goal = null

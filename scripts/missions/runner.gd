@@ -20,6 +20,7 @@ const PompeyMap := preload("res://scripts/pompey_map.gd")
 const Personalities := preload("res://scripts/personalities.gd")
 const Npc := preload("res://scripts/npc.gd")
 const Humanoid := preload("res://scripts/humanoid.gd")
+const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
 
 const MISSIONS := [
@@ -153,6 +154,9 @@ func _show_objective() -> void:
     var m = current
     var active = sm.get_active()
     var target = _resolve(m.obj_target)
+    # Inside and out: point at the front door first.
+    if target != null and Doors.current != null:
+        target = Doors.current.route(_follow_pos(active), target)
     if m.obj_who != null and active != m.obj_who:
         var can: bool = sm.can_switch and (sm.mode == sm.Mode.BUDDY or sm.mode == sm.Mode.SKY) and m.obj_who.present
         hud.set_objective("Switch to %s  [Tab]" % m.obj_who.display_name if can else m.obj_text)
@@ -165,7 +169,7 @@ func _show_objective() -> void:
         if d > 12.0:
             text += "\n%d m" % (int(d / 5.0) * 5)
         _marker.visible = true
-        _marker.global_position = Vector3(target.x, 0.0, target.z)
+        _marker.global_position = Vector3(target.x, Doors.INSIDE_Y - 12.0 if Doors.is_inside(target) else 0.0, target.z)
         hud.set_waypoint(target)
     else:
         _marker.visible = false
@@ -206,6 +210,8 @@ func _free_roam() -> void:
         var name_text: String = m.title if not m.is_job else "Odd job: " + m.title
         blips.append([at, col, m.letter, name_text])
         var d := _flat_dist(here, at)
+        if Doors.is_inside(here) != Doors.is_inside(at):
+            d = INF                # it's outside the front door, not under your feet
         if d < nearest_d:
             nearest = m
             nearest_d = d

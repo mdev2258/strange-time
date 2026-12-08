@@ -64,9 +64,9 @@ var _focus := Vector3.ZERO
 
 
 func setup(mats: Dictionary) -> bool:
-    if not ResourceLoader.exists(KIT_SCENE):
+    var scene := _load_kit()
+    if scene == null:
         return false
-    var scene := (load(KIT_SCENE) as PackedScene).instantiate()
     for mi in scene.find_children("*", "MeshInstance3D", true, false):
         var mesh: Mesh = (mi as MeshInstance3D).mesh
         for i in range(mesh.get_surface_count()):
@@ -76,7 +76,31 @@ func setup(mats: Dictionary) -> bool:
                 mesh.surface_set_material(i, mats[key])
         _meshes[String(mi.name)] = mesh
     scene.free()
+    if not has_pockets():
+        push_warning("House kit has no window pockets (pk_*): walls won't cut holes.")
     return not _meshes.is_empty()
+
+
+## The kit straight from the .glb, not Godot's imported copy: that's only
+## refreshed when the editor rescans, and a stale one (from before a part
+## existed) left every window a see-through hole. The import is the fallback
+## (an exported game has no raw .glb).
+func _load_kit() -> Node:
+    if FileAccess.file_exists(KIT_SCENE):
+        var doc := GLTFDocument.new()
+        var state := GLTFState.new()
+        if doc.append_from_file(KIT_SCENE, state) == OK:
+            var scene := doc.generate_scene(state)
+            if scene != null:
+                return scene
+    if ResourceLoader.exists(KIT_SCENE):
+        return (load(KIT_SCENE) as PackedScene).instantiate()
+    return null
+
+
+## Window and door pockets to fill the holes the wall shader cuts.
+func has_pockets() -> bool:
+    return _meshes.has("pk_sash_L0") and _meshes.has("pk_upvc_L0") and _meshes.has("pk_door_vic_L0")
 
 
 ## A map tile arrived. `kit` is what map_streamer read from its X_Z.kit.

@@ -403,7 +403,11 @@ def main():
     road_tree = shapely.STRtree([r["line"] for r in roads])
 
     # ---- story plots: bulldoze a bit of Pompey for our own buildings
-    plots, clear = {}, []
+    plots, clear, plot_roads = {}, [], {}
+    # The flats are real houses on the street: nothing's bulldozed, and once the
+    # kit has put the front doors in, the nearest one becomes the way in (an
+    # interior below ground, through a door teleport).
+    REAL_PLOTS = ("neil_flat", "kane_flat")
 
     def pick_road(lat, lon, types, name=None):
         x, z = proj(lon, lat)
@@ -449,6 +453,7 @@ def main():
             corners.append((ox + lx * math.cos(rot) + lz * math.sin(rot), oz - lx * math.sin(rot) + lz * math.cos(rot)))
         clear.append(Polygon(corners))
         kerb = r["w"] / 2 - 1.1
+        plot_roads[key] = r
         plots[key] = {
             "x": round(ox, 2), "z": round(oz, 2), "rot": round(rot, 4), "w": width, "d": depth,
             "road": r["n"], "road_w": r["w"],
@@ -459,7 +464,9 @@ def main():
 
     res = ("residential", "unclassified", "living_street")
     make_plot("neil_flat", 50.7982, -1.0688, res, 9.0, 7.0)
+    clear.pop()
     make_plot("kane_flat", 50.7852, -1.0800, res, 9.0, 7.0)
+    clear.pop()
     make_plot("pub", 50.7857, -1.0735, ("tertiary", "secondary", "residential", "unclassified"), 16.0, 12.0, name="Albert Road")
     make_plot("shop", 50.7990, -1.0788, ("primary", "secondary", "tertiary", "residential"), 10.0, 12.0, name="Fratton Road")
     make_plot("police", 50.7958, -1.0905, ("primary", "secondary", "tertiary", "trunk"), 18.0, 12.0, name="Winston Churchill Avenue")
@@ -1453,6 +1460,32 @@ def main():
     # ---- the house kit, now everything's been placed
     for old_kit in glob.glob(os.path.join(tile_dir, "*.kit")):
         os.remove(old_kit)
+    # ---- the story flats' front doors: the nearest real door facing the plot's road
+    for key in REAL_PLOTS:
+        pl, r = plots[key], plot_roads[key]
+        best, bd = None, 1e18
+        for dx, dz, nx, nz, dy in kit.doors:
+            near = r["line"].interpolate(r["line"].project(Point(dx, dz)))
+            to_road = (near.x - dx, near.y - dz)
+            tl = math.hypot(*to_road) or 1.0
+            if (nx * to_road[0] + nz * to_road[1]) / tl < 0.8 or tl > r["w"] / 2 + PAVE_W + 4.0:
+                continue      # a back or side door, or not on this road
+            d = math.hypot(dx - pl["x"], dz - pl["z"])
+            if d < bd:
+                best, bd = (dx, dz, nx, nz, dy), d
+        if best is None:
+            print(f"WARNING: no front door near {key}")
+            continue
+        dx, dz, nx, nz, dy = best
+        # The car still parks at the plot's own kerb spot (kept clear of parked cars).
+        pl.update({
+            "door": [round(dx, 2), round(dz, 2)], "door_y": round(dy, 2),
+            "door_n": [round(nx, 4), round(nz, 4)],
+            "rot": round(math.atan2(-nx, -nz), 4),     # local +Z into the house
+            "x": round(dx, 2), "z": round(dz, 2),
+        })
+        print(f"{key}: front door at ({dx:.1f}, {dz:.1f}), {bd:.1f} m from the plot")
+
     kit_bytes = kit.write(tile_dir, (x0, z0), CHUNK)
     print(f"house kit: {sum(kit.counts.values())} parts, {kit_bytes / 1e6:.1f} MB:",
           dict(sorted(kit.counts.items(), key=lambda kv: -kv[1])))

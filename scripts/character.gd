@@ -11,6 +11,7 @@ extends CharacterBody3D
 
 const Humanoid := preload("res://scripts/humanoid.gd")
 const Props := preload("res://scripts/props.gd")
+const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
 
 signal knocked_out(who)
@@ -227,6 +228,14 @@ func _think(delta: float) -> Array:
     _ai_punch = maxf(_ai_punch - delta, 0.0)
     if goal != null:
         var to: Vector3 = goal - global_position
+        # Indoors and out are different places: through the front door first.
+        if Doors.current != null and Doors.is_inside(goal) != Doors.is_inside(global_position):
+            var via: Vector3 = Doors.current.route(global_position, goal)
+            if global_position.distance_to(via) < 0.9 and Doors.current.pass_through(self):
+                return [Vector3.ZERO, 0.0]
+            to = via - global_position
+            to.y = 0.0
+            return [to.normalized(), sprint_speed if goal_run else walk_speed * 1.2]
         to.y = 0.0
         if to.length() < 0.6:
             goal = null
@@ -265,7 +274,7 @@ func _think(delta: float) -> Array:
     var spot := lead_pos + _flat(right).normalized() * 1.3
     var to_spot := _flat(spot - global_position)
     var far := to_spot.length()
-    if far > 60.0:
+    if far > 60.0 or Doors.is_inside(lead_pos) != Doors.is_inside(global_position):
         teleport(lead_pos - _flat(leader._visual.global_basis.z).normalized() * -2.5)
         return [Vector3.ZERO, 0.0]
     if far < 0.8:
@@ -382,7 +391,7 @@ func _interact() -> void:
     var thing = null
     var thing_d := 2.0
     for t in get_tree().get_nodes_in_group("inspectables"):
-        if not t.visible:
+        if not t.visible or absf(t.global_position.y - global_position.y) > 4.0:
             continue
         var d := _flat(t.global_position - global_position).length()
         if d < thing_d:
@@ -390,6 +399,8 @@ func _interact() -> void:
             thing_d = d
     if thing != null:
         thing.inspect(self)
+        return
+    if Doors.current != null and Doors.current.use(self):
         return
     var best = null
     var best_d := 3.8

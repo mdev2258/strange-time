@@ -18,7 +18,7 @@ func _init() -> void:
 
 
 func start_pos() -> Vector3:
-    return locs["napier_xf"] * Vector3(-2.5, 0.3, -1.8)
+    return locs["napier_out"] * Vector3(-2.5, 0.3, -1.8)
 
 
 func run() -> void:
