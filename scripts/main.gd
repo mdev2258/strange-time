@@ -17,6 +17,7 @@ const Story := preload("res://scripts/story.gd")
 const WantedManager := preload("res://scripts/wanted_manager.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const Doors := preload("res://scripts/doors.gd")
+const Audio := preload("res://scripts/audio.gd")
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 
@@ -37,6 +38,7 @@ var police_car = null
 var wanted = null
 var environment: Environment
 var sky = null
+var audio = null
 var high_graphics := true
 var _ped_rng := RandomNumberGenerator.new()
 var _ped_timer := 0.0
@@ -111,6 +113,11 @@ func _ready() -> void:
     missions.name = "Missions"
     add_child(missions)
     missions.start(self, story)
+
+    audio = Audio.new()
+    audio.name = "Audio"
+    add_child(audio)
+    audio.setup(self)
 
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

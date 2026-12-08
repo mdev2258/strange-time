@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const Humanoid := preload("res://scripts/humanoid.gd")
 const NpcUtil := preload("res://scripts/npc_util.gd")
+const Audio := preload("res://scripts/audio.gd")
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 
 enum State { WALK, FLEE, DOWN }
@@ -150,6 +151,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     health -= damage
     velocity += from_dir * 5.0 + Vector3.UP * 2.0
     Humanoid.hit(_parts)
+    Audio.play("hit", global_position + Vector3.UP)
     # One assault, however many punches it takes.
     if not has_meta("assaulted"):
         set_meta("assaulted", true)
@@ -168,6 +170,7 @@ func panic(from: Vector3) -> void:
 
 func _hit_by_car(car) -> void:
     var car_vel: Vector3 = car.linear_velocity
+    Audio.play("crash_small", global_position, -4.0, 1.2)
     velocity = car_vel * 0.7 + Vector3.UP * 4.0
     _knock_down(18.0)
     if car.driver != null:
@@ -186,6 +189,7 @@ func _knock_down(seconds: float) -> void:
     _state_time = seconds
     remove_from_group("damageable")
     Humanoid.knock_down(_parts)
+    Audio.play("fall", global_position)
 
 
 func _get_up() -> void:
