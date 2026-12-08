@@ -33,6 +33,15 @@ All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but th
 | Roofs | [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) | Rob Tuytel |
 | Parks, the Common | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
 | Shingle beach | [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) | Amal Kumar |
+| London stock brick | [Brick Wall 02](https://polyhaven.com/a/brick_wall_02) | Dimitrios Savva |
+| Old sooty brick | [Red Bricks 04](https://polyhaven.com/a/red_bricks_04) | Rob Tuytel |
+| Stained render | [Grey Plaster 03](https://polyhaven.com/a/grey_plaster_03) | Rob Tuytel |
+| Road patches, tarmac pavements | [Asphalt 06](https://polyhaven.com/a/asphalt_06) | Jan Martens |
+| Slab pavements | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) | Charlotte Baglioni |
+| Stains on the ground | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | Rob Tuytel |
+| Kerbs | [Brushed Concrete](https://polyhaven.com/a/brushed_concrete) | Dario Barresi, Dimitrios Savva |
+| Concrete roof tiles | [Grey Roof Tiles](https://polyhaven.com/a/grey_roof_tiles) | Rob Tuytel |
+| Clay roof tiles | [Roof 07](https://polyhaven.com/a/roof_07) | Rob Tuytel |
 
 ## People: MakeHuman (CC0)
 - Bodies, skins, hair, eyes and clothes from the [MakeHuman](https://www.makehumancommunity.org)

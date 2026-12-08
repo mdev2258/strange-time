@@ -32,11 +32,27 @@ const TEX_PAVING := "concrete_pavement_02"
 const TEX_ROOF := "roof_slates_03"
 const TEX_GRASS := "leafy_grass"
 const TEX_SHINGLE := "dry_river_pebbles"
+# The rest of the grime set (tools/fetch_textures.py downloads them all).
+const TEX_BRICK2 := "brick_wall_02"
+const TEX_BRICK3 := "red_bricks_04"
+const TEX_RENDER_DIRTY := "grey_plaster_03"
+const TEX_TARMAC := "asphalt_06"
+const TEX_SLABS := "concrete_pavement"
+const TEX_STAINS := "dirty_concrete"
+const TEX_KERB := "brushed_concrete"
+const TEX_ROOF_TILES := "grey_roof_tiles"
+const TEX_ROOF_CLAY := "roof_07"
 const TEX_SIZES := {
     "red_brick_03": 1.0, "plastered_wall_02": 2.23, "asphalt_02": 3.0,
     "concrete_pavement_02": 1.8, "roof_slates_03": 3.0,
     "leafy_grass": 2.0, "dry_river_pebbles": 1.2,
+    "brick_wall_02": 2.0, "red_bricks_04": 2.5, "grey_plaster_03": 1.0,
+    "asphalt_06": 3.0, "concrete_pavement": 1.8, "dirty_concrete": 3.0,
+    "brushed_concrete": 2.5, "grey_roof_tiles": 3.0, "roof_07": 2.0,
 }
+const GroundShader := preload("res://shaders/ground.gdshader")
+const RoofShader := preload("res://shaders/roof.gdshader")
+const WeatheredShader := preload("res://shaders/weathered.gdshader")
 
 const SEA_LEVEL := -0.55
 const SEA_FLOOR := -1.7
@@ -87,7 +103,7 @@ func build(parent: Node3D) -> Dictionary:
     _sea()
     _map_edges()
     _street_lamps()
-    Props.new().build(root, PompeyMap.data, _tex_mat(TEX_BRICK, Color(0.9, 0.85, 0.82)))
+    Props.new().build(root, PompeyMap.data, _weathered(Color(0.9, 0.85, 0.82), TEX_BRICK, 0.9, 0.9))
     _spinnaker(PompeyMap.v2(PompeyMap.data["landmarks"]["spinnaker"]))
     Landmarks.new(self).build()
     _isle_of_wight()
@@ -137,6 +153,9 @@ func _map_materials() -> Dictionary:
     road.set_shader_parameter("asphalt_rough", load(_tex_path(TEX_ASPHALT, "rough")))
     road.set_shader_parameter("tile_size", TEX_SIZES[TEX_ASPHALT])
     road.set_shader_parameter("puddle_noise", _noise_texture(0.035))
+    road.set_shader_parameter("patch_albedo", _tex(TEX_TARMAC, "diff"))
+    road.set_shader_parameter("patch_normal", _tex(TEX_TARMAC, "nor_gl"))
+    road.set_shader_parameter("patch_size", TEX_SIZES[TEX_TARMAC])
 
     var walls := ShaderMaterial.new()
     walls.shader = BuildingShader
@@ -147,6 +166,23 @@ func _map_materials() -> Dictionary:
     walls.set_shader_parameter("brick_size", TEX_SIZES[TEX_BRICK])
     walls.set_shader_parameter("render_size", TEX_SIZES[TEX_RENDER])
     walls.set_shader_parameter("ground", _pave_h)
+    walls.set_shader_parameter("brick2_albedo", _tex(TEX_BRICK2, "diff"))
+    walls.set_shader_parameter("brick2_normal", _tex(TEX_BRICK2, "nor_gl"))
+    walls.set_shader_parameter("brick2_size", TEX_SIZES[TEX_BRICK2])
+    walls.set_shader_parameter("brick3_albedo", _tex(TEX_BRICK3, "diff"))
+    walls.set_shader_parameter("brick3_normal", _tex(TEX_BRICK3, "nor_gl"))
+    walls.set_shader_parameter("brick3_size", TEX_SIZES[TEX_BRICK3])
+    walls.set_shader_parameter("dirty_albedo", _tex(TEX_RENDER_DIRTY, "diff"))
+    walls.set_shader_parameter("dirty_size", TEX_SIZES[TEX_RENDER_DIRTY])
+
+    var pave := _ground_mat(0)
+    var kerb := _ground_mat(1)
+    var roof := ShaderMaterial.new()
+    roof.shader = RoofShader
+    for pair in [["slate", TEX_ROOF], ["tile", TEX_ROOF_TILES], ["clay", TEX_ROOF_CLAY]]:
+        roof.set_shader_parameter(pair[0] + "_albedo", _tex(pair[1], "diff"))
+        roof.set_shader_parameter(pair[0] + "_normal", _tex(pair[1], "nor_gl"))
+        roof.set_shader_parameter(pair[0] + "_size", TEX_SIZES[pair[1]])
 
     var modern := ShaderMaterial.new()
     modern.shader = ModernShader
@@ -158,29 +194,53 @@ func _map_materials() -> Dictionary:
     var planks := _mat(Color(0.3, 0.22, 0.15), false, 1.6, 0.8)
     return {
         "road": road,
-        "pave": _tex_mat(TEX_PAVING, Color(0.85, 0.85, 0.85), 0.7),
-        "kerb": _mat(Color(0.55, 0.55, 0.54), false, 1.6, 0.7),
+        "pave": pave,
+        "kerb": kerb,
         "grass": grass,
         "water": water,
         "rail": _mat(Color(0.2, 0.18, 0.16), false, 1.6, 0.95),
         "beach": shingle,
         "pier": planks,
-        "seawall": _tex_mat(TEX_RENDER, Color(0.55, 0.55, 0.53), 1.0),
+        "seawall": _weathered(Color(0.55, 0.55, 0.53), TEX_RENDER, 1.0, 1.0),
         "walls": walls,
         "modern": modern,
-        "roof": _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8),
-        "roof_flat": _mat(Color(0.14, 0.14, 0.15), false, 1.6, 0.85),
+        "roof": roof,
+        "roof_flat": _weathered(Color(0.14, 0.14, 0.15), "", 0.85, 0.6),
     }
+
+
+func _tex(id: String, kind: String) -> Texture2D:
+    var path := _tex_path(id, kind)
+    if ResourceLoader.exists(path):
+        return load(path)
+    push_warning("Missing texture %s - run tools/fetch_textures.py" % path)
+    return null
+
+
+## Pavements (0) and kerbs (1): shaders/ground.gdshader.
+func _ground_mat(kind: int) -> ShaderMaterial:
+    var m := ShaderMaterial.new()
+    m.shader = GroundShader
+    m.set_shader_parameter("kind", kind)
+    m.set_shader_parameter("slab_albedo", _tex(TEX_SLABS, "diff"))
+    m.set_shader_parameter("slab_normal", _tex(TEX_SLABS, "nor_gl"))
+    m.set_shader_parameter("slab_size", TEX_SIZES[TEX_SLABS])
+    m.set_shader_parameter("tarmac_albedo", _tex(TEX_TARMAC, "diff"))
+    m.set_shader_parameter("tarmac_normal", _tex(TEX_TARMAC, "nor_gl"))
+    m.set_shader_parameter("tarmac_size", TEX_SIZES[TEX_TARMAC])
+    m.set_shader_parameter("stain_albedo", _tex(TEX_STAINS, "diff"))
+    m.set_shader_parameter("stain_size", TEX_SIZES[TEX_STAINS])
+    m.set_shader_parameter("kerb_albedo", _tex(TEX_KERB, "diff"))
+    m.set_shader_parameter("kerb_normal", _tex(TEX_KERB, "nor_gl"))
+    m.set_shader_parameter("kerb_size", TEX_SIZES[TEX_KERB])
+    m.set_shader_parameter("puddle_noise", _noise_texture(0.035))
+    return m
 
 
 ## Materials for the house kit (tools/kit/make_kit.py names its surfaces with these).
 ## "stone" and "paint" take each instance's colour: a cream door case here, a white
 ## one next door, a yellow alarm box, a red one.
 func _kit_materials() -> Dictionary:
-    var stone := (_tex_mat(TEX_RENDER, Color.WHITE, 0.9) as StandardMaterial3D).duplicate() as StandardMaterial3D
-    stone.vertex_color_use_as_albedo = true
-    var paint := _mat(Color.WHITE, false, 1.6, 0.45).duplicate() as StandardMaterial3D
-    paint.vertex_color_use_as_albedo = true
     var iron := _mat(Color(0.035, 0.035, 0.038), false, 1.6, 0.35).duplicate() as StandardMaterial3D
     iron.metallic = 0.4
     var alu := _mat(Color(0.62, 0.64, 0.66), false, 1.6, 0.4).duplicate() as StandardMaterial3D
@@ -188,21 +248,39 @@ func _kit_materials() -> Dictionary:
     var lead := _mat(Color(0.27, 0.29, 0.3), false, 1.6, 0.55).duplicate() as StandardMaterial3D
     lead.metallic = 0.2
     return {
-        "stone": stone,
-        "paint": paint,
-        "white": _mat(Color(0.82, 0.82, 0.79), false, 1.6, 0.55),
+        "stone": _weathered(Color.WHITE, TEX_RENDER, 0.9, 1.0, true, true),
+        "paint": _weathered(Color.WHITE, "", 0.45, 1.2, true, true),
+        "white": _weathered(Color(0.82, 0.82, 0.79), "", 0.55, 1.4, false, true),
         "iron": iron,
         "alu": alu,
         "lead": lead,
-        "slate": _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8),
-        "tile": _mat(Color(0.42, 0.2, 0.13), false, 1.6, 0.8),
-        "brick": _tex_mat(TEX_BRICK, Color(0.9, 0.85, 0.82)),
-        "rubbed": _tex_mat(TEX_BRICK, Color(1.0, 0.72, 0.58)),
-        "terracotta": _mat(Color(0.5, 0.25, 0.15), false, 1.6, 0.8),
-        "concrete": _tex_mat(TEX_RENDER, Color(0.62, 0.62, 0.6), 1.0),
-        "plastic": _mat(Color(0.82, 0.82, 0.8), false, 1.6, 0.5),
-        "mortar": _mat(Color(0.5, 0.49, 0.46), false, 1.6, 0.95),
+        "slate": _weathered(Color(0.8, 0.82, 0.88), TEX_ROOF, 0.8, 0.8),
+        "tile": _weathered(Color(0.42, 0.2, 0.13), "", 0.8, 0.8),
+        "brick": _weathered(Color(0.9, 0.85, 0.82), TEX_BRICK, 0.9, 0.8),
+        "rubbed": _weathered(Color(1.0, 0.72, 0.58), TEX_BRICK, 0.9, 0.8),
+        "terracotta": _weathered(Color(0.5, 0.25, 0.15), "", 0.8, 0.8),
+        "concrete": _weathered(Color(0.62, 0.62, 0.6), TEX_RENDER, 1.0, 1.0),
+        "plastic": _weathered(Color(0.82, 0.82, 0.8), "", 0.5, 1.2),
+        "mortar": _weathered(Color(0.5, 0.49, 0.46), "", 0.95, 0.6),
     }
+
+
+## A weathered outdoor material (shaders/weathered.gdshader): gets the area's grime.
+func _weathered(c: Color, tex_id := "", rough := 0.8, dirt := 1.0, vcol := false, painted := false) -> ShaderMaterial:
+    var m := ShaderMaterial.new()
+    m.shader = WeatheredShader
+    m.set_shader_parameter("base_color", c)
+    m.set_shader_parameter("use_vertex_color", vcol)
+    m.set_shader_parameter("roughness_value", rough)
+    m.set_shader_parameter("dirt_show", dirt)
+    m.set_shader_parameter("painted", painted)
+    if tex_id != "":
+        var t := _tex(tex_id, "diff")
+        if t != null:
+            m.set_shader_parameter("use_texture", true)
+            m.set_shader_parameter("albedo_tex", t)
+            m.set_shader_parameter("tex_size", TEX_SIZES[tex_id])
+    return m
 
 
 ## The Solent: one big dark plane, and a floor under it so you can wade in.
@@ -249,7 +327,7 @@ func _map_edges() -> void:
 ## Every lamp is a batched post; only the ones nearest the camera get a real
 ## light (see lamp_lights.gd), otherwise it's thousands of OmniLights.
 func _street_lamps() -> void:
-    var steel := _mat(Color(0.2, 0.21, 0.22), false, 1.6, 0.5)
+    var steel := _weathered(Color(0.2, 0.21, 0.22), "", 0.5, 1.0, false, true)
     var glow := _mat(Color(1.0, 0.62, 0.28), true, 6.0)
     var body := StaticBody3D.new()
     body.name = "LampPosts"

@@ -10,6 +10,7 @@ extends RefCounted
 ## Parked cars and tree trunks get collision everywhere (that's cheap).
 
 const CarScript := preload("res://scripts/car.gd")
+const WeatheredShader := preload("res://shaders/weathered.gdshader")
 const CELL := 100.0
 
 const PAINTS := [
@@ -81,6 +82,22 @@ func _mat(c: Color, rough := 0.8, metal := 0.0, use_colour := false) -> Standard
     m.roughness = rough
     m.metallic = metal
     m.vertex_color_use_as_albedo = use_colour
+    _mats[key] = m
+    return m
+
+
+## Street clutter gets the area's grime (shaders/weathered.gdshader).
+func _grimy(c: Color, rough := 0.8, metal := 0.0, use_colour := false, painted := false) -> ShaderMaterial:
+    var key := "g|%s|%s|%s|%s|%s" % [c.to_html(), rough, metal, use_colour, painted]
+    if _mats.has(key):
+        return _mats[key]
+    var m := ShaderMaterial.new()
+    m.shader = WeatheredShader
+    m.set_shader_parameter("base_color", c)
+    m.set_shader_parameter("roughness_value", rough)
+    m.set_shader_parameter("metallic_value", metal)
+    m.set_shader_parameter("use_vertex_color", use_colour)
+    m.set_shader_parameter("painted", painted)
     _mats[key] = m
     return m
 
@@ -423,7 +440,7 @@ func _chimneys(list: Array, brick: Material) -> void:
             var pos := Vector3(c[0], y1 + 0.18, c[1]) + b * Vector3(k, 0, 0)
             pots.append([Transform3D(Basis(), pos), Color.WHITE])
     _instances("Chimneys", _box_mesh(Vector3.ONE), brick, stacks, 450.0)
-    _instances("Pots", _cyl_mesh(0.07, 0.09, 0.36, 6), _mat(Color(0.5, 0.25, 0.15), 0.9), pots, 200.0, false)
+    _instances("Pots", _cyl_mesh(0.07, 0.09, 0.36, 6), _grimy(Color(0.5, 0.25, 0.15), 0.9), pots, 200.0, false)
 
 
 # ================================================================ front gardens
@@ -458,7 +475,7 @@ func _garden_walls(list: Array, brick: Material) -> void:
         _body_at(bodies, "GardenWalls", p.x, p.z).add_child(cs)
     var unit := _box_mesh(Vector3.ONE)
     _instances("GardenWalls", unit, brick, walls, 160.0)
-    _instances("Copings", unit, _mat(Color(0.6, 0.58, 0.54), 0.85), copings, 160.0, false)
+    _instances("Copings", unit, _grimy(Color(0.6, 0.58, 0.54), 0.85), copings, 160.0, false)
     _instances("Hedges", unit, _mat(Color(1, 1, 1), 0.95, 0.0, true), hedges, 200.0, true, true)
 
 
@@ -475,7 +492,7 @@ func _bins(list: Array) -> void:
         bodies.append([Transform3D(b, p + Vector3.UP * 0.5), col])
         var lid := col.lightened(0.1) if i % 3 else Color(0.35, 0.05, 0.05).lerp(col, 0.3)
         lids.append([Transform3D(b, p + Vector3.UP * 1.03), lid])
-    var plastic := _mat(Color.WHITE, 0.6, 0.0, true)
+    var plastic := _grimy(Color.WHITE, 0.6, 0.0, true)
     _instances("Bins", _box_mesh(Vector3(0.58, 1.0, 0.7)), plastic, bodies, 110.0, false, true)
     _instances("BinLids", _box_mesh(Vector3(0.62, 0.06, 0.76)), plastic, lids, 110.0, false, true)
 
@@ -495,8 +512,8 @@ func _furniture(list: Array) -> void:
                 legs.append([Transform3D(b, p + b * Vector3(k, 0.22, 0)), Color.WHITE])
         else:
             litter.append([Transform3D(b, p + Vector3.UP * 0.5), Color.WHITE])
-    var wood := _mat(Color(0.35, 0.24, 0.15), 0.85)
-    var iron := _mat(Color(0.08, 0.1, 0.09), 0.5, 0.4)
+    var wood := _grimy(Color(0.35, 0.24, 0.15), 0.85, 0.0, false, true)
+    var iron := _grimy(Color(0.08, 0.1, 0.09), 0.5, 0.4, false, true)
     _instances("BenchSeats", _box_mesh(Vector3(1.8, 0.06, 0.45)), wood, seats, 150.0)
     _instances("BenchBacks", _box_mesh(Vector3(1.8, 0.4, 0.05)), wood, backs, 150.0)
     _instances("BenchLegs", _box_mesh(Vector3(0.06, 0.45, 0.5)), iron, legs, 120.0, false)

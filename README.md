@@ -52,7 +52,8 @@ slowly, press **F3** to turn off the expensive effects.
 ```
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
-shaders/                  # building (brick/render, windows, doors, shopfronts), road (wet + puddles), clothes
+shaders/                  # building (brick/render, windows, doors, shopfronts), road, ground, roof, weathered
+                          # (all read the grime map + wetness in grime.gdshaderinc), clothes
 assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
                           #   plus X_Z.kit: where the house kit goes on that tile
 assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chimneys... (generated)
@@ -115,6 +116,15 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    redraws the zone map so you can check them.
 3. Check the streaming still works:
    `godot --headless --path . --script res://tools/test/smoke.gd`
+
+## Grime and textures
+
+How grimy each part of the island is lives in `assets/map/grime.png` (soot, damp,
+street-to-street noise), painted from the housing zones:
+`python3 tools/pompey/grime_map.py` (re-run it after editing `data/housing_zones.json`
+or `LEVELS` in the script). Every outdoor shader reads it, plus the weather's
+wetness, through the shader globals in `project.godot`. The Poly Haven textures
+come from `python3 tools/fetch_textures.py`.
 
 ## Rebuilding the house kit
 

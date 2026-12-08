@@ -236,7 +236,7 @@ func apply() -> void:
         var sky_avg := top.lerp(hor, 0.6)
         _env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
         _env.ambient_light_color = floor_col.lerp(sky_avg, day)
-        _env.ambient_light_energy = lerpf(1.0, 0.6, day)
+        _env.ambient_light_energy = lerpf(1.0, 0.95, day)
         _env.tonemap_exposure = lerpf(1.5, 0.95, day)
         _env.fog_density = 0.0015 + 0.018 * fog * fog
         _env.fog_light_color = hor.lerp(Color(0.5, 0.5, 0.52) * lerpf(0.25, 1.0, day), 0.5)
@@ -257,15 +257,14 @@ func apply() -> void:
         _walls.set_shader_parameter("lights_on", windows)
         _walls.set_shader_parameter("shops_open", _curve(SHOPS, hours))
         _walls.set_shader_parameter("night", night)
-        _walls.set_shader_parameter("wetness", wetness)
     if _modern != null:
         _modern.set_shader_parameter("lights_on", windows)
 
     # ---- wet ground
-    if _road != null:
-        _road.set_shader_parameter("wetness", wetness)
-        _road.set_shader_parameter("puddles", puddles)
-        _road.set_shader_parameter("rain", rain)
+    # Shader globals (project.godot): every grimy surface reads these.
+    RenderingServer.global_shader_parameter_set("wetness", wetness)
+    RenderingServer.global_shader_parameter_set("puddles", puddles)
+    RenderingServer.global_shader_parameter_set("rain", rain)
     for s in _soakers:
         var m: StandardMaterial3D = s[0]
         m.albedo_color = (s[1] as Color) * lerpf(1.0, 0.68, wetness)

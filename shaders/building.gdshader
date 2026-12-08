@@ -28,7 +28,24 @@ uniform float lit_energy = 2.2;
 uniform float lights_on = 1.0;    // scales the chance a window is lit (0 at noon, ~1.5 at teatime)
 uniform float shops_open = 0.6;   // fraction of shops open
 uniform float night = 1.0;        // porch lights and hall lights on
-uniform float wetness = 0.0;      // rain-darkened walls
+// Two more bricks: yellow/red London stock and an older, sootier red.
+uniform sampler2D brick2_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brick2_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brick3_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brick3_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float brick2_size = 2.0;
+uniform float brick3_size = 2.5;
+// Stained, tired render for the grimy streets.
+uniform sampler2D dirty_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float dirty_size = 1.0;
+
+#include "res://shaders/grime.gdshaderinc"
+
+varying vec3 wpos;
+
+void vertex() {
+    wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 
 const vec3 BRICKS[4] = vec3[](vec3(1.0), vec3(0.92, 0.84, 0.8), vec3(0.78, 0.72, 0.7), vec3(1.0, 0.9, 0.8));
 const vec3 RENDERS[5] = vec3[](vec3(1.0, 0.97, 0.88), vec3(0.93), vec3(0.84, 0.92, 0.87), vec3(0.85, 0.89, 1.0), vec3(1.0, 0.87, 0.84));
@@ -36,6 +53,7 @@ const vec3 LIT[4] = vec3[](vec3(1.0, 0.75, 0.42), vec3(1.0, 0.84, 0.6), vec3(1.0
 const vec3 DOORS[6] = vec3[](vec3(0.42, 0.06, 0.06), vec3(0.07, 0.13, 0.3), vec3(0.07, 0.2, 0.12), vec3(0.04), vec3(0.8, 0.8, 0.76), vec3(0.45, 0.3, 0.12));
 const vec3 FASCIAS[6] = vec3[](vec3(0.05, 0.12, 0.3), vec3(0.4, 0.05, 0.05), vec3(0.05, 0.25, 0.12), vec3(0.04), vec3(0.45, 0.35, 0.05), vec3(0.3, 0.08, 0.3));
 const vec3 SILL = vec3(0.72, 0.7, 0.64);
+const vec3 TAGS[5] = vec3[](vec3(0.03), vec3(0.6, 0.6, 0.62), vec3(0.55, 0.06, 0.08), vec3(0.08, 0.15, 0.5), vec3(0.75, 0.55, 0.1));
 
 // Inputs are whole numbers, so this is the same for every pixel of a window.
 float hash(vec2 p) {
@@ -72,14 +90,35 @@ void fragment() {
     vec3 tint = brick ? BRICKS[int(seed) % 4] : RENDERS[int(seed * 7.0) % 5];
     vec3 base;
     vec3 nrm;
+    // How grimy this building is: the area's level, nudged per street and per house.
+    vec3 gm = grime_at(wpos);
+    float grime = clamp(gm.r + (gm.b - 0.5) * 0.5 + (hash(vec2(seed, 91.0)) - 0.5) * 0.45, 0.0, 1.0);
+    float damp = gm.g;
+    vec2 wq = vec2(u + len_id * 3.7, y);          // wall-space coordinates for the dirt
     if (brick) {
-        vec2 t = vec2(u, y) / brick_size;
-        base = texture(brick_albedo, t).rgb * tint;
-        nrm = texture(brick_normal, t).rgb;
+        // The grimier the area, the more sooty old reds and London stocks.
+        float pick = hash(vec2(seed, 17.0));
+        if (pick < 0.5 - 0.25 * grime) {
+            vec2 t = vec2(u, y) / brick_size;
+            base = texture(brick_albedo, t).rgb * tint;
+            nrm = texture(brick_normal, t).rgb;
+        } else if (pick < 0.78) {
+            vec2 t = vec2(u, y) / brick2_size;
+            base = texture(brick2_albedo, t).rgb * mix(tint, vec3(1.0), 0.5);
+            nrm = texture(brick2_normal, t).rgb;
+        } else {
+            vec2 t = vec2(u, y) / brick3_size;
+            base = texture(brick3_albedo, t).rgb * mix(tint, vec3(1.0), 0.5);
+            nrm = texture(brick3_normal, t).rgb;
+        }
     } else {
         vec2 t = vec2(u, y) / render_size;
         base = texture(render_albedo, t).rgb * tint;
         nrm = texture(render_normal, t).rgb;
+        // Stained patches of tired render.
+        float stain = smoothstep(0.4, 0.7, g_fbm(wq * 0.45 + seed) + grime * 0.25 - 0.1);
+        vec3 dirty = texture(dirty_albedo, vec2(u, y) / dirty_size).rgb;
+        base = mix(base, dirty * mix(tint, vec3(1.0), 0.4) * 0.95, stain * grime);
     }
     vec3 albedo = base;
     float rough = 0.9;
@@ -141,15 +180,27 @@ void fragment() {
                 // Shut: roller shutter.
                 albedo = vec3(0.42, 0.43, 0.45) * (0.8 + 0.2 * step(0.5, fract(h * 12.0)));
                 rough = 0.6;
-                float tag = hash(vec2(floor(row_u * 1.5) + seed, 9.0));
-                if (h < 1.6 && tag < 0.12) {
-                    albedo = mix(albedo, vec3(0.6, 0.1, 0.4), 0.7);     // a bit of graffiti
+                // Tags: scribbled lines in spray paint, lots on the grim streets.
+                float tag = hash(vec2(floor(row_u * 0.7) + seed, 9.0));
+                if (h > 0.3 && h < 1.8 && tag < 0.05 + 0.4 * grime) {
+                    float scrib = abs(sin(row_u * 6.5 + sin(h * 6.0 + tag * 50.0) * 2.2 + h * 4.0 * (tag - 0.2)));
+                    float body = smoothstep(0.45, 0.6, g_noise(vec2(row_u * 1.1, h * 1.6) + tag * 37.0));
+                    vec3 paint = TAGS[int(tag * 997.0) % 5];
+                    albedo = mix(albedo, paint, step(scrib, 0.18) * body * 0.9);
                 }
             }
         } else if (h <= 0.45 && inner) {
             albedo = vec3(0.15, 0.15, 0.16);                    // stall riser
             nrm = flat_n;
         }
+        if (emit == vec3(0.0) && rough > 0.3) {
+            // Grubby shutters, faded fascias, dirt splashed up from the pavement.
+            float sd = g_fbm(wq * 0.9 + seed);
+            float ss = smoothstep(0.35, 0.75, g_noise(vec2(wq.x * 2.5, wq.y * 0.12 + seed)) * g_noise(vec2(wq.x * 6.0, 3.0 + seed)));
+            albedo *= 1.0 - clamp(grime * (0.15 * sd + 0.35 * ss + 0.3 * smoothstep(0.6, 0.0, h)) + 0.05 * sd, 0.0, 0.5);
+            albedo = mix(albedo, vec3(dot(albedo, vec3(0.333))), grime * 0.25);
+        }
+        albedo *= mix(1.0, 0.8, wetness * step(0.3, rough));
         ALBEDO = albedo; ROUGHNESS = rough; NORMAL_MAP = nrm; EMISSION = emit; SPECULAR = 0.5;
     } else {
         // ---- the bits that make a wall a house front
@@ -250,9 +301,16 @@ void fragment() {
                             rough = 0.6;
                         } else {
                             float r = hash(vec2(cell + seed * 31.0 + 3.0, floor_i * 13.0 + len_id));
+                            // Now and then, on the worst streets, a boarded-up window.
+                            bool boarded = grime > 0.6 && fract(r * 53.0) < 0.05 * (grime - 0.5);
                             bool sash = abs(local.y) < 0.03 || abs(x) < 0.025
                                      || (fract(r * 29.0) < 0.5 && abs(abs(x) - half_w * 0.5) < 0.015);
-                            if (sash) {
+                            if (boarded) {
+                                float grain = g_noise(vec2(local.x * 3.0, local.y * 40.0) + seed);
+                                albedo = vec3(0.5, 0.4, 0.27) * (0.75 + 0.35 * grain) * (0.7 + 0.3 * step(0.02, fract(local.y / 1.2)));
+                                rough = 0.85;
+                                nrm = flat_n;
+                            } else if (sash) {
                                 albedo = vec3(0.78) * shade;
                                 rough = 0.6;
                             } else if (r < lit_chance) {
@@ -293,6 +351,34 @@ void fragment() {
                         albedo = vec3(0.0);
                         emit = vec3(1.0, 0.75, 0.45) * 3.0;
                     }
+                }
+            }
+        }
+        // ---- grime: soot, streaks, green algae, blown render. Not on glass or lights.
+        if (emit == vec3(0.0) && rough > 0.45) {
+            float to_top2 = height - ground - h;
+            float dirt = g_fbm(wq * 0.7 + seed * 1.3);
+            float streaks = g_noise(vec2(wq.x * 2.5, wq.y * 0.12 + seed)) * g_noise(vec2(wq.x * 6.0, 3.0 + seed));
+            float soot = smoothstep(3.0, 0.0, to_top2);
+            // Streaks are the strong part, so the wall reads as dirty, not just dark.
+            float sharp = smoothstep(0.35, 0.75, streaks);
+            float k = grime * (0.12 * dirt + 0.4 * sharp + 0.3 * soot * dirt) + 0.05 * dirt;
+            albedo *= 1.0 - clamp(k, 0.0, 0.5);
+            albedo = mix(albedo, vec3(dot(albedo, vec3(0.333))) * vec3(1.0, 0.95, 0.86), grime * 0.15);
+            // Green algae: up from the pavement and down from leaky gutters.
+            float green = damp * smoothstep(1.4, 0.0, h) * g_fbm(wq * 1.3 + 5.0);
+            green += damp * 0.8 * streaks * smoothstep(0.55, 0.85, g_noise(wq * 0.35 + 9.0 + seed));
+            albedo = mix(albedo, albedo * vec3(0.55, 0.7, 0.4), clamp(green * (brick ? 0.5 : 0.9), 0.0, 0.5));
+            if (!brick && h > 0.2) {
+                // Render blown off in patches, brick showing through.
+                float blown = g_fbm(wq * 0.8 + seed * 3.1);
+                float thr = 1.0 - 0.3 * grime * step(0.3, hash(vec2(seed, 5.0)));
+                if (blown > thr) {
+                    albedo = texture(brick_albedo, wq / brick_size).rgb * 0.75;
+                    nrm = texture(brick_normal, wq / brick_size).rgb;
+                    rough = 0.9;
+                } else if (blown > thr - 0.015) {
+                    albedo *= 0.55;
                 }
             }
         }
