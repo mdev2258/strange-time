@@ -93,7 +93,10 @@ def zone_shapes(cfg, ways):
             names = set(z["streets"])
             lines = [shapely.LineString([xy(*c) for c in wy["coords"]]) for wy in ways
                      if wy["tags"].get("highway") and wy["tags"].get("name") in names]
-            out.append((z, shapely.union_all([ln.buffer(z["within"]) for ln in lines])))
+            g = shapely.union_all([ln.buffer(z["within"]) for ln in lines])
+            if "clip" in z:
+                g = g.intersection(poly_xy(z["clip"]))
+            out.append((z, g))
     return out
 
 
@@ -105,6 +108,47 @@ def lonlat_rings(g):
             continue
         rings.append([(x / KX + LON0, y / KY + LAT0) for x, y in p.exterior.coords])
     return rings
+
+
+STREET_TYPES = {"primary", "secondary", "tertiary", "residential", "unclassified", "living_street",
+                "pedestrian", "service", "trunk"}
+
+
+def nearest_street(c, streets, tree, reach=45.0):
+    """Name of the named road nearest the building centre (the street it fronts, near enough)."""
+    best, name = reach, None
+    for i in tree.query(c.buffer(reach)):
+        d = streets[i][1].distance(c)
+        if d < best and streets[i][1].geom_type == "LineString":
+            best, name = d, streets[i][0]
+    return name
+
+
+def zone_style(zone, street, cfg):
+    """A zone's style for one street. Mixed zones pick per street, so a whole street matches,
+    the way real terraces were built a street at a time; street_styles pins named streets."""
+    if zone is None:
+        zone = {"name": "default", "style": cfg["default_style"], "mix": cfg.get("default_mix"),
+                "street_styles": cfg.get("default_street_styles", {})}
+    if street and street in zone.get("street_styles", {}):
+        return zone["street_styles"][street]
+    mix = zone.get("mix")
+    if not mix:
+        return zone["style"]
+    r = h01(zone["name"], street or "?")
+    run = 0.0
+    total = sum(mix.values())
+    for sid, w in mix.items():
+        run += w / total
+        if r < run:
+            return sid
+    return list(mix)[-1]
+
+
+def h01(*parts):
+    import hashlib
+    d = hashlib.md5("|".join(str(x) for x in parts).encode()).digest()
+    return int.from_bytes(d[:4], "little") / 2**32
 
 
 def classify(tiles):
@@ -129,6 +173,10 @@ def classify(tiles):
         if wy["closed"] and (t.get("landuse") in ("industrial", "retail", "commercial", "railway", "port")):
             land.append(poly_xy(wy["coords"]))
     land_tree = STRtree(land)
+    streets = [(wy["tags"]["name"], shapely.LineString([xy(*c) for c in wy["coords"]])) for wy in ways
+               if wy["tags"].get("highway") in STREET_TYPES and wy["tags"].get("name")]
+    street_tree = STRtree([g for _, g in streets])
+    overrides = [(Point(xy(*o["at"])), o) for o in cfg.get("buildings", [])]
     out = []
     for t, ring in blds:
         if len(ring) < 4:
@@ -141,9 +189,15 @@ def classify(tiles):
         for z, zp in zones:
             if zp.contains(c):
                 zone = z
-        zstyle = zone["style"] if zone else cfg["default_style"]
+        street = nearest_street(c, streets, street_tree)
+        zstyle = zone_style(zone, street, cfg)
         b = t.get("building", "yes")
         lv = levels(t)
+        hit = next((o for pt, o in overrides if p.buffer(2.0).contains(pt)), None)
+        if hit:
+            out.append({"style": hit["style"], "zone": zone["name"] if zone else None, "ring": ring,
+                        "levels": hit.get("levels", lv), "osm": b, "street": street})
+            continue
         deep = depth(p)    # a whole terrace row is one long thin polygon: judge sheds on depth, not area
         if p.area < GARDEN_SHED or b in ("garage", "garages", "shed", "hut", "carport", "roof"):
             style = "outbuilding"
@@ -170,8 +224,38 @@ def classify(tiles):
         else:
             style = zstyle
         out.append({"style": style, "zone": zone["name"] if zone else None, "ring": ring,
-                    "levels": lv, "osm": b})
+                    "levels": lv, "osm": b, "street": street})
+    infill_from_neighbours(cfg, out)
     return cfg, out, ways, zones
+
+
+HOUSE = {"flat_terrace", "bay_terrace", "interwar", "owen_villa", "large_villa", "council", "modern"}
+
+
+def infill_from_neighbours(cfg, out, reach=160.0, k=12):
+    """Houses on a street nobody has checked copy the most common style among the nearest
+    houses on checked streets in the same zone: Pompey's styles come in patches, so a
+    neighbour is a far better guess than the zone's coin flip."""
+    pinned = set(cfg.get("default_street_styles", {}))
+    for z in cfg["zones"]:
+        pinned |= set(z.get("street_styles", {}))
+    known, unknown = [], []
+    for b in out:
+        if b["style"] not in HOUSE:
+            continue
+        c = poly_xy(b["ring"]).centroid
+        (known if b["street"] in pinned else unknown).append((b, c))
+    tree = STRtree([c for _, c in known])
+    for b, c in unknown:
+        near = [known[i] for i in tree.query(c.buffer(reach)) if known[i][0]["zone"] == b["zone"]]
+        if len(near) < 3:
+            continue
+        near.sort(key=lambda kc: kc[1].distance(c))
+        votes = {}
+        for nb, nc in near[:k]:
+            votes[nb["style"]] = votes.get(nb["style"], 0) + 1.0 / (20.0 + nc.distance(c))
+        b["style"] = max(votes, key=votes.get)
+        b["guessed"] = True
 
 
 def render(cfg, blds, ways, zones, path):
@@ -235,7 +319,7 @@ def main():
         counts[b["style"]] = counts.get(b["style"], 0) + 1
     print(json.dumps(counts, indent=1))
     if len(sys.argv) > 3:
-        json.dump([{k: b[k] for k in ("style", "zone", "ring", "levels", "osm")} for b in blds],
+        json.dump([{k: b[k] for k in ("style", "zone", "ring", "levels", "osm", "street")} for b in blds],
                   open(sys.argv[3], "w"))
 
 
