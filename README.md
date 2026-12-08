@@ -43,6 +43,7 @@ slowly, press **F3** to turn off the expensive effects.
 | Free / capture mouse | Esc | |
 | Graphics high / low | F3 | |
 | Music on / off | F4 | |
+| Car radio: next track / off | R | D-pad right |
 | Look at / use (story items) | E | Y |
 | Skip the current mission | F8 | |
 | Restart the story (hold) | F7 | |
@@ -101,6 +102,7 @@ scripts/
   sky_cycle.gd            # day and night (the real December sun), weather, wet roads
   humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
   audio.gd                # sound and music: rain, gulls, footsteps, engine, crashes, stings, the score
+  radio.gd                # car radio: plays your own tracks from music/
   input_setup.gd          # input map
 ```
 
@@ -136,6 +138,12 @@ needs Python 3.13). Each part comes in a detailed L0 and a plain L1.
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit
 `tools/people/cast.json` (age, build, skin, hair, clothes; `tint_top` / `tint_legs`
 say how much the game may re-dye them) and see `tools/people/README.md`.
+
+## Your own music (car radio)
+
+Drop `.mp3` or `.ogg` files in `music/` and they play whenever you're in a car. R
+changes track. The folder is git-ignored, so what you put there stays on your machine.
+See [music/README.md](music/README.md) for what's safe to commit.
 
 ## Rebuilding the sounds
 

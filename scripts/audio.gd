@@ -15,6 +15,7 @@ extends Node
 ## come from watching whoever you're playing; rain and wind follow sky_cycle.gd.
 
 const SwitchManager := preload("res://scripts/switch_manager.gd")
+const Radio := preload("res://scripts/radio.gd")
 const DIR := "res://assets/audio/"
 ## name -> how many numbered variants (step -> step_1..step_4).
 const VARIANTS := {"step": 4, "hit": 3, "gull": 3}
@@ -37,6 +38,7 @@ static var me = null
 
 var main = null
 var music_on := true
+var radio = null            # your own tracks, in the car (radio.gd)
 
 var _cache := {}
 var _pool3d: Array = []
@@ -108,6 +110,10 @@ func setup(the_main) -> void:
 
     if main.story != null:
         main.story.money_changed.connect(_on_money)
+    radio = Radio.new()
+    radio.name = "Radio"
+    add_child(radio)
+    radio.setup(main)
     # Start every loop in the same frame so the three music layers stay locked.
     for p in _loops.values():
         p.play()
@@ -287,6 +293,8 @@ func _ambience(active, delta: float) -> void:
 func _music(active, delta: float) -> void:
     var on_mission: bool = main.missions != null and main.missions.current != null
     var level := (MUSIC_MISSION if on_mission else MUSIC_ROAM) if music_on else 0.0
+    if radio != null and radio.playing():
+        level *= 0.1        # the radio's on: the score gets out of the way
     var is_kane: bool = active != null and active == main.kane
     var merged: bool = main.switcher.mode == SwitchManager.Mode.MERGED
     var other := 0.35 if merged else 0.0

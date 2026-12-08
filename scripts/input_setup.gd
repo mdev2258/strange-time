@@ -15,6 +15,7 @@ static func setup() -> void:
     _keys("toggle_mouse", [KEY_ESCAPE])
     _keys("toggle_graphics", [KEY_F3])
     _keys("toggle_music", [KEY_F4])
+    _keys("radio_next", [KEY_R])          # car radio: next track / off
     _keys("toggle_map", [KEY_M])
     _keys("show_help", [KEY_F1])
     _keys("skip_mission", [KEY_F8])
@@ -42,6 +43,7 @@ static func setup() -> void:
     _joy_button("sprint", JOY_BUTTON_LEFT_STICK)
     _joy_button("switch_character", JOY_BUTTON_DPAD_DOWN)
     _joy_button("toggle_map", JOY_BUTTON_BACK)
+    _joy_button("radio_next", JOY_BUTTON_DPAD_RIGHT)
 
 
 static func _ensure(action: String) -> void:
