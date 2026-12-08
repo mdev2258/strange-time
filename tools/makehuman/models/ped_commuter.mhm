@@ -1,0 +1,19 @@
+# strange-time: Pedestrian. Suit, lanyard, dead eyes, 7:42 to Waterloo.
+version v1.1.1
+name ped_commuter
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier chin/chin-width-decr|incr 0.100000
+modifier head/head-oval 0.400000
+modifier macrodetails-height/Height 0.580000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.450000
+modifier macrodetails-universal/Weight 0.550000
+modifier macrodetails/African 0.900000
+modifier macrodetails/Age 0.646154
+modifier macrodetails/Asian 0.000000
+modifier macrodetails/Caucasian 0.100000
+modifier macrodetails/Gender 1.000000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False

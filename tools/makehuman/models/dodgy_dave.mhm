@@ -1,0 +1,24 @@
+# strange-time: Owes Kane 200 quid. Outside The Anchor. Big, soft, going bald.
+version v1.1.1
+name dodgy_dave
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier head/head-fat-decr|incr 0.600000
+modifier head/head-round 0.500000
+modifier macrodetails-height/Height 0.450000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.400000
+modifier macrodetails-universal/Weight 0.850000
+modifier macrodetails/African 0.000000
+modifier macrodetails/Age 0.661538
+modifier macrodetails/Asian 0.000000
+modifier macrodetails/Caucasian 1.000000
+modifier macrodetails/Gender 1.000000
+modifier mouth/mouth-angles-down|up -0.100000
+modifier neck/neck-double-decr|incr 0.600000
+modifier nose/nose-scale-horiz-decr|incr 0.300000
+modifier nose/nose-volume-decr|incr 0.400000
+modifier stomach/stomach-pregnant-decr|incr 0.500000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False

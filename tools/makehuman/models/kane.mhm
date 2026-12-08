@@ -1,0 +1,24 @@
+# strange-time: Playable. Reckless. SAME BODY AS NEIL. Red jacket, dark trousers.
+version v1.1.1
+name kane
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier chin/chin-width-decr|incr 0.150000
+modifier eyebrows/eyebrows-trans-down|up -0.200000
+modifier head/head-age-decr|incr 0.150000
+modifier head/head-oval 0.400000
+modifier macrodetails-height/Height 0.550000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.500000
+modifier macrodetails-universal/Weight 0.420000
+modifier macrodetails/African 0.000000
+modifier macrodetails/Age 0.553846
+modifier macrodetails/Asian 0.000000
+modifier macrodetails/Caucasian 1.000000
+modifier macrodetails/Gender 1.000000
+modifier mouth/mouth-angles-down|up -0.250000
+modifier nose/nose-hump-decr|incr 0.300000
+modifier nose/nose-scale-vert-decr|incr 0.150000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False
