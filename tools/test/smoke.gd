@@ -94,5 +94,20 @@ func _run() -> void:
         await _frames(30)
         _check(streamer.kit.built_count() > 0 and streamer.kit.built_count() < 200,
                "house kit follows the camera (%d cells built)" % streamer.kit.built_count())
+    # Day and night: the December sun over Portsmouth, and rain that soaks the road.
+    var sky = main.sky
+    _check(sky != null, "sky cycle is running")
+    if sky != null:
+        main.hud.clock_minutes = 12.0 * 60.0
+        sky.apply()
+        var noon: float = sky.sun_elevation
+        main.hud.clock_minutes = 23.0 * 60.0
+        sky.apply()
+        _check(noon > 12.0 and noon < 18.0 and sky.sun_elevation < -30.0,
+               "sun: %.1f deg at noon, %.1f at 23:00" % [noon, sky.sun_elevation])
+        sky.set_weather("downpour", true)
+        await _frames(3)
+        _check(sky.wetness > 0.99 and main.hud.weather_word == "Pouring", "downpour soaks the road")
+        sky.set_weather("clear", true)
     print("DONE: %d failures" % fails)
     quit(1 if fails > 0 else 0)

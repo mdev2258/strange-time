@@ -207,7 +207,7 @@ func apply() -> void:
             _sun.light_energy = sun_w * lerpf(1.25, 0.2, cloud) * lerpf(0.55, 1.0, low)
         else:
             _sun.light_color = Color(0.62, 0.72, 1.0)
-            _sun.light_energy = 0.09 * moon_w
+            _sun.light_energy = 0.2 * moon_w
         _sun.shadow_enabled = _sun.light_energy > 0.03
         _sun.light_volumetric_fog_energy = lerpf(0.3, 0.05, cloud)
 
@@ -219,17 +219,26 @@ func apply() -> void:
         _sky.sky_horizon_color = hor
         _sky.ground_horizon_color = hor.darkened(0.4)
         _sky.ground_bottom_color = hor.darkened(0.8)
-        var lit := lerpf(0.12, 0.95, day) + 0.15 * (1.0 - day) * cloud
-        var cover := Color(lit, lit * 0.98, lit * 0.96).lerp(hor * 1.15, 0.4)
-        cover.a = clampf(cloud * 1.3, 0.0, 1.0)
+        # The cloud texture is added on top of the sky, so keep it subtle: broken
+        # cloud shows most; under full overcast the sky is already grey.
+        var lit := lerpf(0.05, 0.55, day)
+        var cover := Color(lit, lit, lit).lerp(hor, 0.5)
+        cover.a = clampf(cloud * 1.6, 0.0, 1.0) * (1.0 - 0.8 * smoothstep(0.6, 1.0, cloud))
         _sky.sky_cover_modulate = cover
         _sky.sun_angle_max = lerpf(20.0, 4.0, cloud)
 
     # ---- ambient, exposure, fog
     if _env != null:
-        _env.ambient_light_energy = lerpf(0.9, 0.55, day)
-        _env.tonemap_exposure = lerpf(1.35, 0.95, day)
-        _env.fog_density = 0.0015 + 0.022 * fog * fog
+        # A night sky is nearly black, so give the dark a floor you can still see
+        # by: moonlit blue on clear nights, sodium-orange glow under cloud.
+        var floor_col := Color(0.26, 0.29, 0.4).lerp(Color(0.36, 0.27, 0.19), cloud)
+        # (A flat colour rather than the sky itself, so the floor can be set.)
+        var sky_avg := top.lerp(hor, 0.6)
+        _env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+        _env.ambient_light_color = floor_col.lerp(sky_avg, day)
+        _env.ambient_light_energy = lerpf(1.0, 0.6, day)
+        _env.tonemap_exposure = lerpf(1.5, 0.95, day)
+        _env.fog_density = 0.0015 + 0.013 * fog * fog
         _env.fog_light_color = hor.lerp(Color(0.5, 0.5, 0.52) * lerpf(0.25, 1.0, day), 0.5)
         _env.volumetric_fog_density = 0.008 + 0.03 * fog
         _env.volumetric_fog_albedo = Color(0.7, 0.7, 0.75)

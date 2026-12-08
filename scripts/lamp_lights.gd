@@ -27,8 +27,8 @@ func _ready() -> void:
     for i in range(POOL):
         var light := OmniLight3D.new()
         light.light_color = Color(1.0, 0.66, 0.34)
-        light.omni_range = 13.0
-        light.light_energy = 1.8
+        light.omni_range = 16.0
+        light.light_energy = 3.0
         light.light_volumetric_fog_energy = 1.5
         light.visible = false
         add_child(light)
@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
         var light := _lights[k]
         if k < found.size():
             light.global_position = positions[found[k][1]]
-            light.light_energy = 1.8 * level
+            light.light_energy = 3.0 * level
             light.visible = true
         else:
             light.visible = false
