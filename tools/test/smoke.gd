@@ -62,6 +62,9 @@ func _run() -> void:
         quit(1)
         return
     _check(streamer.loaded_count() > 0, "tiles loaded at start: %d" % streamer.loaded_count())
+    _check(streamer.kit != null, "house kit loaded")
+    if streamer.kit != null:
+        _check(streamer.kit.built_count() > 0, "house kit cells built at the start: %d" % streamer.kit.built_count())
     var cam: Camera3D = main.get_viewport().get_camera_3d()
     _check(cam != null, "a camera")
     var spots := {}
@@ -87,5 +90,9 @@ func _run() -> void:
         var hit := space.intersect_ray(q)
         _check(not hit.is_empty(), "%s has something solid under it (y=%.2f)" % [k, hit.get("position", Vector3.ZERO).y])
     _check(streamer.loaded_count() < 60, "far tiles get dropped (%d live)" % streamer.loaded_count())
+    if streamer.kit != null:
+        await _frames(30)
+        _check(streamer.kit.built_count() > 0 and streamer.kit.built_count() < 200,
+               "house kit follows the camera (%d cells built)" % streamer.kit.built_count())
     print("DONE: %d failures" % fails)
     quit(1 if fails > 0 else 0)

@@ -16,6 +16,11 @@ Southsea station, Portsmouth Harbour station, Gunwharf Quays, No. 1 Gunwharf Qua
 Memorial and Southsea Castle, and the Historic England list entries for them. No
 photos or Street View imagery were used.
 
+## House kit
+`assets/kit/house_kit.glb` is modelled from scratch in code (`tools/kit/make_kit.py`)
+with [Blender](https://www.blender.org)'s Python module (GPL; the models it makes are ours).
+No downloaded models.
+
 ## Textures: Poly Haven (CC0)
 All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but they deserve it.
 

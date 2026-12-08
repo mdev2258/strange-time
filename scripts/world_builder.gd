@@ -115,7 +115,7 @@ func _map() -> void:
     streamer.name = "Pompey"
     root.add_child(streamer)
     streamer.setup(PompeyMap.data.get("tiles", {}), _map_materials(),
-        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"])
+        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"], _kit_materials())
     locations["streamer"] = streamer
     locations["origin_ll"] = PompeyMap.data.get("origin", [50.791, -1.084])
 
@@ -168,6 +168,38 @@ func _map_materials() -> Dictionary:
         "modern": modern,
         "roof": _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8),
         "roof_flat": _mat(Color(0.14, 0.14, 0.15), false, 1.6, 0.85),
+    }
+
+
+## Materials for the house kit (tools/kit/make_kit.py names its surfaces with these).
+## "stone" and "paint" take each instance's colour: a cream door case here, a white
+## one next door, a yellow alarm box, a red one.
+func _kit_materials() -> Dictionary:
+    var stone := (_tex_mat(TEX_RENDER, Color.WHITE, 0.9) as StandardMaterial3D).duplicate() as StandardMaterial3D
+    stone.vertex_color_use_as_albedo = true
+    var paint := _mat(Color.WHITE, false, 1.6, 0.45).duplicate() as StandardMaterial3D
+    paint.vertex_color_use_as_albedo = true
+    var iron := _mat(Color(0.035, 0.035, 0.038), false, 1.6, 0.35).duplicate() as StandardMaterial3D
+    iron.metallic = 0.4
+    var alu := _mat(Color(0.62, 0.64, 0.66), false, 1.6, 0.4).duplicate() as StandardMaterial3D
+    alu.metallic = 0.7
+    var lead := _mat(Color(0.27, 0.29, 0.3), false, 1.6, 0.55).duplicate() as StandardMaterial3D
+    lead.metallic = 0.2
+    return {
+        "stone": stone,
+        "paint": paint,
+        "white": _mat(Color(0.82, 0.82, 0.79), false, 1.6, 0.55),
+        "iron": iron,
+        "alu": alu,
+        "lead": lead,
+        "slate": _tex_mat(TEX_ROOF, Color(0.8, 0.82, 0.88), 0.8),
+        "tile": _mat(Color(0.42, 0.2, 0.13), false, 1.6, 0.8),
+        "brick": _tex_mat(TEX_BRICK, Color(0.9, 0.85, 0.82)),
+        "rubbed": _tex_mat(TEX_BRICK, Color(1.0, 0.72, 0.58)),
+        "terracotta": _mat(Color(0.5, 0.25, 0.15), false, 1.6, 0.8),
+        "concrete": _tex_mat(TEX_RENDER, Color(0.62, 0.62, 0.6), 1.0),
+        "plastic": _mat(Color(0.82, 0.82, 0.8), false, 1.6, 0.5),
+        "mortar": _mat(Color(0.5, 0.49, 0.46), false, 1.6, 0.95),
     }
 
 

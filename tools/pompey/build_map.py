@@ -30,7 +30,8 @@ from shapely.ops import linemerge, polygonize, unary_union
 sys.path.insert(0, os.path.dirname(__file__))
 from glb import Mesh, write_glb  # noqa: E402
 from osm_load import load  # noqa: E402
-from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes  # noqa: E402
+from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes
+import kit_place  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
 LAT0, LON0 = 50.791, -1.084
@@ -904,7 +905,17 @@ def main():
             cut.append((t, p, src))
     buildings = cut
 
-    for t, p, src in buildings:
+    # The house kit (tools/kit), and which walls are party walls (another
+    # building right behind them), so nothing gets stuck on those.
+    kit = kit_place.Kit()
+    bpolys = [p for _, p, _ in buildings]
+    btree = shapely.STRtree(bpolys)
+
+    def party_wall(a, b, n, me):
+        pt = Point((a[0] + b[0]) / 2 + n[0] * 0.35, (a[1] + b[1]) / 2 + n[1] * 0.35)
+        return any(int(j) != me for j in btree.query(pt, predicate="intersects"))
+
+    for bi, (t, p, src) in enumerate(buildings):
         kind = t.get("building", "yes")
         levels = None
         try:
@@ -941,7 +952,10 @@ def main():
         seed = h01("b", src)
         brick = 1.0 if (seed * 7.31) % 1.0 < BRICK_P.get(st, 0.62) else 0.0
         lit = 0.08 + 0.3 * ((seed * 13.7) % 1.0)
-        col = [seed, brick, lit, 1.0]
+        storey = kit_place.storey_of(kit_place.storey_code(STOREY_H.get(st, 2.8)))
+        seed_byte = int(round(seed * 255))
+        col = kit_place.wall_colour(seed, brick, lit, 3, 0, 0, storey)     # gables and parapets
+        spec = kit_place.Spec(st, brick, seed_byte, src)
         p = shapely.geometry.polygon.orient(p, 1.0)
         c = p.centroid
         key = chunk_of(c.x, c.y)
@@ -976,42 +990,63 @@ def main():
         if not shop and shop_tree is not None and hgt < 20.0:
             shop = len(shop_tree.query(p.buffer(3.0), predicate="intersects")) > 0
         wants_bay = house and not shop and h01("bay", src) < BAY_P.get(st, 0.45)
-        bay_top = PAVE_H + (5.75 if h01("bay2", src) < TWO_STOREY_BAY.get(st, 0.35) and hgt > 6.5 else 2.95)
+        two_storey = h01("bay2", src) < TWO_STOREY_BAY.get(st, 0.35) and hgt > 6.5
+        bay_top = PAVE_H + (2 * storey - 0.05 if two_storey else storey + 0.15)
+        houseish = kind in HOUSEISH or made_up
         for a, b in ring_segments(p.exterior):
             dx, dz = b[0] - a[0], b[1] - a[1]
             L = math.hypot(dx, dz)
             if L < 0.05:
                 continue
             n = (dz / L, -dx / L)
-            wcol = col
-            road = facing_road(a, b, n) if L > 2.0 else None
+            u = (dx / L, dz / L)
+            party = L > 0.3 and party_wall(a, b, n, bi)
+            road = facing_road(a, b, n) if L > 2.0 and not party else None
+            wkind, bay_info, door_pref, cols = 3, None, None, None
             if road is not None:
                 shop_odds = {"primary": 0.55, "secondary": 0.45, "tertiary": 0.15}.get(road["t"], 0.0)
                 is_shop = shop or (made_up and h01("shop", src) < shop_odds)
                 if is_shop:
-                    wcol = [seed, brick, lit, SHOP]
+                    wkind = 1
                     n_shops += 1
-                elif wants_bay and L >= 3.2:
-                    # A Victorian bay window, so the terrace isn't a flat cliff.
-                    u = (dx / L, dz / L)
-                    bw = min(2.4, L * 0.55)
-                    sc = L * 0.62 if L >= 4.5 else L * 0.5
+                    kit.shopfront(key, a, b, n, kit_place.FASCIA0 + int(seed_byte * 5 + math.floor(L * 4 + 0.5)) % 6)
+                elif wants_bay and L >= 3.8:
+                    # A canted bay window on one side, the front door on the other,
+                    # like every other house in Southsea.
+                    if L < 7.0:
+                        cols = 2
+                        door_pref = 0 if h01("dside", src) < 0.5 else 1
+                        bay_cell = 1 - door_pref
+                    else:
+                        cols = int(L // kit_place.WINDOW_SPACING)
+                        door_pref = int(h01("door", src) * cols)
+                        bay_cell = door_pref + 1 if door_pref + 1 < cols else door_pref - 1
+                    cw = L / cols
+                    sc = (bay_cell + 0.5) * cw
+                    bw = min(2.4, cw * 0.85)
+                    ch = 0.35 * bw / 2.4
                     a2 = (a[0] + u[0] * (sc - bw / 2), a[1] + u[1] * (sc - bw / 2))
                     b2 = (a[0] + u[0] * (sc + bw / 2), a[1] + u[1] * (sc + bw / 2))
-                    fa = (a2[0] + u[0] * 0.35 + n[0] * 0.6, a2[1] + u[1] * 0.35 + n[1] * 0.6)
-                    fb = (b2[0] - u[0] * 0.35 + n[0] * 0.6, b2[1] - u[1] * 0.35 + n[1] * 0.6)
-                    bcol = [seed, brick, lit, BAY]
+                    fa = (a2[0] + u[0] * ch + n[0] * 0.6, a2[1] + u[1] * ch + n[1] * 0.6)
+                    fb = (b2[0] - u[0] * ch + n[0] * 0.6, b2[1] - u[1] * ch + n[1] * 0.6)
+                    bcol = kit_place.wall_colour(seed, brick, lit, 2, 0, 0, storey)
                     for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
                         ql = math.dist(q0, q1)
                         qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
                         add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
                     add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
+                    kit.bay(key, ((a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2), n, u, bw, bay_top, storey, spec, two_storey)
+                    bay_info = (sc - bw / 2, sc + bw / 2, bay_top)
                     n_bays += 1
                 if house and not is_shop and h01("bin", src, a) < 0.35:
                     # Wheelie bin out front.
                     bx = a[0] + dx * 0.22 + n[0] * 0.45
                     bz = a[1] + dz * 0.22 + n[1] * 0.45
                     bins.append([round(bx, 2), round(bz, 2), round(math.atan2(n[0], n[1]), 3)])
+            ncols, door_code = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
+                                          road is not None, party, houseish and hgt < 16.0, src,
+                                          bay=bay_info, door_pref=door_pref, cols=cols)
+            wcol = kit_place.wall_colour(seed, brick, lit, wkind, ncols, door_code, storey)
             add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[L, hgt], col=wcol)
 
         rm = get(roofs, key)
@@ -1060,6 +1095,7 @@ def main():
                     fdir = (ub[0] * side, ub[1] * side)
                     add_wall_strip(rm, "roof_flat", (e0[0], e0[2]), (e1[0], e1[2]), hgt - 0.22, hgt + 0.02, fdir)
                     add_wall_strip(rm, "roof_flat", (e1[0], e1[2]), (e0[0], e0[2]), hgt - 0.22, hgt + 0.02, (-fdir[0], -fdir[1]))
+                    kit.gutter(key, (e0[0], e0[2]), (e1[0], e1[2]), hgt + 0.02, fdir)
                     # gable end, in wall material, with no windows (uv1.y = hgt)
                     tri = np.array([P(side * ha, -hb, hgt), P(side * ha, hb, hgt), P(side * ha, 0, hgt + rise)])
                     gn = np.tile([ua[0] * side, 0.0, ua[1] * side], (3, 1))
@@ -1070,8 +1106,7 @@ def main():
                 for side in (-1.0, 1.0):
                     if h01("ch", src, side) < 0.75 and ha > 1.2:
                         cxz = P(side * (ha - 0.4), 0.0, 0.0)
-                        chimneys.append([round(cxz[0], 2), round(cxz[2], 2), round(hgt + rise - 0.8, 2),
-                                         round(hgt + rise + 0.9, 2), round(math.atan2(ua[0], ua[1]), 3)])
+                        kit.chimney(key, cxz[0], cxz[2], hgt + rise - 0.8, ua, src, side)
                         n_chimneys += 1
                 n_pitched += 1
         if not pitched:
@@ -1126,6 +1161,11 @@ def main():
     write_glb(os.path.join(tile_dir, "floor.tile"), {"floor-colonly": floor}, materials)
     gzip_in_place(os.path.join(tile_dir, "floor.tile"))
     print(f"{len(tile_list)} tiles, {total / 1e6:.1f} MB")
+    for old_kit in glob.glob(os.path.join(tile_dir, "*.kit")):
+        os.remove(old_kit)
+    kit_bytes = kit.write(tile_dir, (x0, z0), CHUNK)
+    print(f"house kit: {sum(kit.counts.values())} parts, {kit_bytes / 1e6:.1f} MB:",
+          dict(sorted(kit.counts.items(), key=lambda kv: -kv[1])))
 
     # ---- minimap picture, GTA radar style
     draw_minimap(os.path.join(out_dir, "assets", "map", "pompey_minimap.png"), (x0, z0, x1, z1), [

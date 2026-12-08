@@ -7,9 +7,12 @@ extends Node3D
 ## character you're not playing) has ground under it while its tile isn't loaded.
 ##
 ## Tiles are parsed on worker threads and added to the tree on the main thread, a couple
-## at a time, so driving across the island doesn't hitch.
+## at a time, so driving across the island doesn't hitch. Each tile's house kit
+## (X_Z.kit) is read alongside it and handed to the kit streamer, which builds the
+## 3D window and door dressing for the bits of it near you.
 
 const TILE_DIR := "res://assets/map/tiles/"
+const KitStreamer := preload("res://scripts/kit_streamer.gd")
 const LOAD_R := 750.0         # load tiles whose nearest edge is within this
 const DROP_R := 1000.0        # free tiles further than this (gap stops flicker at the edge)
 const MAX_JOBS := 2
@@ -27,9 +30,18 @@ var _ready_tiles := []        # [Vector2i, Node3D] finished by workers, waiting 
 var _mutex := Mutex.new()
 var _timer := 0.0
 var _focus := Vector3.ZERO
+var kit: Node3D = null        # kit_streamer.gd, if the kit is there
 
 
-func setup(info: Dictionary, mats: Dictionary, no_shadow: Array) -> void:
+func setup(info: Dictionary, mats: Dictionary, no_shadow: Array, kit_mats := {}) -> void:
+    if not kit_mats.is_empty():
+        kit = KitStreamer.new()
+        kit.name = "HouseKit"
+        if kit.setup(kit_mats):
+            add_child(kit)
+        else:
+            kit.free()
+            kit = null
     materials = mats
     shadowless = no_shadow
     tile_size = float(info.get("size", 400.0))
@@ -50,6 +62,8 @@ func load_around(pos: Vector3, radius := 450.0) -> void:
             var n := _build("%d_%d" % [key.x, key.y])
             if n != null:
                 _add_tile(key, n)
+    if kit != null:
+        kit.build_around(pos)
 
 
 func is_loaded_at(pos: Vector3) -> bool:
@@ -93,6 +107,8 @@ func _process(delta: float) -> void:
         if _dist_to(key, _focus) > DROP_R:
             _loaded[key].queue_free()
             _loaded.erase(key)
+            if kit != null:
+                kit.drop_tile(key)
 
 
 func _exit_tree() -> void:
@@ -130,6 +146,9 @@ func _add_tile(key: Vector2i, n: Node3D) -> void:
     n.name = "Tile_%d_%d" % [key.x, key.y]
     add_child(n)
     _loaded[key] = n
+    if kit != null and n.has_meta("kit"):
+        kit.add_tile(key, origin + Vector2(key) * tile_size, n.get_meta("kit"))
+        n.remove_meta("kit")
 
 
 ## Parse one tile and dress it. Safe on a worker thread: the result isn't in the tree yet.
@@ -149,6 +168,14 @@ func _build(stem: String) -> Node3D:
         return null
     for mi in scene.find_children("*", "MeshInstance3D", true, false):
         _dress(mi as MeshInstance3D)
+    if kit != null:
+        var kb := FileAccess.get_file_as_bytes(TILE_DIR + stem + ".kit")
+        if not kb.is_empty():
+            kb = kb.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+            var hl := kb.decode_u32(0)
+            var head = JSON.parse_string(kb.slice(4, 4 + hl).get_string_from_utf8())
+            if head is Dictionary:
+                scene.set_meta("kit", {"head": head, "data": kb.slice(4 + hl).to_int32_array()})
     return scene
 
 

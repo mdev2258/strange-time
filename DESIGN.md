@@ -23,6 +23,12 @@ The name is a Fight Club reference. The game is not about time.
   Terraces, the Spinnaker on the skyline, the seafront, constant drizzle.
 - Where OSM has no building outlines (a lot of Southsea), the map builder fills street
   frontage with made-up terraced houses.
+- **House kit.** Up close, house fronts get real 3D parts: stone sills and lintels,
+  brick arches, stucco hoods, Victorian door cases, canted bays with leaded roofs,
+  porches, doorsteps, chimney stacks with pots, gutters and downpipes, plus the clutter:
+  alarm boxes, sky dishes, meter boxes, TV aerials, council balconies. Each housing
+  style dresses its houses its own way. Further off, the wall shader paints the same
+  windows on the same grid, so nothing jumps when the parts fade out.
 - Story locations sit on real streets: Neil on Walmer Road, Kane on Napier Road, The
   Anchor on Albert Road, Hollis Local on Fratton Road, the nick on Winston Churchill
   Avenue, the lock-ups off Orchard Road.

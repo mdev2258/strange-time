@@ -51,6 +51,9 @@ project.godot
 scenes/main.tscn          # just a root node, everything is built in code
 shaders/                  # building (brick/render, windows, doors, shopfronts), road (wet + puddles), clothes
 assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
+                          #   plus X_Z.kit: where the house kit goes on that tile
+assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chimneys... (generated)
+tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
@@ -61,10 +64,11 @@ scripts/
   main.gd                 # wires it all together
   world_builder.gd        # loads Pompey, sea, lamps, Spinnaker + story buildings
   map_streamer.gd         # streams the map tiles around the camera
+  kit_streamer.gd         # builds the house kit (3D window and door dressing) near the camera
   landmarks.gd            # stations, piers, castle, memorial, Warrior, Gunwharf, groynes
   pompey_map.gd           # map data: road graph, nearest road, plots
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
-  props.gd                # parked cars, trees, chimneys, bins, benches (instanced)
+  props.gd                # parked cars, trees, garden walls, bins, benches (instanced)
   minimap.gd              # GTA-style radar
   map_view.gd             # the big map (M): pan, zoom, waypoints
   gps.gd                  # sat nav: shortest route along the roads
@@ -107,6 +111,16 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    redraws the zone map so you can check them.
 3. Check the streaming still works:
    `godot --headless --path . --script res://tools/test/smoke.gd`
+
+## Rebuilding the house kit
+
+The kit is modelled in code with Blender's Python module (`pip install bpy`, which
+needs Python 3.13). Each part comes in a detailed L0 and a plain L1.
+
+1. `python tools/kit/make_kit.py` writes `assets/kit/house_kit.glb`
+   (add `--preview docs/house_kit.jpg` for a picture of every part).
+2. Where each part goes is decided by `tools/pompey/kit_place.py` while the map
+   builds, so after changing that, rebuild the map.
 
 ## Rebuilding the people
 
