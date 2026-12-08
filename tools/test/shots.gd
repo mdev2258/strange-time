@@ -3,7 +3,8 @@ extends SceneTree
 ##
 ##   godot --path . --script res://tools/test/shots.gd -- OUT_DIR [day] [only=NAME,NAME]
 ##
-## Each shot: [name, lat, lon, heading in degrees (0 = north), camera height].
+## Each shot: [name, lat, lon, heading in degrees (0 = north), camera height,
+## optionally metres to step forward from the road and the camera pitch].
 ## "day" swaps the dusk light for a flat overcast day, to see the buildings properly.
 
 const SHOTS := [
@@ -26,6 +27,12 @@ const SHOTS := [
     ["kit_napier_e", 50.7852, -1.0799, 90.0, 1.7],
     ["kit_napier_s", 50.7852, -1.0799, 180.0, 1.7],
     ["kit_napier_w", 50.7852, -1.0799, 270.0, 1.7],
+    # Close up: walk across the pavement to the houses (real window and door openings).
+    ["close_walmer", 50.7982, -1.0688, 20.0, 1.7, 3.0, -0.02],
+    ["close_walmer_door", 50.7982, -1.0688, 340.0, 1.6, 4.2, -0.1],
+    ["close_bay_terrace", 50.7868, -1.0760, 330.0, 1.7, 3.0, 0.0],
+    ["close_napier", 50.7852, -1.0799, 60.0, 1.7, 2.5, 0.05],
+    ["close_somers", 50.7925, -1.0855, 300.0, 1.7, 3.0, 0.0],
 ]
 
 var main: Node
@@ -82,16 +89,19 @@ func _run() -> void:
         if s[4] < 10.0:
             var q: Vector2 = main.PompeyMap.nearest_road_point(Vector2(p.x, p.z))
             p = Vector3(q.x, 0.0, q.y)
-        cam.global_position = p + Vector3(0, s[4], 0)
         var yaw := deg_to_rad(-float(s[3]))
-        var pitch := -0.06 if s[4] < 10.0 else -0.55
+        if s.size() > 5:
+            p += Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Vector3(0, 0, -float(s[5]))
+        cam.global_position = p + Vector3(0, s[4], 0)
+        var pitch: float = (-0.06 if s[4] < 10.0 else -0.55) if s.size() < 7 else float(s[6])
         cam.global_basis = Basis.from_euler(Vector3(pitch, yaw, 0.0))
         if streamer.kit != null:
             streamer.kit.build_around(cam.global_position)
         var t0 := Time.get_ticks_msec()
-        while Time.get_ticks_msec() - t0 < 25000:
+        while Time.get_ticks_msec() - t0 < 60000:
             await process_frame
-            if streamer.is_loaded_at(p) and Time.get_ticks_msec() - t0 > 8000:
+            var kit_busy: bool = streamer.kit != null and not streamer.kit.idle()
+            if streamer.is_loaded_at(p) and Time.get_ticks_msec() - t0 > 8000 and not kit_busy:
                 break
         for i in range(30):
             await process_frame

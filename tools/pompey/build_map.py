@@ -1043,7 +1043,10 @@ def main():
                         for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
                             ql = math.dist(q0, q1)
                             qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
-                            add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
+                            cut = kit.bay_facet(key, q0, q1, qn, bay_top, storey, spec, seed_byte, brick, lit, src,
+                                                house=bay_cell // 2 if nh >= 2 else 0)
+                            add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[-ql if cut else ql, bay_top],
+                                           col=bcol)
                         add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
                         kit.bay(key, ((a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2), n, u, bw, bay_top, storey, spec, two_storey)
                         bays.append((sc - bw / 2, sc + bw / 2, bay_top))
@@ -1053,11 +1056,12 @@ def main():
                     bx = a[0] + dx * 0.22 + n[0] * 0.45
                     bz = a[1] + dz * 0.22 + n[1] * 0.45
                     bins.append([round(bx, 2), round(bz, 2), round(math.atan2(n[0], n[1]), 3)])
-            ncols, door_code = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
-                                          road is not None, party, houseish and hgt < 16.0, src,
-                                          bays=bays, door_pref=door_pref, cols=cols)
+            ncols, door_code, cut = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
+                                               road is not None, party, houseish and hgt < 16.0, src,
+                                               bays=bays, door_pref=door_pref, cols=cols, lit=lit)
             wcol = kit_place.wall_colour(seed, brick, lit, wkind, ncols, door_code, storey)
-            add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[L, hgt], col=wcol)
+            # A negative length tells the wall shader it may cut real holes here.
+            add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[-L if cut else L, hgt], col=wcol)
 
         rm = get(roofs, key)
         rect = p.minimum_rotated_rectangle

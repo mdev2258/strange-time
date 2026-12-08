@@ -1,6 +1,8 @@
 // Every building wall in Pompey. The map builder gives each wall quad:
 //   UV    = (metres along this wall, height in metres)
-//   UV2   = (wall length, building height)
+//   UV2   = (wall length, building height). A negative length means the house
+//           kit has a window or door pocket in every opening of this wall, so
+//           close up we cut a real hole there and the pocket fills it.
 //   COLOR bytes (tools/pompey/kit_place.py, wall_colour):
 //     r  per-building random
 //     g  128 if brick + number of window columns (0: work it out from the length)
@@ -15,31 +17,15 @@
 // streaks and damp, and on shop streets a ground-floor shopfront.
 shader_type spatial;
 
-uniform sampler2D brick_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D brick_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D render_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D render_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float brick_size = 1.0;
-uniform float render_size = 2.23;
 uniform float ground = 0.12;
 uniform float window_spacing = 2.6;
 uniform float lit_energy = 2.2;
-// Set by scripts/sky_cycle.gd as the day goes round.
-uniform float lights_on = 1.0;    // scales the chance a window is lit (0 at noon, ~1.5 at teatime)
-uniform float shops_open = 0.6;   // fraction of shops open
-uniform float night = 1.0;        // porch lights and hall lights on
-// Two more bricks: yellow/red London stock and an older, sootier red.
-uniform sampler2D brick2_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D brick2_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D brick3_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D brick3_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float brick2_size = 2.0;
-uniform float brick3_size = 2.5;
-// Stained, tired render for the grimy streets.
-uniform sampler2D dirty_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float dirty_size = 1.0;
+uniform float shops_open = 0.6;   // fraction of shops open (scripts/sky_cycle.gd)
+uniform float cut_dist = 55.0;    // real holes nearer than this (the kit's pockets reach further)
+global uniform vec3 view_origin;  // the camera, for every pass (scripts/kit_streamer.gd)
 
 #include "res://shaders/grime.gdshaderinc"
+#include "res://shaders/wall.gdshaderinc"
 
 varying vec3 wpos;
 
@@ -47,19 +33,11 @@ void vertex() {
     wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-const vec3 BRICKS[4] = vec3[](vec3(1.0), vec3(0.92, 0.84, 0.8), vec3(0.78, 0.72, 0.7), vec3(1.0, 0.9, 0.8));
-const vec3 RENDERS[5] = vec3[](vec3(1.0, 0.97, 0.88), vec3(0.93), vec3(0.84, 0.92, 0.87), vec3(0.85, 0.89, 1.0), vec3(1.0, 0.87, 0.84));
-const vec3 LIT[4] = vec3[](vec3(1.0, 0.75, 0.42), vec3(1.0, 0.84, 0.6), vec3(1.0, 0.68, 0.4), vec3(1.0, 0.6, 0.35));
-const vec3 DOORS[6] = vec3[](vec3(0.42, 0.06, 0.06), vec3(0.07, 0.13, 0.3), vec3(0.07, 0.2, 0.12), vec3(0.04), vec3(0.8, 0.8, 0.76), vec3(0.45, 0.3, 0.12));
 const vec3 FASCIAS[6] = vec3[](vec3(0.05, 0.12, 0.3), vec3(0.4, 0.05, 0.05), vec3(0.05, 0.25, 0.12), vec3(0.04), vec3(0.45, 0.35, 0.05), vec3(0.3, 0.08, 0.3));
-const vec3 SILL = vec3(0.72, 0.7, 0.64);
 const vec3 TAGS[5] = vec3[](vec3(0.03), vec3(0.6, 0.6, 0.62), vec3(0.55, 0.06, 0.08), vec3(0.08, 0.15, 0.5), vec3(0.75, 0.55, 0.1));
 
-// Inputs are whole numbers, so this is the same for every pixel of a window.
 float hash(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+    return whash(p);
 }
 
 float box(vec2 p, vec2 half_size) {
@@ -70,7 +48,8 @@ float box(vec2 p, vec2 half_size) {
 void fragment() {
     float u = UV.x;
     float y = UV.y;
-    float len = UV2.x;
+    float len = abs(UV2.x);
+    bool cut = UV2.x < 0.0 && distance(wpos, view_origin) < cut_dist;
     float height = UV2.y;
     float seed = floor(COLOR.r * 255.0 + 0.5);      // 0..255, per building
     float len_id = floor(len * 4.0 + 0.5);
@@ -83,43 +62,17 @@ void fragment() {
     float cols_set = mod(gb, 128.0);
     float storey_code = mod(bb, 16.0);
     float storey = storey_code > 0.5 ? 2.5 + 0.1 * storey_code : 2.8;
-    float lit_chance = (0.04 + 0.02 * floor(bb / 16.0)) * lights_on;
+    float litq = floor(bb / 16.0);
     bool bay = kind > 1.5 && kind < 2.5;
     bool shop = kind > 0.5 && kind < 1.5;
 
-    vec3 tint = brick ? BRICKS[int(seed) % 4] : RENDERS[int(seed * 7.0) % 5];
     vec3 base;
     vec3 nrm;
-    // How grimy this building is: the area's level, nudged per street and per house.
+    float grime = house_grime(wpos, seed);
     vec3 gm = grime_at(wpos);
-    float grime = clamp(gm.r + (gm.b - 0.5) * 0.5 + (hash(vec2(seed, 91.0)) - 0.5) * 0.45, 0.0, 1.0);
     float damp = gm.g;
     vec2 wq = vec2(u + len_id * 3.7, y);          // wall-space coordinates for the dirt
-    if (brick) {
-        // The grimier the area, the more sooty old reds and London stocks.
-        float pick = hash(vec2(seed, 17.0));
-        if (pick < 0.5 - 0.25 * grime) {
-            vec2 t = vec2(u, y) / brick_size;
-            base = texture(brick_albedo, t).rgb * tint;
-            nrm = texture(brick_normal, t).rgb;
-        } else if (pick < 0.78) {
-            vec2 t = vec2(u, y) / brick2_size;
-            base = texture(brick2_albedo, t).rgb * mix(tint, vec3(1.0), 0.5);
-            nrm = texture(brick2_normal, t).rgb;
-        } else {
-            vec2 t = vec2(u, y) / brick3_size;
-            base = texture(brick3_albedo, t).rgb * mix(tint, vec3(1.0), 0.5);
-            nrm = texture(brick3_normal, t).rgb;
-        }
-    } else {
-        vec2 t = vec2(u, y) / render_size;
-        base = texture(render_albedo, t).rgb * tint;
-        nrm = texture(render_normal, t).rgb;
-        // Stained patches of tired render.
-        float stain = smoothstep(0.4, 0.7, g_fbm(wq * 0.45 + seed) + grime * 0.25 - 0.1);
-        vec3 dirty = texture(dirty_albedo, vec2(u, y) / dirty_size).rgb;
-        base = mix(base, dirty * mix(tint, vec3(1.0), 0.4) * 0.95, stain * grime);
-    }
+    wall_base(seed, brick, grime, vec2(u, y), wq, base, nrm);
     vec3 albedo = base;
     float rough = 0.9;
     vec3 emit = vec3(0.0);
@@ -252,6 +205,9 @@ void fragment() {
                     albedo *= 1.0 - 0.25 * step(0.6, streak) * smoothstep(-1.2, y0 - fr - 0.2, in_storey);
                 }
                 if (box(local, hole) < 0.0) {
+                    if (cut) {
+                        discard;       // the kit's pocket is right behind
+                    }
                     // Looking into the opening. Windows sit back in the wall, doors
                     // further still: follow the view ray in to find what it hits.
                     vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -278,7 +234,8 @@ void fragment() {
                         nrm = flat_n;
                         if (is_door) {
                             rough = 0.5;
-                            albedo = (pane ? DOORS[int(hash(vec2(seed + cell * 3.1, len_id + 5.0)) * 6.0) % 6] : vec3(0.75)) * shade;
+                            uint dh = ihash(uint(seed), uint(cell), 1000u, uint(len_id));
+                            albedo = (pane ? DOORS[int(dh % 6u)] : vec3(0.75)) * shade;
                             // Door panels.
                             vec2 pp = vec2(abs(x) - half_w * 0.5, local.y + 0.35);
                             if (pane && abs(pp.x) < half_w * 0.36 && abs(abs(pp.y) - 0.33) < 0.24 && local.y < hh - 0.45) {
@@ -286,9 +243,9 @@ void fragment() {
                             }
                             // Fanlight over the door, sometimes lit from the hall.
                             if (pane && local.y > hh - 0.35 && abs(x) < half_w - 0.06) {
-                                float hall = hash(vec2(seed + 2.0, len_id));
+                                bool hall = (ihash(uint(seed), uint(len_id), 1001u, 0u) & 1023u) < 410u;
                                 albedo = vec3(0.02);
-                                emit = hall < 0.4 ? vec3(1.0, 0.8, 0.5) * 1.2 * night : vec3(0.0);
+                                emit = hall ? vec3(1.0, 0.8, 0.5) * 1.2 * night : vec3(0.0);
                                 rough = 0.1;
                             }
                             // Brass knocker and letterbox.
@@ -300,12 +257,10 @@ void fragment() {
                             albedo = vec3(0.8, 0.8, 0.77) * shade;      // white painted frame
                             rough = 0.6;
                         } else {
-                            float r = hash(vec2(cell + seed * 31.0 + 3.0, floor_i * 13.0 + len_id));
-                            // Now and then, on the worst streets, a boarded-up window.
-                            bool boarded = grime > 0.6 && fract(r * 53.0) < 0.05 * (grime - 0.5);
-                            bool sash = abs(local.y) < 0.03 || abs(x) < 0.025
-                                     || (fract(r * 29.0) < 0.5 && abs(abs(x) - half_w * 0.5) < 0.015);
-                            if (boarded) {
+                            float r10 = float(ihash(uint(seed), uint(cell), uint(floor_i), uint(len_id)) & 1023u);
+                            vec2 q = vec2(x, local.y);
+                            bool sash = abs(local.y) < 0.03 || abs(x) < 0.025;
+                            if (window_boarded(r10, grime)) {
                                 float grain = g_noise(vec2(local.x * 3.0, local.y * 40.0) + seed);
                                 albedo = vec3(0.5, 0.4, 0.27) * (0.75 + 0.35 * grain) * (0.7 + 0.3 * step(0.02, fract(local.y / 1.2)));
                                 rough = 0.85;
@@ -313,28 +268,14 @@ void fragment() {
                             } else if (sash) {
                                 albedo = vec3(0.78) * shade;
                                 rough = 0.6;
-                            } else if (r < lit_chance) {
-                                vec3 c = LIT[int(r * 97.0) % 4];
-                                float tv = hash(vec2(r * 991.0, seed));
-                                if (tv < 0.18) {
-                                    // Someone's watching telly: cold flicker.
-                                    float t = floor(TIME * 6.0 + tv * 50.0);
-                                    float f = 0.45 + 0.55 * hash(vec2(t, seed + cell));
-                                    c = vec3(0.45, 0.6, 1.0) * f;
-                                }
-                                // Curtains: a darker band down one side, nets on others.
-                                float curtain = step(half_w * 0.55, abs(x + (fract(r * 7.0) - 0.5) * 0.4));
-                                float nets = fract(r * 13.0) < 0.3 ? 0.75 + 0.25 * step(0.5, fract(x * 30.0)) : 1.0;
-                                albedo = vec3(0.0);
-                                emit = c * lit_energy * mix(1.0, 0.3, curtain) * nets * shade;
-                                rough = 0.2;
                             } else {
-                                // Dark glass catches reflections; some have blinds drawn.
-                                float blind = fract(r * 17.0);
-                                albedo = blind < 0.3 ? vec3(0.25, 0.22, 0.2) * (0.8 + 0.2 * step(0.5, fract(local.y * 14.0)))
-                                                     : vec3(0.02, 0.025, 0.03);
-                                rough = blind < 0.3 ? 0.7 : 0.05;
-                                albedo *= shade;
+                                vec4 dress = window_dressing(r10, q, vec2(half_w, hh));
+                                bool on = window_lit(r10, litq);
+                                vec3 lamp = on ? room_lamp(r10, seed) * lit_energy : vec3(0.0);
+                                vec3 room = lamp * 0.55 + vec3(0.05, 0.045, 0.04) * daylight;
+                                albedo = dress.rgb * dress.a * 0.6 * shade;
+                                emit = mix(room, dress.rgb * (lamp * 0.45 + 0.02 * daylight), dress.a) * shade;
+                                rough = mix(0.05, 0.8, dress.a);
                             }
                         }
                     }

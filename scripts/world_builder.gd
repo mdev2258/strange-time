@@ -43,14 +43,16 @@ const TEX_KERB := "brushed_concrete"
 const TEX_ROOF_TILES := "grey_roof_tiles"
 const TEX_ROOF_CLAY := "roof_07"
 const TEX_SIZES := {
-    "red_brick_03": 1.0, "plastered_wall_02": 2.23, "asphalt_02": 3.0,
+    "red_brick_03": 1.15, "plastered_wall_02": 2.23, "asphalt_02": 3.0,
     "concrete_pavement_02": 1.8, "roof_slates_03": 3.0,
     "leafy_grass": 2.0, "dry_river_pebbles": 1.2,
-    "brick_wall_02": 2.0, "red_bricks_04": 2.5, "grey_plaster_03": 1.0,
+    "brick_wall_02": 1.65, "red_bricks_04": 3.2, "grey_plaster_03": 1.0,
     "asphalt_06": 3.0, "concrete_pavement": 1.8, "dirty_concrete": 3.0,
     "brushed_concrete": 2.5, "grey_roof_tiles": 3.0, "roof_07": 2.0,
 }
 const GroundShader := preload("res://shaders/ground.gdshader")
+const RevealShader := preload("res://shaders/reveal.gdshader")
+const WindowShader := preload("res://shaders/window.gdshader")
 const RoofShader := preload("res://shaders/roof.gdshader")
 const WeatheredShader := preload("res://shaders/weathered.gdshader")
 
@@ -159,21 +161,8 @@ func _map_materials() -> Dictionary:
 
     var walls := ShaderMaterial.new()
     walls.shader = BuildingShader
-    walls.set_shader_parameter("brick_albedo", load(_tex_path(TEX_BRICK, "diff")))
-    walls.set_shader_parameter("brick_normal", load(_tex_path(TEX_BRICK, "nor_gl")))
-    walls.set_shader_parameter("render_albedo", load(_tex_path(TEX_RENDER, "diff")))
-    walls.set_shader_parameter("render_normal", load(_tex_path(TEX_RENDER, "nor_gl")))
-    walls.set_shader_parameter("brick_size", TEX_SIZES[TEX_BRICK])
-    walls.set_shader_parameter("render_size", TEX_SIZES[TEX_RENDER])
+    _wall_textures(walls)
     walls.set_shader_parameter("ground", _pave_h)
-    walls.set_shader_parameter("brick2_albedo", _tex(TEX_BRICK2, "diff"))
-    walls.set_shader_parameter("brick2_normal", _tex(TEX_BRICK2, "nor_gl"))
-    walls.set_shader_parameter("brick2_size", TEX_SIZES[TEX_BRICK2])
-    walls.set_shader_parameter("brick3_albedo", _tex(TEX_BRICK3, "diff"))
-    walls.set_shader_parameter("brick3_normal", _tex(TEX_BRICK3, "nor_gl"))
-    walls.set_shader_parameter("brick3_size", TEX_SIZES[TEX_BRICK3])
-    walls.set_shader_parameter("dirty_albedo", _tex(TEX_RENDER_DIRTY, "diff"))
-    walls.set_shader_parameter("dirty_size", TEX_SIZES[TEX_RENDER_DIRTY])
 
     var pave := _ground_mat(0)
     var kerb := _ground_mat(1)
@@ -207,6 +196,25 @@ func _map_materials() -> Dictionary:
         "roof": roof,
         "roof_flat": _weathered(Color(0.14, 0.14, 0.15), "", 0.85, 0.6),
     }
+
+
+## The bricks and render of shaders/wall.gdshaderinc: the walls, and the sides of
+## the house kit's window and door openings, which have to match them.
+func _wall_textures(m: ShaderMaterial) -> void:
+    m.set_shader_parameter("brick_albedo", load(_tex_path(TEX_BRICK, "diff")))
+    m.set_shader_parameter("brick_normal", load(_tex_path(TEX_BRICK, "nor_gl")))
+    m.set_shader_parameter("render_albedo", load(_tex_path(TEX_RENDER, "diff")))
+    m.set_shader_parameter("render_normal", load(_tex_path(TEX_RENDER, "nor_gl")))
+    m.set_shader_parameter("brick_size", TEX_SIZES[TEX_BRICK])
+    m.set_shader_parameter("render_size", TEX_SIZES[TEX_RENDER])
+    m.set_shader_parameter("brick2_albedo", _tex(TEX_BRICK2, "diff"))
+    m.set_shader_parameter("brick2_normal", _tex(TEX_BRICK2, "nor_gl"))
+    m.set_shader_parameter("brick2_size", TEX_SIZES[TEX_BRICK2])
+    m.set_shader_parameter("brick3_albedo", _tex(TEX_BRICK3, "diff"))
+    m.set_shader_parameter("brick3_normal", _tex(TEX_BRICK3, "nor_gl"))
+    m.set_shader_parameter("brick3_size", TEX_SIZES[TEX_BRICK3])
+    m.set_shader_parameter("dirty_albedo", _tex(TEX_RENDER_DIRTY, "diff"))
+    m.set_shader_parameter("dirty_size", TEX_SIZES[TEX_RENDER_DIRTY])
 
 
 func _tex(id: String, kind: String) -> Texture2D:
@@ -247,7 +255,24 @@ func _kit_materials() -> Dictionary:
     alu.metallic = 0.7
     var lead := _mat(Color(0.27, 0.29, 0.3), false, 1.6, 0.55).duplicate() as StandardMaterial3D
     lead.metallic = 0.2
+    var brass := _mat(Color(0.62, 0.47, 0.2), false, 1.6, 0.3).duplicate() as StandardMaterial3D
+    brass.metallic = 0.85
+    # Window and door pockets (shaders/pocket.gdshaderinc).
+    var reveal := ShaderMaterial.new()
+    reveal.shader = RevealShader
+    _wall_textures(reveal)
+    var glass := ShaderMaterial.new()
+    glass.shader = WindowShader
+    var frame := _weathered(Color.WHITE, "", 0.5, 1.4, true, true)
+    frame.set_shader_parameter("nine_slice", true)
+    var upvc := _weathered(Color(0.86, 0.86, 0.84), "", 0.35, 1.0)
+    upvc.set_shader_parameter("nine_slice", true)
     return {
+        "reveal": reveal,
+        "glass": glass,
+        "frame": frame,
+        "upvc": upvc,
+        "brass": brass,
         "stone": _weathered(Color.WHITE, TEX_RENDER, 0.9, 1.0, true, true),
         "paint": _weathered(Color.WHITE, "", 0.45, 1.2, true, true),
         "white": _weathered(Color(0.82, 0.82, 0.79), "", 0.55, 1.4, false, true),

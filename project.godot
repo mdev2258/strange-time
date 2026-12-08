@@ -41,3 +41,19 @@ rain={
 "type": "float",
 "value": 0.2
 }
+lights_on={
+"type": "float",
+"value": 1.0
+}
+night={
+"type": "float",
+"value": 1.0
+}
+daylight={
+"type": "float",
+"value": 0.0
+}
+view_origin={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

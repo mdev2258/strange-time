@@ -8,6 +8,12 @@ extends Node3D
 ## cells near the camera are built: one MultiMesh per part per cell, with the
 ## detailed mesh (L0) up close and the plain one (L1) further off. Past KIT_R the
 ## wall shader's painted windows carry on alone, and they sit on the same grid.
+##
+## The pk_ parts are window and door "pockets": the wall shader cuts a real hole
+## near the camera (closer than its cut_dist, 55 m) and the pocket fills it with
+## a reveal, frames, glass and a room behind. Their instances carry 32 bits of
+## data in the sz and colour slots instead (tools/pompey/kit_place.py
+## pack_pocket), handed to the shaders as INSTANCE_CUSTOM.
 
 const KIT_SCENE := "res://assets/kit/house_kit.glb"
 const KIT_R := 300.0          # build cells whose centre is this close
@@ -21,11 +27,15 @@ const RANGES := {
     "satellite": [70.0, 0.0], "alarm_box": [60.0, 0.0], "meter_box": [45.0, 0.0],
     "gutter": [45.0, 170.0], "downpipe": [45.0, 150.0], "hopper": [45.0, 150.0],
     "balcony_rail": [60.0, 340.0], "balcony_panel": [60.0, 340.0], "bay_cap": [60.0, 300.0],
+    # Pockets must be there wherever the wall has a hole: 55 m from the camera,
+    # measured per pixel, is up to ~50 m more from a 40 m cell's middle.
+    "pk_sash": [110.0, 0.0], "pk_sash2": [110.0, 0.0], "pk_upvc": [110.0, 0.0],
+    "pk_door_vic": [110.0, 0.0], "pk_door_upvc": [110.0, 0.0], "pk_door_comp": [110.0, 0.0],
 }
 const DEFAULT_RANGE := [55.0, 240.0]
 ## Parts whose L1 still casts a shadow (it shows on the street at a distance).
 const L1_SHADOWS := ["chimney2", "chimney3", "bay_cap", "balcony_rail", "balcony_panel", "porch_gable",
-                     "door_canopy"]
+                     "door_canopy", "pk_sash", "pk_sash2", "pk_upvc", "pk_door_vic", "pk_door_upvc", "pk_door_comp"]
 
 ## Instance colours: the same list as PALETTE in tools/pompey/kit_place.py.
 const PALETTE := [
@@ -35,7 +45,7 @@ const PALETTE := [
     Color(0.05, 0.12, 0.3), Color(0.4, 0.05, 0.05), Color(0.05, 0.25, 0.12), Color(0.04, 0.04, 0.04),
     Color(0.45, 0.35, 0.05), Color(0.3, 0.08, 0.3),
     Color(0.8, 0.78, 0.7), Color(0.75, 0.75, 0.75), Color(0.68, 0.74, 0.7), Color(0.68, 0.71, 0.8),
-    Color(0.8, 0.7, 0.67),
+    Color(0.8, 0.7, 0.67), Color(0.45, 0.3, 0.12),
 ]
 
 var _meshes := {}             # "sill_L0" -> Mesh
@@ -96,6 +106,11 @@ func build_around(pos: Vector3) -> void:
     _todo.clear()
 
 
+## Nothing left to build near the camera.
+func idle() -> bool:
+    return _todo.is_empty()
+
+
 func built_count() -> int:
     return _built.size()
 
@@ -108,6 +123,10 @@ func _process(delta: float) -> void:
         if cam != null:
             _focus = cam.global_position
         _plan()
+    var c3 := get_viewport().get_camera_3d()
+    if c3 != null:
+        # The wall shader cuts its holes round this (in every pass, shadows too).
+        RenderingServer.global_shader_parameter_set("view_origin", c3.global_position)
     var t0 := Time.get_ticks_usec()
     while not _todo.is_empty() and Time.get_ticks_usec() - t0 < BUILD_USEC:
         _build_cell(_todo.pop_front())
@@ -150,20 +169,23 @@ func _build_cell(k: Vector4i) -> void:
         var part: String = g[0]
         if not _meshes.has(part + "_L0"):
             continue
-        var buf := _buffer(data, int(g[1]), int(g[2]))
+        var pocket := part.begins_with("pk_")
+        var buf := _buffer(data, int(g[1]), int(g[2]), pocket)
         var r: Array = RANGES.get(part, DEFAULT_RANGE)
         var has_l1: bool = r[1] > 0.0 and _meshes.has(part + "_L1")
-        _instance(node, _meshes[part + "_L0"], buf, int(g[2]), 0.0, r[0] if (has_l1 or r[1] <= 0.0) else r[1], true)
+        _instance(node, _meshes[part + "_L0"], buf, int(g[2]), 0.0, r[0] if (has_l1 or r[1] <= 0.0) else r[1], true, pocket)
         if has_l1:
-            _instance(node, _meshes[part + "_L1"], buf, int(g[2]), r[0], r[1], part in L1_SHADOWS)
+            _instance(node, _meshes[part + "_L1"], buf, int(g[2]), r[0], r[1], part in L1_SHADOWS, pocket)
     add_child(node)
     _built[k] = node
 
 
-func _instance(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, n: int, begin: float, end: float, shadows: bool) -> void:
+func _instance(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, n: int, begin: float, end: float, shadows: bool,
+        custom := false) -> void:
     var mm := MultiMesh.new()
     mm.transform_format = MultiMesh.TRANSFORM_3D
     mm.use_colors = true
+    mm.use_custom_data = custom
     mm.mesh = mesh
     mm.instance_count = n
     mm.buffer = buf
@@ -180,9 +202,12 @@ func _instance(parent: Node3D, mesh: Mesh, buf: PackedFloat32Array, n: int, begi
 ## Unpack 8 int16s per instance (two to an int32) into MultiMesh transforms and colours.
 ## x, z are centimetres from the cell corner, y centimetres, yaw in 1/10430 rad, scales
 ## in thousandths. A part faces (sin yaw, cos yaw): its +x runs along the wall, -z out.
-func _buffer(data: PackedInt32Array, off: int, n: int) -> PackedFloat32Array:
+## Pockets: sz and colour hold 32 bits of data, unpacked into the colour (a palette
+## colour for the frame or door) and custom data (see shaders/pocket.gdshaderinc).
+func _buffer(data: PackedInt32Array, off: int, n: int, pocket := false) -> PackedFloat32Array:
+    var stride := 20 if pocket else 16
     var buf := PackedFloat32Array()
-    buf.resize(n * 16)
+    buf.resize(n * stride)
     var j := 0
     for i in range(n):
         var a := data[off + i * 4]
@@ -196,7 +221,14 @@ func _buffer(data: PackedInt32Array, off: int, n: int) -> PackedFloat32Array:
         var sx := float(((c & 0xFFFF) ^ 0x8000) - 0x8000) * 0.001
         var sy := float(c >> 16) * 0.001
         var sz := float(((d & 0xFFFF) ^ 0x8000) - 0x8000) * 0.001
-        var col: Color = PALETTE[clampi(d >> 16, 0, PALETTE.size() - 1)]
+        var col: Color
+        var bits := 0
+        if pocket:
+            bits = (d & 0xFFFF) | ((d >> 16) << 16)
+            sz = 1.0
+            col = PALETTE[clampi((bits >> 23) & 31, 0, PALETTE.size() - 1)]
+        else:
+            col = PALETTE[clampi(d >> 16, 0, PALETTE.size() - 1)]
         var s := sin(yaw)
         var co := cos(yaw)
         # Basis columns: X = (-cos, 0, sin) * sx, Y = up * sy, Z = (-sin, 0, -cos) * sz.
@@ -204,5 +236,10 @@ func _buffer(data: PackedInt32Array, off: int, n: int) -> PackedFloat32Array:
         buf[j + 4] = 0.0; buf[j + 5] = sy; buf[j + 6] = 0.0; buf[j + 7] = y
         buf[j + 8] = s * sx; buf[j + 9] = 0.0; buf[j + 10] = -co * sz; buf[j + 11] = z
         buf[j + 12] = col.r; buf[j + 13] = col.g; buf[j + 14] = col.b; buf[j + 15] = 1.0
-        j += 16
+        if pocket:
+            buf[j + 16] = float((bits & 511))                                     # seed + 256 * brick
+            buf[j + 17] = float((bits >> 9) & 1023)                               # window random
+            buf[j + 18] = float(((bits >> 19) & 15) + 16 * ((bits >> 28) & 1) + 32 * ((bits >> 29) & 1))
+            buf[j + 19] = 0.0
+        j += stride
     return buf

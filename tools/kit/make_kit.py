@@ -37,6 +37,8 @@ MATS = {
     "tile": (0.45, 0.2, 0.13), "brick": (0.45, 0.2, 0.14), "rubbed": (0.62, 0.28, 0.17),
     "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56), "plastic": (0.85, 0.85, 0.83),
     "alu": (0.7, 0.72, 0.74), "mortar": (0.55, 0.54, 0.5),
+    "reveal": (0.5, 0.25, 0.18), "glass": (0.02, 0.03, 0.04), "frame": (0.86, 0.85, 0.8),
+    "upvc": (0.88, 0.88, 0.86), "brass": (0.62, 0.47, 0.2),
 }
 
 
@@ -45,6 +47,7 @@ class Part:
 
     def __init__(self):
         self.v, self.f, self.m, self.smooth = [], [], [], []
+        self.fixed = set()      # faces whose winding is set by hand (open surfaces)
 
     def face(self, idx, mat, smooth=False):
         self.f.append(tuple(idx))
@@ -55,6 +58,26 @@ class Part:
         i0 = len(self.v)
         self.v.extend(Vector(p) for p in pts)
         return list(range(i0, i0 + len(pts)))
+
+    def plane(self, pts, normal, mat):
+        """One flat face (an open surface) facing `normal`."""
+        v = [Vector(q) for q in pts]
+        if (v[1] - v[0]).cross(v[2] - v[0]).dot(Vector(normal)) < 0:
+            pts = list(reversed(pts))
+        self.fixed.add(len(self.f))
+        self.face(self.add_verts(pts), mat)
+
+    def field(self, x0, x1, z0, z1, y0, y1, inset, mat):
+        """A raised, chamfered panel: an x0..x1 by z0..z1 rectangle at y0 rising to a
+        smaller one (inset all round) at y1."""
+        b = self.add_verts([(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)])
+        t = self.add_verts([(x0 + inset, y1, z0 + inset), (x1 - inset, y1, z0 + inset),
+                            (x1 - inset, y1, z1 - inset), (x0 + inset, y1, z1 - inset)])
+        self.face(b, mat)
+        self.face(list(reversed(t)), mat)
+        for i in range(4):
+            j = (i + 1) % 4
+            self.face([b[i], b[j], t[j], t[i]], mat)
 
     # ---- solids
     def box(self, x0, x1, y0, y1, z0, z1, mat):
@@ -158,7 +181,9 @@ def make_object(name, part, bevel=0.0):
     bm.from_mesh(me)
     # Each box, prism and lathe is its own closed piece, so this turns every face
     # outwards. (Merging touching pieces first would make them non-manifold.)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Open surfaces (planes) keep the winding they were given.
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=[f for f in bm.faces if f.index not in part.fixed])
     bm.to_mesh(me)
     bm.free()
     ob = bpy.data.objects.new(name, me)
@@ -520,6 +545,178 @@ def balcony_panel(lo):
     return p
 
 
+# ---- window and door pockets. The wall shader cuts a hole and one of these
+# fills it: the sides of the hole (the reveal), then, set back, the frame and
+# glass, or a door. Origin: bottom middle of the hole, on the wall face; y < 0
+# is into the wall. Windows are made for a POCKET_W x POCKET_H hole and
+# 9-sliced to size in the game (shaders/pocket.gdshaderinc): keep frame bits
+# within 0.3 m of the sides and bottom, 0.45 m of the top, or in the middle.
+POCKET_W, POCKET_H = 1.24, 1.54     # tools/pompey/kit_place.py
+DOOR_W, DOOR_H = 1.14, 2.17
+MARGIN = 0.012                      # the pocket overlaps the hole's edges a little
+
+
+def reveal(p, w, h, depth, bottom=True):
+    hw = w / 2 + MARGIN
+    z0, z1 = (-MARGIN if bottom else 0.0), h + MARGIN
+    y0, y1 = -depth, 0.004
+    p.plane([(-hw, y0, z0), (-hw, y1, z0), (-hw, y1, z1), (-hw, y0, z1)], (1, 0, 0), "reveal")
+    p.plane([(hw, y0, z0), (hw, y1, z0), (hw, y1, z1), (hw, y0, z1)], (-1, 0, 0), "reveal")
+    p.plane([(-hw, y0, z1), (hw, y0, z1), (hw, y1, z1), (-hw, y1, z1)], (0, 0, -1), "reveal")
+    p.plane([(-hw, y0, z0), (hw, y0, z0), (hw, y1, z0), (-hw, y1, z0)], (0, 0, 1), "reveal")
+
+
+def glass(p, x0, x1, z0, z1, y):
+    p.plane([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], (0, 1, 0), "glass")
+
+
+def ring(p, x0, x1, z0, z1, y0, y1, t, mat, tb=None):
+    """A rectangular frame of bars t wide (tb for the bottom rail)."""
+    tb = t if tb is None else tb
+    p.box(x0, x0 + t, y0, y1, z0, z1, mat)
+    p.box(x1 - t, x1, y0, y1, z0, z1, mat)
+    p.box(x0 + t, x1 - t, y0, y1, z0, z0 + tb, mat)
+    p.box(x0 + t, x1 - t, y0, y1, z1 - t, z1, mat)
+
+
+def sash_window(lo, bars):
+    """Victorian box sash: two sliding sashes, the top one in front, with horns;
+    `bars`: a glazing bar down the middle of each (two-over-two)."""
+    p = Part()
+    W, H = POCKET_W, POCKET_H
+    reveal(p, W, H, 0.21)
+    ex, ez = W / 2 + MARGIN, H + MARGIN
+    # Box frame: linings round the hole, a sloped timber sill.
+    p.box(-ex, -0.55, -0.21, -0.085, -MARGIN, ez, "frame")
+    p.box(0.55, ex, -0.21, -0.085, -MARGIN, ez, "frame")
+    p.box(-0.55, 0.55, -0.21, -0.085, 1.47, ez, "frame")
+    p.prism([(-0.21, -MARGIN), (-0.06, -MARGIN), (-0.06, 0.015), (-0.21, 0.07)], "x", -0.55, 0.55, "frame")
+    mid = H / 2
+    if lo:
+        p.box(-0.55, 0.55, -0.185, -0.1, mid - 0.025, mid + 0.025, "frame")
+        glass(p, -0.55, 0.55, mid, 1.47, -0.125)
+        glass(p, -0.55, 0.55, 0.07, mid, -0.165)
+        return p
+    # Top sash, in front.
+    ring(p, -0.55, 0.55, mid - 0.02, 1.47, -0.14, -0.1, 0.045, "frame")
+    for s in (-1, 1):       # horns
+        x = s * 0.5275
+        p.frustum((x - 0.0225, x + 0.0225, -0.14, -0.1), (x - 0.0225, x + 0.0225, -0.14, -0.1), mid - 0.075, mid - 0.02, "frame")
+    glass(p, -0.505, 0.505, mid + 0.025, 1.425, -0.122)
+    # Bottom sash, behind, with its deep bottom rail.
+    ring(p, -0.55, 0.55, 0.07, mid + 0.02, -0.185, -0.145, 0.045, "frame", tb=0.085)
+    glass(p, -0.505, 0.505, 0.155, mid - 0.025, -0.167)
+    if bars:
+        p.box(-0.011, 0.011, -0.135, -0.105, mid + 0.025, 1.425, "frame")
+        p.box(-0.011, 0.011, -0.18, -0.15, 0.155, mid - 0.025, "frame")
+    return p
+
+
+def upvc_window(lo):
+    """White uPVC replacement: a chunky frame, a mullion and transom, a side
+    casement and a top opener sitting proud of the frame."""
+    p = Part()
+    W, H = POCKET_W, POCKET_H
+    reveal(p, W, H, 0.15)
+    ex, ez = W / 2 + MARGIN, H + MARGIN
+    p.box(-ex, -0.55, -0.15, -0.06, -MARGIN, ez, "upvc")
+    p.box(0.55, ex, -0.15, -0.06, -MARGIN, ez, "upvc")
+    p.box(-0.55, 0.55, -0.15, -0.06, 1.47, ez, "upvc")
+    p.box(-0.55, 0.55, -0.15, -0.05, -MARGIN, 0.07, "upvc")
+    tz = H - 0.41
+    p.box(-0.035, 0.035, -0.13, -0.065, 0.07, tz, "upvc")              # mullion
+    p.box(-0.55, 0.55, -0.13, -0.065, tz, tz + 0.065, "upvc")           # transom
+    glass(p, -0.55, 0.55, 0.07, 1.47, -0.1)
+    if not lo:
+        ring(p, -0.55, -0.035, 0.07, tz, -0.075, -0.05, 0.055, "upvc")         # side casement
+        ring(p, 0.035, 0.55, tz + 0.065, 1.47, -0.075, -0.05, 0.055, "upvc")   # top opener
+        p.box(-0.1, -0.075, -0.05, -0.03, tz * 0.5 - 0.06, tz * 0.5 + 0.06, "alu")   # handle
+    return p
+
+
+def door_frame(p, lo, depth=0.32, fan_bars=0):
+    """Reveal, doorstep, white lining and transom, fanlight. Returns nothing:
+    the leaf goes in x -0.5..0.5, z 0.12..1.86."""
+    W, H = DOOR_W, DOOR_H
+    reveal(p, W, H, depth, bottom=False)
+    p.box(-W / 2, W / 2, -depth + 0.02, 0.0, 0.0, 0.12, "reveal")       # step up, inside the reveal
+    ex, ez = W / 2 + MARGIN, H + MARGIN
+    p.box(-ex, -0.5, -depth, -0.19, 0.12, ez, "white")
+    p.box(0.5, ex, -depth, -0.19, 0.12, ez, "white")
+    p.box(-0.5, 0.5, -depth, -0.19, 2.1, ez, "white")
+    p.box(-0.5, 0.5, -depth, -0.2, 1.86, 1.93, "white")
+    glass(p, -0.5, 0.5, 1.93, 2.1, -0.25)
+    if not lo:
+        for k in range(fan_bars):
+            x = -0.5 + (k + 1) / (fan_bars + 1)
+            p.box(x - 0.012, x + 0.012, -0.26, -0.235, 1.93, 2.1, "white")
+
+
+def knob(p, x, z, y, mat):
+    idx = len(p.v)
+    p.lathe([(0, 0.0), (0.012, 0.0), (0.012, 0.03), (0.035, 0.045), (0.03, 0.07), (0, 0.075)], 10, 0, 0, 0, mat)
+    p.transform(range(idx, len(p.v)), Matrix.Translation((x, y, z)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
+
+
+def door_vic(lo):
+    """Four-panel Victorian front door, painted, brass furniture, fanlight over."""
+    p = Part()
+    door_frame(p, lo, fan_bars=2)
+    yb, yf = -0.27, -0.22
+    p.box(-0.5, 0.5, yb, -0.245, 0.12, 1.86, "paint")                 # back of the leaf
+    if lo:
+        p.box(-0.5, 0.5, -0.245, yf, 0.12, 1.86, "paint")
+        return p
+    p.box(-0.5, -0.39, -0.245, yf, 0.12, 1.86, "paint")               # stiles
+    p.box(0.39, 0.5, -0.245, yf, 0.12, 1.86, "paint")
+    for z0, z1 in ((0.12, 0.36), (0.86, 1.06), (1.72, 1.86)):          # rails
+        p.box(-0.39, 0.39, -0.245, yf, z0, z1, "paint")
+    for z0, z1 in ((0.36, 0.86), (1.06, 1.72)):
+        p.box(-0.045, 0.045, -0.245, yf, z0, z1, "paint")              # muntins
+        for x0, x1 in ((-0.39, -0.045), (0.045, 0.39)):
+            p.field(x0 + 0.005, x1 - 0.005, z0 + 0.005, z1 - 0.005, -0.245, -0.232, 0.045, "paint")
+    p.box(-0.14, 0.14, yf, yf + 0.008, 0.9, 0.97, "brass")            # letterbox
+    p.box(-0.11, 0.11, yf + 0.008, yf + 0.011, 0.92, 0.95, "iron")
+    knob(p, 0.0, 1.2, yf, "brass")
+    p.box(-0.05, 0.05, yf, yf + 0.012, 1.42, 1.56, "brass")           # knocker
+    p.box(-0.055, 0.055, yf + 0.012, yf + 0.03, 1.4, 1.44, "brass")
+    return p
+
+
+def door_upvc(lo):
+    """White plastic door: glazed top, moulded panel below, chrome lever."""
+    p = Part()
+    door_frame(p, lo)
+    yf = -0.2
+    p.box(-0.5, 0.5, -0.27, -0.23, 0.12, 1.86, "upvc")
+    ring(p, -0.5, 0.5, 0.12, 1.86, -0.23, yf, 0.08, "upvc", tb=0.18)
+    p.box(-0.42, 0.42, -0.23, yf, 1.0, 1.08, "upvc")
+    glass(p, -0.42, 0.42, 1.08, 1.78, -0.222)
+    p.field(-0.42, 0.42, 0.3, 1.0, -0.23, -0.212, 0.09, "upvc")
+    if not lo:
+        p.box(-0.15, 0.15, yf, yf + 0.008, 0.62, 0.68, "alu")          # letterbox
+        p.box(0.4, 0.445, yf, yf + 0.012, 0.92, 1.16, "alu")           # handle plate
+        p.box(0.3, 0.44, yf + 0.012, yf + 0.05, 1.02, 1.045, "alu")    # lever
+    return p
+
+
+def door_comp(lo):
+    """Composite door: glossy colour, a small glazed light, two panels, chrome."""
+    p = Part()
+    door_frame(p, lo)
+    yf = -0.215
+    p.box(-0.5, 0.5, -0.27, yf, 0.12, 1.86, "paint")
+    glass(p, -0.2, 0.2, 1.3, 1.7, yf + 0.003)
+    if not lo:
+        ring(p, -0.23, 0.23, 1.27, 1.73, yf, yf + 0.012, 0.03, "paint")
+        for z0, z1 in ((0.3, 0.75), (0.85, 1.15)):
+            p.field(-0.32, 0.32, z0, z1, yf, yf + 0.014, 0.05, "paint")
+        p.box(-0.15, 0.15, yf, yf + 0.008, 1.2, 1.25, "alu")           # letterbox
+        p.box(0.38, 0.425, yf, yf + 0.012, 0.92, 1.16, "alu")
+        p.box(0.28, 0.42, yf + 0.012, yf + 0.05, 1.02, 1.045, "alu")
+    return p
+
+
 PARTS = {
     "sill": (sill, True), "lintel": (lintel, True), "hood": (hood, True), "arch": (arch, True),
     "door_case": (door_case, True), "door_canopy": (door_canopy, True), "porch_gable": (porch_gable, True),
@@ -530,6 +727,9 @@ PARTS = {
     "shop_cornice": (shop_cornice, True), "shop_console": (shop_console, True),
     "shop_pilaster": (shop_pilaster, True), "balcony_rail": (balcony_rail, True),
     "balcony_panel": (balcony_panel, True),
+    "pk_sash": (lambda lo: sash_window(lo, False), True), "pk_sash2": (lambda lo: sash_window(lo, True), True),
+    "pk_upvc": (upvc_window, True), "pk_door_vic": (door_vic, True), "pk_door_upvc": (door_upvc, True),
+    "pk_door_comp": (door_comp, True),
 }
 BEVEL = {"sill": 0.008, "lintel": 0.008, "door_case": 0.006, "step": 0.01, "chimney2": 0.012,
          "chimney3": 0.012, "alarm_box": 0.012, "meter_box": 0.02, "shop_pilaster": 0.008}
@@ -594,7 +794,7 @@ def preview(path, obs):
     sc.cycles.device = "CPU"
     sc.cycles.samples = 24
     sc.cycles.use_denoising = True
-    sc.render.resolution_x, sc.render.resolution_y = 1800, 1100
+    sc.render.resolution_x, sc.render.resolution_y = 1800, 1250
     world = bpy.data.worlds.new("w")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.6, 0.68, 1)
@@ -608,7 +808,7 @@ def preview(path, obs):
     cam = bpy.data.cameras.new("cam")
     cam.lens = 30
     co = bpy.data.objects.new("cam", cam)
-    co.location = (10.2, -25.0, 15.0)
+    co.location = (10.2, -33.0, 19.0)
     co.rotation_euler = (math.radians(55), 0, 0)
     sc.collection.objects.link(co)
     sc.camera = co

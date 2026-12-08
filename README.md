@@ -52,7 +52,8 @@ slowly, press **F3** to turn off the expensive effects.
 ```
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
-shaders/                  # building (brick/render, windows, doors, shopfronts), road, ground, roof, weathered
+shaders/                  # building (brick/render, windows, doors, shopfronts), road, ground, roof, weathered,
+                          #   window + reveal (the kit's real window and door openings)
                           # (all read the grime map + wetness in grime.gdshaderinc), clothes
 assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
                           #   plus X_Z.kit: where the house kit goes on that tile
@@ -135,6 +136,26 @@ needs Python 3.13). Each part comes in a detailed L0 and a plain L1.
    (add `--preview docs/house_kit.jpg` for a picture of every part).
 2. Where each part goes is decided by `tools/pompey/kit_place.py` while the map
    builds, so after changing that, rebuild the map.
+
+Windows and doors are real openings close up. Each wall's window grid lives in
+two places that must agree: the wall shader (`shaders/building.gdshader`) and
+`kit_place.openings()`. Far off, the shader paints the windows. Within 55 m it
+cuts a hole in each one, on walls the builder has flagged with a negative UV2.x.
+A "pocket" part (`pk_*`) fills each hole:
+
+- the reveal, in the wall's own brick or render;
+- a timber sash (one-over-one or two-over-two) or a uPVC casement, set back
+  into the wall;
+- glass with a lit or dark room behind it, and curtains, nets or blinds;
+- or a panelled, uPVC or composite front door, with a step and a fanlight.
+
+Window parts are made for a 1.24 x 1.54 m hole and 9-sliced to fit each one
+(`shaders/pocket.gdshaderinc`). Which windows are lit, and their curtains, come
+from one integer hash, shared by Python and the shaders
+(`shaders/wall.gdshaderinc`). So a window looks the same painted at 200 m as it
+does modelled at 5 m.
+
+![Real window and door openings, afternoon and night](docs/windows.jpg)
 
 ## Rebuilding the people
 

@@ -254,9 +254,11 @@ func apply() -> void:
     var night := 1.0 - day
     var windows := lerpf(0.2 + 0.4 * cloud, _curve(WINDOWS, hours), night)
     if _walls != null:
-        _walls.set_shader_parameter("lights_on", windows)
         _walls.set_shader_parameter("shops_open", _curve(SHOPS, hours))
-        _walls.set_shader_parameter("night", night)
+    # Shader globals: the walls and the house kit's windows both read these.
+    RenderingServer.global_shader_parameter_set("lights_on", windows)
+    RenderingServer.global_shader_parameter_set("night", night)
+    RenderingServer.global_shader_parameter_set("daylight", day * lerpf(1.0, 0.6, cloud))
     if _modern != null:
         _modern.set_shader_parameter("lights_on", windows)
 

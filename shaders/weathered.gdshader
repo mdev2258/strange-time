@@ -14,13 +14,20 @@ uniform float roughness_value = 0.8;
 uniform float metallic_value = 0.0;
 uniform float dirt_show = 1.0;             // how much the dirt shows (white paint: lots)
 uniform bool painted = false;              // flakes on grim streets
+uniform bool nine_slice = false;           // window frames: shaders/pocket.gdshaderinc
 
 #include "res://shaders/grime.gdshaderinc"
+#include "res://shaders/pocket.gdshaderinc"
 
 varying vec3 wpos;
 varying vec3 wn;
 
 void vertex() {
+    if (nine_slice) {
+        vec2 s = pocket_scale(MODEL_MATRIX);
+        vec3 m = nine_slice_m(VERTEX, s);
+        VERTEX = vec3(m.x / s.x, m.y / s.y, m.z);
+    }
     wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
