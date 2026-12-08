@@ -1,7 +1,7 @@
 extends RefCounted
 ## Portsmouth's landmarks, built where tools/pompey/build_map.py left their
 ## outlines (data/pompey.json: "special", "extras", "gunwharf", "groynes",
-## "piles", "pier_rails", "prom"). Like the rest of the map, footprints are
+## "piles", "pier_rails", "prom", "seafront"). Like the rest of the map, footprints are
 ## squashed to 60% and heights are real.
 ##
 ## Everything is boxes, cylinders and prisms batched through world_builder.gd,
@@ -87,6 +87,7 @@ func build() -> void:
         _railing(line, 2.2, 1.0, _m(Color(0.16, 0.36, 0.34), 0.5, 0.3), _m(Color(0.16, 0.36, 0.34), 0.5, 0.3))
     for g in data.get("groynes", []):
         _groyne(g)
+    _seafront(data.get("seafront", {}))
 
 
 # ================================================================ helpers
@@ -849,3 +850,150 @@ func _groyne(g: Array) -> void:
         var f := Transform3D(Basis(UP, rot), Vector3(p.x, 0.0, p.y))
         _bx(f, Vector3(0, top - 0.6, 0), Vector3(0.22, 1.2, L / n + 0.02), wood, false, 0.0, false)
         _bx(f, Vector3(0.2, top - 0.5, -L / n * 0.5), Vector3(0.26, 1.6, 0.26), wood, false, 0.0, false)
+
+
+# ================================================================ the seafront
+
+## Clarence Pier to Eastney (tools/pompey/seafront.py, data/seafront.json): the sea
+## wall's parapet, the prom railings, the stone balustrades along the Common and the
+## South Parade gardens, railings and wire fences further east, beach huts, shelters.
+func _seafront(sf: Dictionary) -> void:
+    var concrete := _m(Color(0.6, 0.59, 0.56), 0.95)
+    var coping := _m(Color(0.68, 0.67, 0.63), 0.9)
+    var galv := _m(Color(0.55, 0.57, 0.58), 0.5, 0.6)
+    var balus := wb._tex_mat("plastered_wall_02", Color(0.88, 0.85, 0.77))
+    var black := _m(Color(0.05, 0.05, 0.055), 0.5, 0.4)
+    var fence_post := _m(Color(0.1, 0.2, 0.13), 0.6, 0.3)
+    var mesh := _m(Color(0.1, 0.18, 0.12), 0.7, 0.2, 0.0, 0.35)
+    var rubble := wb._tex_mat("plastered_wall_02", Color(0.42, 0.41, 0.39))
+    for e in sf.get("edges", []):
+        var kind: String = e[0]
+        var line: Array = e[1]
+        match kind:
+            "parapet":
+                _wall_along(line, 1.0, 0.45, concrete, coping, true)
+            "prom_rail":
+                _railing(line, 2.0, 1.05, galv, galv)
+            "balustrade":
+                _balustrade(line, balus)
+            "railing":
+                _bars(line, 1.1, black)
+            "fence":
+                _railing(line, 3.0, 2.8, fence_post, fence_post, mesh)
+            "wall":
+                _wall_along(line, 0.6, 0.4, rubble, rubble, true)
+    for r in sf.get("huts", []):
+        _huts(Vector2(float(r[0]), float(r[1])), float(r[2]), float(r[3]), float(r[4]))
+    for h in sf.get("hut_rows", []):
+        var a := Vector2(float(h[0]), float(h[1]))
+        var b := Vector2(float(h[2]), float(h[3]))
+        var d := b - a
+        _huts((a + b) * 0.5, d.length(), 2.6, atan2(d.x, d.y))
+    for r in sf.get("shelters", []):
+        _shelter(r)
+
+
+## A solid wall along a polyline, with a wider coping on top.
+func _wall_along(flat: Array, height: float, thick: float, mat: Material, top: Material, collide: bool) -> void:
+    var pts := _v2(flat)
+    for i in range(pts.size() - 1):
+        var a := pts[i]
+        var b := pts[i + 1]
+        var d := b - a
+        var L := d.length()
+        if L < 0.1:
+            continue
+        var f := Transform3D(Basis(UP, atan2(d.x, d.y)), Vector3((a.x + b.x) * 0.5, pave, (a.y + b.y) * 0.5))
+        _bx(f, Vector3(0, height * 0.5 - 0.04, 0), Vector3(thick, height, L + 0.02), mat, collide)
+        _bx(f, Vector3(0, height + 0.04, 0), Vector3(thick + 0.14, 0.1, L + 0.04), top, false, 0.0, false)
+
+
+## A low stone balustrade: plinth, balusters, a handrail, and a pier every 3 m.
+func _balustrade(flat: Array, stone_mat: Material) -> void:
+    var pts := _v2(flat)
+    for i in range(pts.size() - 1):
+        var a := pts[i]
+        var b := pts[i + 1]
+        var d := b - a
+        var L := d.length()
+        if L < 0.1:
+            continue
+        var rot := atan2(d.x, d.y)
+        var f := Transform3D(Basis(UP, rot), Vector3((a.x + b.x) * 0.5, pave, (a.y + b.y) * 0.5))
+        _bx(f, Vector3(0, 0.13, 0), Vector3(0.42, 0.26, L + 0.02), stone_mat, true)
+        _bx(f, Vector3(0, 0.86, 0), Vector3(0.3, 0.14, L + 0.02), stone_mat, false, 0.0, false)
+        var n := maxi(1, int(L / 0.28))
+        for k in range(n):
+            var p := a + d * ((k + 0.5) / n)
+            wb._batch(_cyl(0.7, 8), stone_mat, Transform3D(Basis.from_scale(Vector3(0.14, 0.53, 0.14)), Vector3(p.x, pave + 0.53, p.y)))
+        var piers := maxi(1, int(L / 3.0))
+        for k in range(piers + 1):
+            var p := a + d * (float(k) / piers)
+            var pf := Transform3D(Basis(UP, rot), Vector3(p.x, pave, p.y))
+            _bx(pf, Vector3(0, 0.5, 0), Vector3(0.42, 1.0, 0.42), stone_mat, false, 0.0, true)
+            _bx(pf, Vector3(0, 1.04, 0), Vector3(0.5, 0.08, 0.5), stone_mat, false, 0.0, false)
+
+
+## Black iron railings: top and bottom rails, upright bars every 12 cm.
+func _bars(flat: Array, height: float, mat: Material) -> void:
+    var pts := _v2(flat)
+    for i in range(pts.size() - 1):
+        var a := pts[i]
+        var b := pts[i + 1]
+        var d := b - a
+        var L := d.length()
+        if L < 0.1:
+            continue
+        var f := Transform3D(Basis(UP, atan2(d.x, d.y)), Vector3((a.x + b.x) * 0.5, pave, (a.y + b.y) * 0.5))
+        _bx(f, Vector3(0, height, 0), Vector3(0.05, 0.05, L), mat, true, 0.0, false)
+        _bx(f, Vector3(0, 0.12, 0), Vector3(0.04, 0.04, L), mat, false, 0.0, false)
+        var n := maxi(1, int(L / 0.12))
+        for k in range(n):
+            var p := a + d * ((k + 0.5) / n)
+            wb._batch(wb._unit_box, mat, Transform3D(Basis.from_scale(Vector3(0.02, height, 0.02)), Vector3(p.x, pave + height * 0.5, p.y)))
+
+
+## A row of beach huts filling a rectangle (centre, length along the row, depth, rot):
+## pastel boards, white trim, a felt gable roof, doors facing the nearest road.
+func _huts(c: Vector2, length: float, depth: float, rot: float) -> void:
+    var cols := [Color(0.63, 0.8, 0.72), Color(0.67, 0.77, 0.87), Color(0.88, 0.73, 0.75), Color(0.93, 0.89, 0.76),
+                 Color(0.71, 0.79, 0.67), Color(0.78, 0.73, 0.86), Color(0.55, 0.7, 0.78)]
+    var felt := _m(Color(0.3, 0.33, 0.36), 0.95)
+    var trim := _m(Color(0.92, 0.92, 0.9), 0.7)
+    depth = clampf(depth, 1.8, 2.8)
+    var along := Vector3(sin(rot), 0.0, cos(rot))
+    var across := Vector3(cos(rot), 0.0, -sin(rot))
+    var near := PompeyMap.nearest_road_point(c)
+    if across.dot(Vector3(near.x - c.x, 0.0, near.y - c.y)) < 0.0:
+        across = -across
+    var n := maxi(1, int(round(length / 2.3)))
+    var w := length / n
+    var basis := Basis(across, UP, across.cross(UP))    # local x = out of the door, z = along the row
+    for i in range(n):
+        var p := Vector3(c.x, pave, c.y) + along * ((i + 0.5) * w - length * 0.5)
+        var f := Transform3D(basis, p)
+        var col: Color = cols[(int(abs(p.x * 7.0 + p.z * 3.0)) + i * 3) % cols.size()]
+        var body := _m(col, 0.85)
+        _bx(f, Vector3(0, 1.0, 0), Vector3(depth, 2.0, w - 0.12), body, true)
+        _inst(f, wb._unit_prism, Basis(UP, PI * 0.5) * Basis.from_scale(Vector3(w - 0.02, 0.8, depth + 0.3)), Vector3(0, 2.4, 0), felt)
+        _bx(f, Vector3(depth * 0.5 + 0.02, 0.95, 0), Vector3(0.04, 1.75, minf(1.1, w - 0.5)), _m(col.darkened(0.18), 0.8), false, 0.0, false)
+        _bx(f, Vector3(depth * 0.5 + 0.04, 2.04, 0), Vector3(0.05, 0.08, w - 0.1), trim, false, 0.0, false)
+        for s_ in [-1.0, 1.0]:
+            _bx(f, Vector3(depth * 0.5 + 0.03, 1.0, s_ * (w * 0.5 - 0.1)), Vector3(0.05, 2.0, 0.08), trim, false, 0.0, false)
+
+
+## A seafront shelter: a glazed screen down the middle, benches both sides, a hipped roof on posts.
+func _shelter(r: Array) -> void:
+    var f := _frame(r)
+    var L := maxf(float(r[2]), 3.0)
+    var W := maxf(float(r[3]), 2.4)
+    var cream := _m(Color(0.93, 0.88, 0.72), 0.8)
+    var wood := _m(Color(0.42, 0.3, 0.2), 0.8)
+    _bx(f, Vector3(0, 0.5, 0), Vector3(0.25, 1.0, L - 0.4), cream, true)
+    _bx(f, Vector3(0, 1.7, 0), Vector3(0.06, 1.4, L - 0.4), glass, false, 0.0, false)
+    for s_ in [-1.0, 1.0]:
+        _bx(f, Vector3(s_ * 0.5, 0.45, 0), Vector3(0.45, 0.08, L - 0.6), wood, false, 0.0, false)
+        for q in [-1.0, 1.0]:
+            _bx(f, Vector3(s_ * (W * 0.5 - 0.15), 1.25, q * (L * 0.5 - 0.15)), Vector3(0.16, 2.5, 0.16), cream, true)
+    _bx(f, Vector3(0, 2.55, 0), Vector3(W + 0.4, 0.14, L + 0.4), wood, false, 0.0, true)
+    _taper(f, Vector3(0, 2.95, 0), Vector3(W + 0.4, 0.8, L + 0.4), 0.35, slate)

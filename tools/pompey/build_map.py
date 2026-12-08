@@ -32,6 +32,7 @@ from glb import Mesh, write_glb  # noqa: E402
 from osm_load import load  # noqa: E402
 from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes
 import kit_place  # noqa: E402
+from seafront import Seafront, SEA_ROADS  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
 LAT0, LON0 = 50.791, -1.084
@@ -515,7 +516,12 @@ def main():
         if z["style"] in ("naval", "industrial", "gunwharf", "city_centre", "civic"):
             for q in polys_of(g):
                 nofill.append(Polygon([(x, -y) for x, y in q.exterior.coords]))
+    # ...nor on the seafront: the Common, the prom, the gardens (data/seafront.json).
+    sf = Seafront(proj, proj_all, to_poly)
+    nofill += sf.no_fill()
     nofill_prep = shapely.prepared.prep(unary_union(nofill).union(clear_geom)) if nofill else shapely.prepared.prep(clear_geom)
+    nofill_list = [q for g in nofill for q in polys_of(g)]
+    nofill_tree = shapely.STRtree(nofill_list)
     osm_tree = shapely.STRtree([p for _, p, _ in buildings])
     osm_polys = [p for _, p, _ in buildings]
     blocks = land.difference(corridor).difference(clear_geom)
@@ -574,6 +580,9 @@ def main():
                 c = lot.representative_point()
                 if nofill_prep.contains(c):
                     continue
+                # Nor on the strip between a road and a park: a lot that's mostly park isn't a house.
+                if sum(nofill_list[int(i)].intersection(lot).area for i in nofill_tree.query(lot)) > 0.2 * lot.area:
+                    continue
                 hits = osm_tree.query(lot.buffer(0.6), predicate="intersects")
                 if any(osm_polys[int(i)].intersection(lot.buffer(0.6)).area > 1.0 for i in hits):
                     continue
@@ -607,6 +616,17 @@ def main():
                 filled += 1
     print(f"filled {filled} made-up terraced houses ({time.time() - T0:.0f} s)")
     beach_land = unary_union(beach_land).buffer(0) if beach_land else Polygon()
+    # The seafront's open land: grass inland of the sea road, the prom (and shingle) beyond it.
+    water_pre = unary_union([q for q in (to_poly(proj_all(w["coords"])) for w in ways
+                                         if w["closed"] and w["tags"].get("natural") == "water") if q is not None])
+    sf_grass, sf_prom, sf_shingle = sf.ground(
+        land, roads, road_surface, corridor, blocks, coast_geom, green_pre, water_pre,
+        unary_union(beach_polys).intersection(land) if beach_polys else Polygon(),
+        [p for _, p, src in buildings if src < 1_000_000])
+    beach_land = beach_land.difference(sf_prom).union(sf_shingle).buffer(0)
+    sf_prom = sf_prom.difference(road_surface)
+    print(f"seafront: {sf_grass.area / 1e4:.1f} ha grass, {sf_prom.area / 1e4:.1f} ha prom, "
+          f"{sf_shingle.area / 1e4:.1f} ha shingle")
     garden_grass = unary_union(garden_grass) if garden_grass else Polygon()
     garden_paved = unary_union(garden_paved) if garden_paved else Polygon()
     print(f"{len(garden_walls)} front garden walls")
@@ -614,7 +634,7 @@ def main():
 
     # ---- ground layers
     land_all = land.union(piers)
-    pave = land.difference(road_surface).difference(beach_land)
+    pave = land.difference(road_surface).difference(beach_land).difference(sf_prom)
     green = []
     for w in ways:
         t = w["tags"]
@@ -625,6 +645,7 @@ def main():
     for a in areas:
         if any(a["tags"].get(k) in v for k, v in GREEN.items()):
             green += [p for p in (to_poly(proj_all(r)) for r in a["rings"]) if p is not None]
+    green.append(sf_grass)
     green = unary_union(green).intersection(pave) if green else Polygon()
     water = []
     for w in ways:
@@ -664,7 +685,8 @@ def main():
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
               ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H),
-              ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H)]
+              ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H),
+              ("prom", sf_prom, PAVE_H)]
     t0 = time.time()
     for ix in range(nx_):
         for iz in range(nz_):
@@ -886,6 +908,17 @@ def main():
             special_src.add(id(p))
             special_polys.append(p)
     buildings = [b for b in buildings if id(b[1]) not in special_src]
+    # Beach huts and seafront shelters: the game builds those (landmarks.gd), not the wall mesher.
+    sf_huts, sf_shelters, keep = [], [], []
+    for t, p, src in buildings:
+        if src < 1_000_000 and Seafront.is_hut(t):
+            sf_huts.append(rect_of(p))
+        elif src < 1_000_000 and Seafront.is_shelter(t) and sf.open_prep.contains(p.centroid):
+            sf_shelters.append(rect_of(p))
+        else:
+            keep.append((t, p, src))
+    buildings = keep
+    print(f"seafront: {len(sf_huts)} beach hut rows, {len(sf_shelters)} shelters")
     print("landmark outlines:", {k: len(v) for k, v in special.items()})
     gw_named = {}
     for t, p, src in buildings:
@@ -938,9 +971,14 @@ def main():
             hgt = float(t.get("height", "").replace("m", "").strip())
         except ValueError:
             pass
+        real = sf.building(t.get("name", "")) if src < 1_000_000 else None
+        if real is not None:      # the big seafront blocks and hotels, from Street View
+            levels, hgt = float(real["levels"]), None
         info = raw_style[src] if src < len(raw_style) else None
         st = info["style"] if info else (style_near(p) if src >= 1_000_000 else "civic")
         osm_given = levels is not None or hgt is not None
+        if real is not None:
+            st = "seafront"
         if st in ("tower", "slab") and info and info.get("levels"):
             levels, hgt, osm_given = float(info["levels"]), None, True
         if not osm_given and kind in HOUSEISH and st in STYLE_STOREYS:
@@ -962,6 +1000,8 @@ def main():
         hgt = min(hgt, 80.0) + PAVE_H
         seed = h01("b", src)
         brick = 1.0 if (seed * 7.31) % 1.0 < BRICK_P.get(st, 0.62) else 0.0
+        if real is not None and "brick" in real:
+            brick = float(real["brick"])
         lit = 0.08 + 0.3 * ((seed * 13.7) % 1.0)
         storey = kit_place.storey_of(kit_place.storey_code(STOREY_H.get(st, 2.8)))
         seed_byte = int(round(seed * 255))
@@ -1231,6 +1271,7 @@ def main():
 
     # ---- street lamps
     lamps, grid = [], {}
+    sf_sea_prep = shapely.prepared.prep(sf.seaward.buffer(4.0).union(sf_prom))
     land_p = shapely.prepared.prep(land)
     bld_tree = shapely.STRtree([p for _, p, _ in buildings] + special_polys)
     road_prep = shapely.prepared.prep(road_surface)
@@ -1245,6 +1286,12 @@ def main():
             tx, tz = q.x - p.x, q.y - p.y
             tl = math.hypot(tx, tz) or 1.0
             side = 1 if k % 2 == 0 else -1
+            if r["n"] in SEA_ROADS and not sf.seaward.is_empty:
+                # Along the prom the lamps stand on the sea side, every 30 m.
+                for sd_ in (1, -1):
+                    if sf_sea_prep.contains(Point(p.x - tz / tl * sd_ * (r["w"] / 2 + 3.0),
+                                                  p.y + tx / tl * sd_ * (r["w"] / 2 + 3.0))):
+                        side = sd_
             nx2, nz2 = -tz / tl * side, tx / tl * side
             lx, lz = p.x + nx2 * (r["w"] / 2 + 0.35), p.y + nz2 * (r["w"] / 2 + 0.35)
             pt = Point(lx, lz)
@@ -1252,7 +1299,7 @@ def main():
             near = any(math.dist((lx, lz), o) < 14 for dx in (-1, 0, 1) for dz in (-1, 0, 1) for o in grid.get((cell[0] + dx, cell[1] + dz), []))
             if not near and not road_prep.contains(pt) and land_p.contains(pt) and len(bld_tree.query(pt, predicate="intersects")) == 0 \
                     and not clear_geom.contains(pt):
-                lamps.append([round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3)])
+                lamps.append([round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3), sf.lamp_kind(lx, lz)])
                 grid.setdefault(cell, []).append((lx, lz))
             s += 30.0
             k += 1
@@ -1314,6 +1361,8 @@ def main():
                     pass
                 elif common_prep is not None and common_prep.contains(pt):
                     pass    # the Common is open grass; its trees line the paths (below)
+                elif sf.open_prep.contains(pt) and h01("tk", round(xx), round(zz)) > 0.07:
+                    pass    # the seafront's lawns and pitch and putt: mown grass, the odd tree
                 elif h01("tk", round(xx), round(zz)) < 0.45 and green_prep.contains(pt) and not keep_clear.contains(pt):
                     trees.append([round(jx, 2), round(jz, 2), round(0.75 + h01("ts", round(xx), round(zz)) * 0.6, 2)])
                 xx += step
@@ -1393,7 +1442,8 @@ def main():
         edge = coast_geom.intersection(sea_side)
         for ln in lines_of(linemerge(edge) if edge.geom_type == "MultiLineString" else edge):
             if ln.length > 6.0:
-                prom.append([round(v, 2) for xy in ln.simplify(0.6).coords for v in xy])
+                if not sf.open_prep.contains(ln.interpolate(0.5, normalized=True)):
+                    prom.append([round(v, 2) for xy in ln.simplify(0.6).coords for v in xy])
     print(f"{len(piles)} pier piles, {len(pier_rails)} pier rails, {len(prom)} prom railings")
 
     # ---- street furniture: litter bins on the main roads, benches on the seafront
@@ -1530,6 +1580,13 @@ def main():
         "piles": piles,
         "pier_rails": pier_rails,
         "prom": prom,
+        "seafront": {
+            "red_x": round(sf.red_x, 1),
+            "edges": sf.edges(roads, walks, coast_geom, beach, beach_land, green),
+            "huts": sf_huts,
+            "hut_rows": sf.hand_huts(),
+            "shelters": sf_shelters,
+        },
         "extras": extras,
     }
     os.makedirs(os.path.join(out_dir, "data"), exist_ok=True)

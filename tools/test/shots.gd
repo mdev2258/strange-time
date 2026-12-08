@@ -1,7 +1,7 @@
 extends SceneTree
 ## Screenshots of the streamed island from street level, for eyeballing the map.
 ##
-##   godot --path . --script res://tools/test/shots.gd -- OUT_DIR [day] [only=NAME,NAME]
+##   godot --path . --script res://tools/test/shots.gd -- OUT_DIR [day] [only=NAME,NAME] [file=SHOTS.json]
 ##
 ## Each shot: [name, lat, lon, heading in degrees (0 = north), camera height,
 ## optionally metres to step forward from the road and the camera pitch].
@@ -62,9 +62,13 @@ func _run() -> void:
         out = args[0]
     DirAccess.make_dir_recursive_absolute(out)
     var only := []
+    var shots: Array = SHOTS
     for a in args:
         if a.begins_with("only="):
             only = a.substr(5).split(",")
+        elif a.begins_with("file="):
+            # file=PATH.json: a JSON list of shots in the same form as SHOTS
+            shots = JSON.parse_string(FileAccess.get_file_as_string(a.substr(5)))
     # time=HH:MM and weather=NAME (scripts/sky_cycle.gd); "day" is noon, overcast.
     var when := "12:00" if "day" in args else ""
     var weather := "overcast" if "day" in args else ""
@@ -87,7 +91,7 @@ func _run() -> void:
     main.rig.set_process(false)
     main.rig.set_physics_process(false)
     main.hud.visible = false
-    for s in SHOTS:
+    for s in shots:
         if not only.is_empty() and not s[0] in only:
             continue
         var p := _ll(s[1], s[2])

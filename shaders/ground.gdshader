@@ -3,11 +3,14 @@
 // bits) plain tarmac; slab pavements have tarmac patches where they've been dug
 // up. Then stains, chewing gum, moss in the joints where it's damp, and wet
 // darkening with small puddles. Kerbs: weathered concrete, dirtier at the gutter.
+// The prom: big pale concrete slabs along Clarence Esplanade; east of South Parade
+// Pier, red block paving in buff-edged panels, as it really is. Sand blown over both.
 // And what's been left on it: utility covers, weeds in the joints, cracks in the
 // tarmac, December's leaves, fag ends and litter (more of it where it's grim).
 shader_type spatial;
 
-uniform int kind = 0;               // 0 pavement, 1 kerb
+uniform int kind = 0;               // 0 pavement, 1 kerb, 2 the seafront prom
+uniform float red_x = 1.0e9;        // prom: pale concrete west of this, red and buff panels east of it
 uniform sampler2D slab_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D slab_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tarmac_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -62,6 +65,27 @@ void fragment() {
         // Gutter grime at the bottom of the kerb face.
         float low = smoothstep(0.12, 0.0, wpos.y);
         albedo *= 1.0 - (0.25 + 0.35 * grime) * low;
+    } else if (kind == 2) {
+        vec3 s = texture(slab_albedo, wpos.xz / (slab_size * 1.6)).rgb;
+        nrm = texture(slab_normal, wpos.xz / (slab_size * 1.6)).rgb;
+        if (wpos.x < red_x) {
+            // Pale concrete, sun-bleached, a shade off slab to slab.
+            albedo = mix(vec3(0.62, 0.6, 0.56), s * 0.95, 0.5) * (0.92 + 0.12 * g_hash(floor(wpos.xz / 2.9)));
+        } else {
+            // Red blocks in panels, buff borders and a buff band every few metres.
+            vec2 cell = wpos.xz / vec2(3.6, 3.6);
+            vec2 f = abs(fract(cell) - 0.5);
+            float border = step(0.43, max(f.x, f.y));
+            vec2 bk = fract(wpos.xz / vec2(0.2, 0.1) + vec2(0.5 * step(0.5, fract(wpos.z / 0.2)), 0.0));
+            float joint = 1.0 - step(0.08, min(bk.x, bk.y));
+            vec3 red = vec3(0.4, 0.2, 0.17) * (0.85 + 0.3 * g_hash(floor(wpos.xz / vec2(0.2, 0.1))));
+            vec3 buff = vec3(0.66, 0.57, 0.44) * (0.9 + 0.15 * g_hash(floor(wpos.xz / 0.3)));
+            albedo = mix(red, buff, border) * (1.0 - 0.25 * joint);
+        }
+        // Sand and grit blown up off the beach, thicker in drifts.
+        float sand = smoothstep(0.55, 0.85, g_fbm(wpos.xz * 0.25 + 9.0));
+        albedo = mix(albedo, vec3(0.62, 0.55, 0.42), sand * 0.45);
+        rough = 0.88;
     } else {
         // Slab or tarmac, by street (40 m patches of the island).
         float street = g_hash(floor(wpos.xz / 40.0) + 3.0);
