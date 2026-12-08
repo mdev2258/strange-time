@@ -277,16 +277,26 @@ class Kit:
             self.put(key, "bay_post", cx, GROUND, cz, (math.sin(ang), math.cos(ang)), sy=top - 0.3 - GROUND,
                      colour=spec.stone)
 
-    def shopfront(self, key, a, b, n, colour):
+    def shopfront(self, key, a, b, n, units, seed_byte):
+        """Pilasters, consoles and a cornice for a row of `units` shops (the wall
+        shader paints one shop per unit, with the same fascia colours)."""
         L = math.dist(a, b)
         if L <= 2.0:
             return
         u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
         p = lambda uu, y: (a[0] + u[0] * uu, y, a[1] + u[1] * uu)
-        for uu in (0.175, L - 0.175):
-            self.put(key, "shop_pilaster", *p(uu, GROUND), n, colour=STONE_WHITE)
-            self.put(key, "shop_console", *p(0.43 if uu < 1 else L - 0.43, GROUND + 2.75), n, colour=STONE_WHITE)
-        self.put(key, "shop_cornice", *p(L / 2, GROUND + 3.35), n, sx=L - 0.2, colour=colour)
+        uw = L / units
+        len_id = math.floor(L * 4 + 0.5)
+        for k in range(units):
+            u0, u1 = k * uw, (k + 1) * uw
+            for uu in ((u0 + 0.175,) if k else (0.175,)) + ((u1 - 0.175,) if k == units - 1 else ()):
+                self.put(key, "shop_pilaster", *p(uu, GROUND), n, colour=STONE_WHITE)
+            if k:   # a shared pier between neighbours
+                self.put(key, "shop_pilaster", *p(u0 - 0.175, GROUND), n, colour=STONE_WHITE)
+            for uu in (u0 + 0.43, u1 - 0.43):
+                self.put(key, "shop_console", *p(uu, GROUND + 2.75), n, colour=STONE_WHITE)
+            colour = FASCIA0 + int(seed_byte * 5 + len_id + k * 7) % 6
+            self.put(key, "shop_cornice", *p((u0 + u1) / 2, GROUND + 3.35), n, sx=uw - 0.2, colour=colour)
 
     def chimney(self, key, x, z, y0, along, src, side):
         r = h01("chk", src, side)

@@ -1009,7 +1009,9 @@ def main():
                 if is_shop:
                     wkind = 1
                     n_shops += 1
-                    kit.shopfront(key, a, b, n, kit_place.FASCIA0 + int(seed_byte * 5 + math.floor(L * 4 + 0.5)) % 6)
+                    shops_here = max(1, int(round(L / 5.5)))
+                    cols = 2 * shops_here
+                    kit.shopfront(key, a, b, n, shops_here, seed_byte)
                 elif house and L >= 3.8:
                     # House fronts: a long OSM outline is a terrace row, so cut it into
                     # houses, each a door and a window (or a canted bay) wide, doors
