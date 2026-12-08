@@ -229,8 +229,18 @@ func _wall_textures(m: ShaderMaterial) -> void:
 func _tex(id: String, kind: String) -> Texture2D:
     var path := _tex_path(id, kind)
     if ResourceLoader.exists(path):
-        return load(path)
-    push_warning("Missing texture %s - run tools/fetch_textures.py" % path)
+        var t = load(path)
+        if t != null:
+            return t
+    # Godot's imported copy isn't there (the editor hasn't imported it yet): read
+    # the .jpg itself. A missing texture samples as plain white (snow pavements).
+    if FileAccess.file_exists(path):
+        var img := Image.load_from_file(path)
+        if img != null and not img.is_empty():
+            img.generate_mipmaps()
+            push_warning("Texture %s wasn't imported; loaded the .jpg directly" % path)
+            return ImageTexture.create_from_image(img)
+    push_error("Missing texture %s - run tools/fetch_textures.py" % path)
     return null
 
 

@@ -62,6 +62,7 @@ void fragment() {
         // Gutter grime at the bottom of the kerb face.
         float low = smoothstep(0.12, 0.0, wpos.y);
         albedo *= 1.0 - (0.25 + 0.35 * grime) * low;
+        albedo = min(albedo, vec3(0.32, 0.31, 0.3));   // concrete: never snow, whatever the texture
     } else {
         // Slab or tarmac, by street (40 m patches of the island).
         float street = g_hash(floor(wpos.xz / 40.0) + 3.0);
@@ -95,6 +96,7 @@ void fragment() {
             float weed = joint * smoothstep(0.55, 0.8, g_noise(wpos.xz * 3.0 + 11.0)) * (0.3 + damp);
             albedo = mix(albedo, vec3(0.1, 0.17, 0.05) * (0.7 + 0.6 * g_noise(wpos.xz * 40.0)), clamp(weed, 0.0, 1.0));
         }
+        albedo = min(albedo, vec3(0.32, 0.31, 0.3));   // concrete and tarmac: never snow
         // Utility covers: water, gas, phone, the odd manhole, in their frames.
         vec2 cc = floor(wpos.xz / 6.0);
         if (g_hash(cc + 31.0) < 0.22) {
