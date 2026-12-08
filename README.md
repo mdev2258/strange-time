@@ -110,7 +110,7 @@ scripts/
   input_setup.gd          # input map
 ```
 
-See [DESIGN.md](DESIGN.md) for the design decisions and [STORY.md](STORY.md) for the story.
+See [DESIGN.md](DESIGN.md) for the design decisions, [STORY.md](STORY.md) for the story and [TRAINS.md](TRAINS.md) for the train plan.
 
 ## Rebuilding the map
 
