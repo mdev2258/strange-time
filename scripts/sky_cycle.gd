@@ -22,7 +22,7 @@ const WEATHERS := {
     "drizzle":  {"word": "Drizzle",  "cloud": 0.96, "rain": 0.2,  "fog": 0.4,  "next": {"overcast": 2, "rain": 2}},
     "rain":     {"word": "Rain",     "cloud": 1.0,  "rain": 0.55, "fog": 0.4,  "next": {"drizzle": 2, "downpour": 1, "overcast": 1}},
     "downpour": {"word": "Pouring",  "cloud": 1.0,  "rain": 1.0,  "fog": 0.55, "next": {"rain": 3}},
-    "fog":      {"word": "Fog",      "cloud": 0.8,  "rain": 0.0,  "fog": 1.0,  "next": {"cloudy": 2, "overcast": 1}},
+    "fog":      {"word": "Fog",      "cloud": 0.95, "rain": 0.0,  "fog": 1.0,  "next": {"cloudy": 2, "overcast": 1}},
 }
 const ORDER := ["clear", "cloudy", "overcast", "drizzle", "rain", "downpour", "fog"]
 
@@ -238,7 +238,7 @@ func apply() -> void:
         _env.ambient_light_color = floor_col.lerp(sky_avg, day)
         _env.ambient_light_energy = lerpf(1.0, 0.6, day)
         _env.tonemap_exposure = lerpf(1.5, 0.95, day)
-        _env.fog_density = 0.0015 + 0.013 * fog * fog
+        _env.fog_density = 0.0015 + 0.018 * fog * fog
         _env.fog_light_color = hor.lerp(Color(0.5, 0.5, 0.52) * lerpf(0.25, 1.0, day), 0.5)
         _env.volumetric_fog_density = 0.008 + 0.03 * fog
         _env.volumetric_fog_albedo = Color(0.7, 0.7, 0.75)
