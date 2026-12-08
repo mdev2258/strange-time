@@ -1192,7 +1192,7 @@ def main():
     os.makedirs(tile_dir, exist_ok=True)
     for old_tile in glob.glob(os.path.join(tile_dir, "*.tile")):
         os.remove(old_tile)
-    materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof",
+    materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom", "seawall", "walls", "roof",
                  "roof_flat", "modern", "floor"]
     tile_list, total = [], 0
     for key in sorted(set(ground) | set(walls) | set(roofs)):
