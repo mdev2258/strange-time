@@ -40,10 +40,16 @@ Stopping patterns are a first guess, so check them before phase 3.
 - Dot-matrix boards show the next trains, counting down in real time.
 
 ## Stations
-Proper platforms, but no walkable concourses:
+Full stations, walkable inside and laid out like the real ones:
+- concourses, ticket offices and machines, a station shop and cafe, toilets, waiting rooms;
 - platform slabs at the real height and length (12-car at the big ones), yellow lines;
-- Fratton's footbridge; stairs or ramps up to the raised platforms (Harbour, PNS high level);
-- ticket barriers (Kane vaults them), dot-matrix departure boards, waiting passengers.
+- Fratton's footbridge; stairs, ramps and lifts up to the raised platforms (Harbour, PNS high level);
+- ticket barriers (Kane vaults them), dot-matrix departure boards, waiting passengers;
+- Harbour's link through to the ferries; the Hilsea halt stays small, because the real one is.
+
+Each station's layout is checked against real photos and plans before it's modelled.
+Interiors are built in code like the rest of the map. They're real walkable space
+(not teleport rooms like the flats), so the camera, police and pedestrians all work inside.
 
 ## Riding
 - A **seated state, like a car**: press E at the doors and you sit. The camera orbits
@@ -72,7 +78,9 @@ are text on screen and on the boards, with no voice.
 
 ## Build order (one PR each)
 1. **Stations and track:** `data/rail.json`, track, third rail, viaduct, fencing,
-   platforms, footbridge, stairs, barriers, boards, the Hilsea halt.
+   then full stations (concourses, ticket offices, shops, toilets, platforms,
+   footbridge, stairs and lifts, barriers, boards) and the Hilsea halt. This is the
+   biggest phase, so it may split into one PR per station.
 2. **Train models:** 450, 444 and 377, with real liveries and formations.
 3. **Moving:** timetabled trains on the track, boarding, the seated ride and skip,
    track collisions, synth audio.
