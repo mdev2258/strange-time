@@ -26,7 +26,7 @@ var available := {}           # Vector2i -> true, the tiles that exist
 
 var _loaded := {}             # Vector2i -> Node3D
 var _jobs := {}               # Vector2i -> WorkerThreadPool task id
-var _ready_tiles := []        # [Vector2i, Node3D] finished by workers, waiting to be added
+var _ready_tiles := []        # [Vector2i, parsed] parsed by workers, waiting to be built and added
 var _mutex := Mutex.new()
 var _timer := 0.0
 var _focus := Vector3.ZERO
@@ -75,12 +75,18 @@ func loaded_count() -> int:
 
 
 func _process(delta: float) -> void:
-    _mutex.lock()
-    var done := _ready_tiles.duplicate()
-    _ready_tiles.clear()
-    _mutex.unlock()
-    for item in done:
-        _add_tile(item[0], item[1])
+    # Parsed tiles become meshes here, on the main thread: Vulkan crashes if worker
+    # threads create meshes. A few milliseconds' worth a frame so driving stays smooth.
+    var t0 := Time.get_ticks_usec()
+    while Time.get_ticks_usec() - t0 < 6000:
+        _mutex.lock()
+        var item = _ready_tiles.pop_front() if not _ready_tiles.is_empty() else null
+        _mutex.unlock()
+        if item == null:
+            break
+        var n := _finish(item[1])
+        if n != null:
+            _add_tile(item[0], n)
 
     _timer -= delta
     if _timer > 0.0:
@@ -128,11 +134,11 @@ func _queued(key: Vector2i) -> bool:
 
 
 func _job(key: Vector2i) -> void:
-    var n := _build("%d_%d" % [key.x, key.y])
-    if n == null:
+    var parsed := _parse("%d_%d" % [key.x, key.y])
+    if parsed.is_empty():
         return
     _mutex.lock()
-    _ready_tiles.append([key, n])
+    _ready_tiles.append([key, parsed])
     _mutex.unlock()
 
 
@@ -151,32 +157,47 @@ func _add_tile(key: Vector2i, n: Node3D) -> void:
         n.remove_meta("kit")
 
 
-## Parse one tile and dress it. Safe on a worker thread: the result isn't in the tree yet.
-func _build(stem: String) -> Node3D:
+## Parse one tile: file reading, unzipping and glTF parsing only, no meshes, so it's
+## safe on a worker thread. _finish() turns it into nodes on the main thread.
+func _parse(stem: String) -> Dictionary:
     var path := TILE_DIR + stem + ".tile"
     var bytes := FileAccess.get_file_as_bytes(path)
     if bytes.is_empty():
-        return null
+        return {}
     bytes = bytes.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)     # tiles are gzipped glTF
     var doc := GLTFDocument.new()
     var state := GLTFState.new()
-    if doc.append_from_buffer(bytes, "", state) != OK:
-        push_warning("Couldn't read map tile %s" % path)
-        return null
-    var scene := doc.generate_scene(state) as Node3D
-    if scene == null:
-        return null
-    for mi in scene.find_children("*", "MeshInstance3D", true, false):
-        _dress(mi as MeshInstance3D)
+    if bytes.is_empty() or doc.append_from_buffer(bytes, "", state) != OK:
+        push_warning("Couldn't read map tile %s (is Git LFS installed?)" % path)
+        return {}
+    var out := {"doc": doc, "state": state}
     if kit != null:
         var kb := FileAccess.get_file_as_bytes(TILE_DIR + stem + ".kit")
         if not kb.is_empty():
             kb = kb.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
-            var hl := kb.decode_u32(0)
-            var head = JSON.parse_string(kb.slice(4, 4 + hl).get_string_from_utf8())
-            if head is Dictionary:
-                scene.set_meta("kit", {"head": head, "data": kb.slice(4 + hl).to_int32_array()})
+            if kb.size() > 4:
+                var hl := kb.decode_u32(0)
+                var head = JSON.parse_string(kb.slice(4, 4 + hl).get_string_from_utf8())
+                if head is Dictionary:
+                    out["kit"] = {"head": head, "data": kb.slice(4 + hl).to_int32_array()}
+    return out
+
+
+func _finish(parsed: Dictionary) -> Node3D:
+    var scene := (parsed["doc"] as GLTFDocument).generate_scene(parsed["state"]) as Node3D
+    if scene == null:
+        return null
+    for mi in scene.find_children("*", "MeshInstance3D", true, false):
+        _dress(mi as MeshInstance3D)
+    if parsed.has("kit"):
+        scene.set_meta("kit", parsed["kit"])
     return scene
+
+
+## The whole thing in one go, on whatever thread you're on (tests, warm-up).
+func _build(stem: String) -> Node3D:
+    var parsed := _parse(stem)
+    return null if parsed.is_empty() else _finish(parsed)
 
 
 func _dress(m: MeshInstance3D) -> void:

@@ -94,6 +94,13 @@ func _run() -> void:
         await _frames(30)
         _check(streamer.kit.built_count() > 0 and streamer.kit.built_count() < 200,
                "house kit follows the camera (%d cells built)" % streamer.kit.built_count())
+    # Props stream too: building every parked car on the island crashed Vulkan.
+    var props = main.Props.current if "Props" in main else null
+    if props == null:
+        props = load("res://scripts/props.gd").current
+    if props != null:
+        _check(props.built_count() > 0 and props.built_count() < 6000,
+               "props stream around the camera (%d cells built)" % props.built_count())
     # Day and night: the December sun over Portsmouth, and rain that soaks the road.
     var sky = main.sky
     _check(sky != null, "sky cycle is running")

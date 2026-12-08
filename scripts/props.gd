@@ -4,8 +4,10 @@ extends RefCounted
 ## Common, benches on the seafront, litter bins on the main roads.
 ##
 ## Positions come from data/pompey.json. Everything is drawn as MultiMeshes
-## split into 100 m cells with a visibility range, so the GPU only draws the
-## clutter near you. Parked cars and tree trunks get collision.
+## split into 100 m cells, and only the cells near the camera exist at all: the
+## island has 35,000 parked cars of 40-odd parts each, and building all of them
+## up front is hundreds of thousands of GPU buffers (which crashed Vulkan).
+## Parked cars and tree trunks get collision everywhere (that's cheap).
 
 const CarScript := preload("res://scripts/car.gd")
 const CELL := 100.0
@@ -20,8 +22,32 @@ const BIN_COLOURS := [
 
 var root: Node3D
 var _mats := {}
-## Parked cars you can nick: [Vector3 position, Transform3D, model, paint, CollisionShape3D, [[MultiMesh, index], ...]].
+## Parked cars you can nick: [Vector3 position, Transform3D, model, paint, CollisionShape3D, unused].
 var _parked: Array = []
+## What could be drawn: [name, mesh, material, range_end, shadows, colours, {cell: items}].
+var _specs: Array = []
+## What is drawn: "spec|x|z" -> [MultiMeshInstance3D, PackedInt32Array of parked-car ids or empty].
+var _built := {}
+var _woken := {}          # parked-car ids that have been driven off
+const BUDGET_US := 5000   # building per frame, after the first
+
+
+## Builds and drops the cells as the camera moves.
+class Streamer extends Node3D:
+    var props
+    var _timer := 0.0
+    var _first := true
+
+    func _process(delta: float) -> void:
+        _timer -= delta
+        if _timer > 0.0 and not props.has_backlog():
+            return
+        _timer = 0.4
+        var cam := get_viewport().get_camera_3d()
+        if cam == null:
+            return
+        props.stream(cam.global_position, 0 if _first else BUDGET_US)
+        _first = false
 
 ## The props built most recently, so a character can find the parked cars.
 static var current = null
@@ -30,7 +56,9 @@ var _pave := 0.06     # pavement height, from the map data
 
 func build(parent: Node3D, data: Dictionary, brick: Material) -> void:
     current = self
-    root = Node3D.new()
+    var st := Streamer.new()
+    st.props = self
+    root = st
     root.name = "Props"
     _pave = float(data.get("pave_h", 0.06))
     parent.add_child(root)
@@ -73,7 +101,8 @@ func _body_at(bodies: Dictionary, name: String, x: float, z: float) -> StaticBod
     return bodies[c]
 
 
-## One MultiMeshInstance per cell. `items` is an Array of [Transform3D, Color].
+## Register a kind of prop, split into cells. `items` is an Array of [Transform3D, Color]
+## (and a parked-car id). Nothing is built until the camera comes near: see stream().
 func _instances(name: String, mesh: Mesh, mat: Material, items: Array, range_end: float, shadows := true, colours := false) -> void:
     var cells := {}
     for it in items:
@@ -82,29 +111,90 @@ func _instances(name: String, mesh: Mesh, mat: Material, items: Array, range_end
         if not cells.has(c):
             cells[c] = []
         cells[c].append(it)
-    for c in cells:
-        var list: Array = cells[c]
-        var mm := MultiMesh.new()
-        mm.transform_format = MultiMesh.TRANSFORM_3D
-        mm.use_colors = colours
-        mm.mesh = mesh
-        mm.instance_count = list.size()
-        for i in range(list.size()):
-            mm.set_instance_transform(i, list[i][0])
-            if colours:
-                mm.set_instance_color(i, list[i][1])
-            if list[i].size() > 2:
-                # A parked car: remember where its pieces went so it can be woken up.
-                _parked[list[i][2]][5].append([mm, i])
-        var mmi := MultiMeshInstance3D.new()
-        mmi.name = "%s_%d_%d" % [name, c.x, c.y]
-        mmi.multimesh = mm
-        mmi.material_override = mat
-        mmi.visibility_range_end = range_end
-        mmi.visibility_range_end_margin = 20.0
-        if not shadows:
-            mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        root.add_child(mmi)
+    _specs.append([name, mesh, mat, range_end, shadows, colours, cells])
+
+
+var _backlog := false
+
+func has_backlog() -> bool:
+    return _backlog
+
+
+## Build the cells in range of `at` and drop the ones well out of it. With a budget
+## (microseconds) it stops early and carries on next frame.
+func stream(at: Vector3, budget_us: int) -> void:
+    var t0 := Time.get_ticks_usec()
+    var here := _cell(at.x, at.z)
+    _backlog = false
+    var keep := {}
+    for si in range(_specs.size()):
+        var spec: Array = _specs[si]
+        var reach: float = spec[3] + 30.0
+        var n := ceili(reach / CELL)
+        var cells: Dictionary = spec[6]
+        for dx in range(-n, n + 1):
+            for dz in range(-n, n + 1):
+                var c := here + Vector2i(dx, dz)
+                if not cells.has(c) or _cell_dist(c, at) > reach:
+                    continue
+                var key := "%d|%d|%d" % [si, c.x, c.y]
+                keep[key] = true
+                if _built.has(key):
+                    continue
+                if budget_us > 0 and Time.get_ticks_usec() - t0 > budget_us:
+                    _backlog = true
+                    continue
+                _built[key] = _build_cell(spec, cells[c])
+    # Drop what's well out of range (a cell's margin past where it was kept).
+    for key in _built.keys():
+        if keep.has(key):
+            continue
+        var parts: PackedStringArray = key.split("|")
+        var spec: Array = _specs[int(parts[0])]
+        var c := Vector2i(int(parts[1]), int(parts[2]))
+        if _cell_dist(c, at) > float(spec[3]) + 30.0 + CELL:
+            (_built[key][0] as Node).queue_free()
+            _built.erase(key)
+
+
+func _cell_dist(c: Vector2i, p: Vector3) -> float:
+    var r := Rect2(Vector2(c) * CELL, Vector2(CELL, CELL))
+    var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.z, r.position.y, r.end.y))
+    return q.distance_to(Vector2(p.x, p.z))
+
+
+func _build_cell(spec: Array, list: Array) -> Array:
+    var colours: bool = spec[5]
+    var mm := MultiMesh.new()
+    mm.transform_format = MultiMesh.TRANSFORM_3D
+    mm.use_colors = colours
+    mm.mesh = spec[1]
+    mm.instance_count = list.size()
+    var ids := PackedInt32Array()
+    for i in range(list.size()):
+        var xf: Transform3D = list[i][0]
+        if list[i].size() > 2:
+            # A parked car: remember which is which so it can be woken up.
+            ids.append(list[i][2])
+            if _woken.has(list[i][2]):
+                xf = Transform3D(Basis.from_scale(Vector3.ZERO), xf.origin)
+        mm.set_instance_transform(i, xf)
+        if colours:
+            mm.set_instance_color(i, list[i][1])
+    var mmi := MultiMeshInstance3D.new()
+    mmi.name = String(spec[0])
+    mmi.multimesh = mm
+    mmi.material_override = spec[2]
+    mmi.visibility_range_end = spec[3]
+    mmi.visibility_range_end_margin = 20.0
+    if not spec[4]:
+        mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(mmi)
+    return [mmi, ids]
+
+
+func built_count() -> int:
+    return _built.size()
 
 
 func _box_mesh(size: Vector3) -> BoxMesh:
@@ -186,9 +276,16 @@ func wake_parked_near(pos: Vector3, max_d: float) -> RigidBody3D:
     if best < 0:
         return null
     var e: Array = _parked[best]
-    for piece in e[5]:
-        var mm: MultiMesh = piece[0]
-        mm.set_instance_transform(piece[1], Transform3D(Basis.from_scale(Vector3.ZERO), e[0]))
+    _woken[best] = true
+    var c := _cell(e[0].x, e[0].z)
+    for si in range(_specs.size()):
+        var key := "%d|%d|%d" % [si, c.x, c.y]
+        if _built.has(key):
+            var ids: PackedInt32Array = _built[key][1]
+            var k := ids.find(best)
+            if k >= 0:
+                var mm: MultiMesh = (_built[key][0] as MultiMeshInstance3D).multimesh
+                mm.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ZERO), e[0]))
     (e[4] as Node).queue_free()
     e[4] = null
     var car := CarScript.new()
