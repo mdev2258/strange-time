@@ -14,6 +14,7 @@ static func setup() -> void:
     _keys("switch_character", [KEY_TAB])
     _keys("toggle_mouse", [KEY_ESCAPE])
     _keys("toggle_graphics", [KEY_F3])
+    _keys("toggle_music", [KEY_F4])
     _keys("toggle_map", [KEY_M])
     _keys("show_help", [KEY_F1])
     _keys("skip_mission", [KEY_F8])

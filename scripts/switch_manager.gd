@@ -28,6 +28,7 @@ var blackout_count := 0
 var blackout_scale := 1.0         # Act 4: they come quicker
 
 const SKY_HEIGHT := 80.0
+const Audio := preload("res://scripts/audio.gd")
 
 var _blackout_timer := 0.0
 var _sky_cam: Camera3D
@@ -197,6 +198,7 @@ func blackout(target_index := -1, lose_minutes := -1) -> void:
     busy = true
     _set_controls(false)
 
+    Audio.blackout()
     await hud.fade_to_black(0.35)
     hud.set_glitch(true)
     var idx := target_index
@@ -230,6 +232,7 @@ func glitch_switch(to_index := -1) -> void:
         await get_tree().process_frame
     busy = true
     var idx := to_index if to_index >= 0 else (active_index + 1) % characters.size()
+    Audio.play("glitch", null, -4.0)
     hud.set_glitch(true)
     hud.switch_flash()
     if mode == Mode.MERGED:

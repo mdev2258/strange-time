@@ -1,4 +1,5 @@
 extends CanvasLayer
+const Audio := preload("res://scripts/audio.gd")
 ## On-screen stuff, kept out of the way like GTA's: the radar and health bar stay;
 ## your name and the time show when you switch and then fade; objectives show when
 ## they change and then fade (the big map keeps them); wanted level is stars.
@@ -268,6 +269,7 @@ func set_objective(text: String) -> void:
         _objective_tween.kill()
     _objective_label.modulate.a = 1.0 if text != "" else 0.0
     if text != "":
+        Audio.play("blip", null, -8.0)
         _objective_tween = create_tween()
         _objective_tween.tween_interval(8.0)
         _objective_tween.tween_property(_objective_label, "modulate:a", 0.0, 1.0)
@@ -340,6 +342,7 @@ func damage_flash() -> void:
 
 
 func switch_flash() -> void:
+    Audio.play("switch", null, -3.0)
     _pulse(Color(1.0, 1.0, 1.0), 0.25, 0.3)
 
 
@@ -380,7 +383,7 @@ func _make_help() -> PanelContainer:
     var rows := [["WASD", "move", "Shift", "run"], ["Mouse", "look", "Click", "punch"],
             ["E", "get in / out", "Space", "jump / handbrake"], ["Tab", "switch", "M", "map"],
             ["Esc", "free the mouse", "F3", "graphics"], ["F1", "this help", "E", "look at / pick up"],
-            ["F8", "skip mission (cheat)", "F7 (hold)", "restart story"]]
+            ["F8", "skip mission (cheat)", "F7 (hold)", "restart story"], ["F4", "music on / off", "", ""]]
     for row in rows:
         for i in row.size():
             var l := Label.new()

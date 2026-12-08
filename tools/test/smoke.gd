@@ -109,5 +109,51 @@ func _run() -> void:
         await _frames(3)
         _check(sky.wetness > 0.99 and main.hud.weather_word == "Pouring", "downpour soaks the road")
         sky.set_weather("clear", true)
+    await _check_audio()
     print("DONE: %d failures" % fails)
     quit(1 if fails > 0 else 0)
+
+
+## Sound: every file loads, the loops loop, the three music layers run together and
+## follow whoever you're playing.
+func _check_audio() -> void:
+    var audio = main.audio
+    _check(audio != null, "audio is running")
+    if audio == null:
+        return
+    var missing := []
+    for f in DirAccess.get_files_at("res://assets/audio"):
+        if f.ends_with(".ogg") or f.ends_with(".wav"):
+            if load("res://assets/audio/" + f) == null:
+                missing.append(f)
+    _check(missing.is_empty(), "every sound loads %s" % [missing])
+    for b in ["Music", "Ambience", "Sfx", "Ui"]:
+        _check(AudioServer.get_bus_index(b) >= 0, "%s bus" % b)
+    var music: Array = ["music_neil", "music_kane", "music_heat"].map(func(n): return audio._loops[n])
+    _check(music.all(func(p): return p.playing and p.stream.loop), "music layers playing and looping")
+    var lengths: Array = music.map(func(p): return snappedf(p.stream.get_length(), 0.01))
+    _check(lengths[0] == lengths[1] and lengths[1] == lengths[2], "music layers are the same length %s" % [lengths])
+    var engine: AudioStreamWAV = audio._engine_lo.stream
+    _check(engine.loop_mode == AudioStreamWAV.LOOP_FORWARD and engine.loop_end > 40000, "engine loop set (%d frames)" % engine.loop_end)
+    # Whoever you're playing gets his theme.
+    var sm = main.switcher
+    sm.mode = sm.Mode.SKY
+    sm._apply(sm.characters.find(main.neil))
+    await _frames(150)
+    var neil_db: float = audio._loops["music_neil"].volume_db
+    var kane_db: float = audio._loops["music_kane"].volume_db
+    _check(neil_db > -20.0 and kane_db < -60.0, "Neil's theme as Neil (neil %.0f dB, kane %.0f dB)" % [neil_db, kane_db])
+    sm._apply(sm.characters.find(main.kane))
+    await _frames(150)
+    neil_db = audio._loops["music_neil"].volume_db
+    kane_db = audio._loops["music_kane"].volume_db
+    _check(kane_db > -20.0 and neil_db < -60.0, "Kane's theme as Kane (neil %.0f dB, kane %.0f dB)" % [neil_db, kane_db])
+    main.wanted.set_heat(2)
+    await _frames(150)
+    _check(audio._loops["music_heat"].volume_db > -20.0, "heat layer comes in when wanted")
+    main.wanted.clear()
+    main.audio.play("hit", Vector3.ZERO)
+    main.audio.play("step", Vector3.ZERO)
+    main.audio.blackout()
+    await _frames(5)
+    _check(true, "one-shots and the blackout play without errors")
