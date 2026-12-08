@@ -4,6 +4,7 @@ extends CharacterBody3D
 
 const Humanoid := preload("res://scripts/humanoid.gd")
 const NpcUtil := preload("res://scripts/npc_util.gd")
+const Audio := preload("res://scripts/audio.gd")
 
 signal arrested(target)
 
@@ -113,6 +114,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     _arrest_progress = 0.0
     velocity += from_dir * 5.0 + Vector3.UP * 2.0
     Humanoid.hit(_parts)
+    Audio.play("hit", global_position + Vector3.UP)
     NpcUtil.report_crime(self, 1, global_position)
     if health <= 0.0:
         _knock_down(20.0)
@@ -124,6 +126,7 @@ func _knock_down(seconds: float) -> void:
     _arrest_progress = 0.0
     remove_from_group("damageable")
     Humanoid.knock_down(_parts)
+    Audio.play("fall", global_position)
 
 
 func _get_up() -> void:

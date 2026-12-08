@@ -8,6 +8,7 @@ extends CharacterBody3D
 
 const Humanoid := preload("res://scripts/humanoid.gd")
 const PompeyMap := preload("res://scripts/pompey_map.gd")
+const Audio := preload("res://scripts/audio.gd")
 const NpcUtil := preload("res://scripts/npc_util.gd")
 
 signal knocked_out(who)
@@ -144,6 +145,7 @@ func face(yaw: float) -> void:
 
 func punch_anim() -> void:
     Humanoid.punch(_parts)
+    Audio.play("swing", global_position + Vector3.UP, -6.0)
 
 
 ## Back on their feet, full health (missions reuse people).
@@ -212,6 +214,7 @@ func _physics_process(delta: float) -> void:
                     elif _cooldown <= 0.0:
                         _cooldown = punch_cooldown
                         Humanoid.punch(_parts)
+                        Audio.play("swing", global_position + Vector3.UP, -6.0)
                         target.take_hit(punch_damage, to / d)
         Mode.FLEE:
             if target != null:
@@ -260,6 +263,7 @@ func _physics_process(delta: float) -> void:
             if _cooldown <= 0.0:
                 _cooldown = randf_range(0.35, 0.8)
                 Humanoid.punch(_parts)
+                Audio.play("swing", global_position + Vector3.UP, -6.0)
 
     var blend := 1.0 - exp(-8.0 * delta)
     velocity.x = lerpf(velocity.x, dir.x * speed, blend)
@@ -297,6 +301,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     health -= damage
     velocity += from_dir * 6.0 + Vector3.UP * 2.0
     Humanoid.hit(_parts)
+    Audio.play("hit", global_position + Vector3.UP)
     if health <= 0.0:
         _knock_out()
         var who = active_getter.call() if active_getter.is_valid() else null
@@ -316,6 +321,7 @@ func _knock_out() -> void:
     if _label != null:
         _label.text = display_name + " (sparko)"
     Humanoid.knock_down(_parts)
+    Audio.play("fall", global_position)
     knocked_out.emit(self)
 
 

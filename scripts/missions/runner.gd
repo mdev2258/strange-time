@@ -21,6 +21,7 @@ const Personalities := preload("res://scripts/personalities.gd")
 const Npc := preload("res://scripts/npc.gd")
 const Humanoid := preload("res://scripts/humanoid.gd")
 const Doors := preload("res://scripts/doors.gd")
+const Audio := preload("res://scripts/audio.gd")
 
 const MISSIONS := [
     preload("res://scripts/missions/m01_late_shift.gd"),
@@ -298,6 +299,7 @@ func _run(m) -> void:
     if m.no_police:
         wanted.clear()
     add_child(m)
+    Audio.play("sting_start", null, -4.0)
     hud.show_title(m.title, "" if m.is_job else _act_name(current_index), 3.5)
     await m.run()
     if m.aborted or current != m:
@@ -320,6 +322,7 @@ func _passed(m) -> void:
     if m.reward != 0:
         story.add_money(m.reward)
     var sub := ("£%d" % m.reward) if m.reward > 0 else ""
+    Audio.play("sting_pass", null, -2.0)
     hud.show_title("MISSION PASSED" if not m.is_job else "JOB DONE", sub, 3.5)
     if was_index >= 0:
         story.mission_index = was_index + 1
@@ -360,6 +363,7 @@ func fail(m, reason: String) -> void:
     wanted.suppressed = false
     _ended_at = _follow_pos(sm.get_active())
     _ended_script = m.get_script()
+    Audio.play("sting_fail", null, -2.0)
     hud.show_title("MISSION FAILED" if not m.is_job else "JOB FAILED", reason, 3.0, Color(0.9, 0.25, 0.2))
     hud.set_objective("")
     _marker.visible = false
