@@ -240,7 +240,7 @@ func _who_ok(m, active) -> bool:
 
 
 ## Could you switch to the right person for it?
-func _can_reach(m) -> bool:
+func _can_reach(_m) -> bool:
     return sm.mode == sm.Mode.SKY or sm.mode == sm.Mode.BUDDY
 
 
@@ -386,13 +386,13 @@ func _back_to_start(m) -> void:
     for c in [neil, kane]:
         if c.vehicle != null:
             c.leave_vehicle_quietly()
-    var start: Vector3 = m.start_pos()
+    var start_at: Vector3 = m.start_pos()
     _go_to_start(m)
     var other = sm.get_other()
     if other.present:
-        other.teleport(start + Vector3(1.5, 0.3, 0.0))
-    if _flat_dist(car.global_position, start) > 40.0 or car.global_transform.basis.y.y < 0.5:
-        var here := Vector2(start.x, start.z)
+        other.teleport(start_at + Vector3(1.5, 0.3, 0.0))
+    if _flat_dist(car.global_position, start_at) > 40.0 or car.global_transform.basis.y.y < 0.5:
+        var here := Vector2(start_at.x, start_at.z)
         var spot := PompeyMap.nearest_road_point(here)
         var dir := Vector2.RIGHT
         var best := INF

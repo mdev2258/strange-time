@@ -22,7 +22,16 @@ static func load_data() -> Dictionary:
     if f == null:
         push_error("Missing %s - run tools/pompey/build_map.py" % PATH)
         return data
-    data = JSON.parse_string(f.get_as_text())
+    var text := f.get_as_text()
+    if text.begins_with("version https://git-lfs"):
+        push_error("%s is a Git LFS pointer, not the map. Install Git LFS (git-lfs.com), then run: git lfs install && git lfs pull" % PATH)
+        OS.alert("The map files haven't been downloaded (Git LFS).\n\nInstall Git LFS from git-lfs.com, then in the strange-time folder run:\n  git lfs install\n  git lfs pull", "Map missing")
+        return data
+    var parsed = JSON.parse_string(text)
+    if not parsed is Dictionary:
+        push_error("Couldn't read %s - rebuild it with tools/pompey/build_map.py" % PATH)
+        return data
+    data = parsed
     var g: Dictionary = data["graph"]
     for n in g["nodes"]:
         nodes.append(Vector2(n[0], n[1]))
