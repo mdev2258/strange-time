@@ -52,7 +52,9 @@ slowly, press **F3** to turn off the expensive effects.
 ```
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
-shaders/                  # building (brick/render, windows, doors, shopfronts), road (wet + puddles), clothes
+shaders/                  # building (brick/render, windows, doors, shopfronts), road, ground, roof, weathered,
+                          #   window + reveal (the kit's real window and door openings)
+                          # (all read the grime map + wetness in grime.gdshaderinc), clothes
 assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
                           #   plus X_Z.kit: where the house kit goes on that tile
 assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chimneys... (generated)
@@ -116,6 +118,15 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
 3. Check the streaming still works:
    `godot --headless --path . --script res://tools/test/smoke.gd`
 
+## Grime and textures
+
+How grimy each part of the island is lives in `assets/map/grime.png` (soot, damp,
+street-to-street noise), painted from the housing zones:
+`python3 tools/pompey/grime_map.py` (re-run it after editing `data/housing_zones.json`
+or `LEVELS` in the script). Every outdoor shader reads it, plus the weather's
+wetness, through the shader globals in `project.godot`. The Poly Haven textures
+come from `python3 tools/fetch_textures.py`.
+
 ## Rebuilding the house kit
 
 The kit is modelled in code with Blender's Python module (`pip install bpy`, which
@@ -125,6 +136,39 @@ needs Python 3.13). Each part comes in a detailed L0 and a plain L1.
    (add `--preview docs/house_kit.jpg` for a picture of every part).
 2. Where each part goes is decided by `tools/pompey/kit_place.py` while the map
    builds, so after changing that, rebuild the map.
+
+Windows and doors are real openings close up. Each wall's window grid lives in
+two places that must agree: the wall shader (`shaders/building.gdshader`) and
+`kit_place.openings()`. Far off, the shader paints the windows. Within 55 m it
+cuts a hole in each one, on walls the builder has flagged with a negative UV2.x.
+A "pocket" part (`pk_*`) fills each hole:
+
+- the reveal, in the wall's own brick or render;
+- a timber sash (one-over-one or two-over-two) or a uPVC casement, set back
+  into the wall;
+- glass with a lit or dark room behind it, and curtains, nets or blinds;
+- or a panelled, uPVC or composite front door, with a step and a fanlight.
+
+Window parts are made for a 1.24 x 1.54 m hole and 9-sliced to fit each one
+(`shaders/pocket.gdshaderinc`). Which windows are lit, and their curtains, come
+from one integer hash, shared by Python and the shaders
+(`shaders/wall.gdshaderinc`). So a window looks the same painted at 200 m as it
+does modelled at 5 m.
+
+![Real window and door openings, afternoon and night](docs/windows.jpg)
+
+The street parts (`st_*`) come from the same kit. `kit_place.front_clutter()` puts
+wheelie bins (some with green recycling lids), food caddies, bin bags, pots and
+the odd chained bike out front, on the side away from the door.
+`kit_place.garden_wall()` lines front gardens with clipped hedges
+(`shaders/foliage.gdshader`), or low brick walls with copings, piers and
+sometimes railings. The map builder spaces green BT cabinets, grit bins, cones
+and bollards along the kerbs, and puts benches and litter bins where OSM has
+them. The pavement shader (`shaders/ground.gdshader`) adds utility covers,
+hairline cracks, weeds in the joints, drifts of leaves, fag ends, gum and
+litter, more of it where the grime map says so.
+
+![Front gardens and bins out on Napier Road](docs/street.jpg)
 
 ## Rebuilding the people
 

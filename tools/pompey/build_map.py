@@ -911,6 +911,10 @@ def main():
     bpolys = [p for _, p, _ in buildings]
     btree = shapely.STRtree(bpolys)
 
+    # Front garden walls and hedges, as kit parts (props.gd gives them collision).
+    for k, (gx, gz, ang, glen, hedge) in enumerate(garden_walls):
+        kit.garden_wall(chunk_of(gx, gz), gx, gz, ang, glen, hedge, k)
+
     def party_wall(a, b, n, me):
         pt = Point((a[0] + b[0]) / 2 + n[0] * 0.35, (a[1] + b[1]) / 2 + n[1] * 0.35)
         return any(int(j) != me for j in btree.query(pt, predicate="intersects"))
@@ -1043,21 +1047,20 @@ def main():
                         for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
                             ql = math.dist(q0, q1)
                             qn = ((q1[1] - q0[1]) / ql, -(q1[0] - q0[0]) / ql)
-                            add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[ql, bay_top], col=bcol)
+                            cut = kit.bay_facet(key, q0, q1, qn, bay_top, storey, spec, seed_byte, brick, lit, src,
+                                                house=bay_cell // 2 if nh >= 2 else 0)
+                            add_wall_strip(wm, "walls", q0, q1, 0.0, bay_top, qn, uv1=[-ql if cut else ql, bay_top],
+                                           col=bcol)
                         add_flat(wm, "roof_flat", Polygon([a2, fa, fb, b2]).buffer(0.08, join_style=2), bay_top + 0.02)
                         kit.bay(key, ((a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2), n, u, bw, bay_top, storey, spec, two_storey)
                         bays.append((sc - bw / 2, sc + bw / 2, bay_top))
                         n_bays += 1
-                if house and not is_shop and h01("bin", src, a) < 0.35:
-                    # Wheelie bin out front.
-                    bx = a[0] + dx * 0.22 + n[0] * 0.45
-                    bz = a[1] + dz * 0.22 + n[1] * 0.45
-                    bins.append([round(bx, 2), round(bz, 2), round(math.atan2(n[0], n[1]), 3)])
-            ncols, door_code = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
-                                          road is not None, party, houseish and hgt < 16.0, src,
-                                          bays=bays, door_pref=door_pref, cols=cols)
+            ncols, door_code, cut = kit.facade(key, a, b, n, hgt, storey, spec, seed_byte, brick, wkind,
+                                               road is not None, party, houseish and hgt < 16.0, src,
+                                               bays=bays, door_pref=door_pref, cols=cols, lit=lit)
             wcol = kit_place.wall_colour(seed, brick, lit, wkind, ncols, door_code, storey)
-            add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[L, hgt], col=wcol)
+            # A negative length tells the wall shader it may cut real holes here.
+            add_wall_strip(wm, "walls", a, b, 0.0, hgt, n, uv1=[-L if cut else L, hgt], col=wcol)
 
         rm = get(roofs, key)
         rect = p.minimum_rotated_rectangle
@@ -1171,11 +1174,6 @@ def main():
     write_glb(os.path.join(tile_dir, "floor.tile"), {"floor-colonly": floor}, materials)
     gzip_in_place(os.path.join(tile_dir, "floor.tile"))
     print(f"{len(tile_list)} tiles, {total / 1e6:.1f} MB")
-    for old_kit in glob.glob(os.path.join(tile_dir, "*.kit")):
-        os.remove(old_kit)
-    kit_bytes = kit.write(tile_dir, (x0, z0), CHUNK)
-    print(f"house kit: {sum(kit.counts.values())} parts, {kit_bytes / 1e6:.1f} MB:",
-          dict(sorted(kit.counts.items(), key=lambda kv: -kv[1])))
 
     # ---- minimap picture, GTA radar style
     draw_minimap(os.path.join(out_dir, "assets", "map", "pompey_minimap.png"), (x0, z0, x1, z1), [
@@ -1413,8 +1411,51 @@ def main():
                 kind = "bench" if seafront else "bin"
                 # Benches face the sea / road; bins just sit there.
                 furniture.append([kind, round(fx, 2), round(fz, 2), round(math.atan2(-nx2, -nz2), 3)])
+                kit.street(chunk_of(fx, fz), "st_bench" if seafront else "st_litter", fx, fz, (-nx2, -nz2))
             s_ += 55.0 if not near_coast.contains(pt) else 22.0
     print(f"{len(furniture)} bits of street furniture")
+
+    # ---- the rest of what's on the pavement: phone cabinets, grit bins, cones,
+    # bollards at the corners. Along every street, at the kerb.
+    n_street = 0
+    for ri, r in enumerate(roads):
+        if r["t"] in ("service", "trunk", "motorway") or r["line"].length < 20:
+            continue
+        line = r["line"]
+        s_ = 10.0 + h01("so", ri) * 60.0
+        while s_ < line.length - 6.0:
+            pt = line.interpolate(s_)
+            q = line.interpolate(min(s_ + 1.0, line.length))
+            tl = math.hypot(q.x - pt.x, q.y - pt.y) or 1.0
+            tx, tz = (q.x - pt.x) / tl, (q.y - pt.y) / tl
+            sd = 1.0 if h01("ss", ri, round(s_)) < 0.5 else -1.0
+            nx2, nz2 = -tz * sd, tx * sd
+            pick = h01("sk", ri, round(s_))
+            part, back = ("st_cabinet", 0.55) if pick < 0.45 else (("st_grit", 0.6) if pick < 0.6 else
+                                                                     (("st_cone", 0.3) if pick < 0.8 else ("st_bollard", 0.3)))
+            fx, fz = pt.x + nx2 * (r["w"] / 2 + back), pt.y + nz2 * (r["w"] / 2 + back)
+            fp = Point(fx, fz)
+            if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp.buffer(0.6), predicate="intersects").size:
+                key = chunk_of(fx, fz)
+                face = (-nx2, -nz2)
+                if part == "st_cabinet":
+                    kit.street(key, part, fx, fz, face, colour=kit_place.GREEN_CAB)
+                elif part == "st_grit":
+                    kit.street(key, part, fx, fz, face, colour=kit_place.YELLOW)
+                else:
+                    for i in range(2 + int(h01("sn", ri, round(s_)) * 2)):
+                        ox = (i - 0.5) * (1.6 if part == "st_bollard" else 1.1)
+                        kit.street(key, part, fx + tx * ox, fz + tz * ox, face)
+                n_street += 1
+            s_ += 90.0 + h01("sg", ri, round(s_)) * 140.0
+    print(f"{n_street} cabinets, grit bins, cones and bollards")
+
+    # ---- the house kit, now everything's been placed
+    for old_kit in glob.glob(os.path.join(tile_dir, "*.kit")):
+        os.remove(old_kit)
+    kit_bytes = kit.write(tile_dir, (x0, z0), CHUNK)
+    print(f"house kit: {sum(kit.counts.values())} parts, {kit_bytes / 1e6:.1f} MB:",
+          dict(sorted(kit.counts.items(), key=lambda kv: -kv[1])))
 
     # ---- POIs and landmarks
     pois = []

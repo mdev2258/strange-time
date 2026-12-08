@@ -18,3 +18,42 @@ window/size/viewport_height=720
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+
+[shader_globals]
+
+grime_map={
+"type": "sampler2D",
+"value": "res://assets/map/grime.png"
+}
+grime_rect={
+"type": "vec4",
+"value": Vector4(-2287.1, -6302.7, 6688.5, 8131.5)
+}
+wetness={
+"type": "float",
+"value": 0.85
+}
+puddles={
+"type": "float",
+"value": 0.7
+}
+rain={
+"type": "float",
+"value": 0.2
+}
+lights_on={
+"type": "float",
+"value": 1.0
+}
+night={
+"type": "float",
+"value": 1.0
+}
+daylight={
+"type": "float",
+"value": 0.0
+}
+view_origin={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
