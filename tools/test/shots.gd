@@ -48,8 +48,21 @@ func _run() -> void:
     for a in args:
         if a.begins_with("only="):
             only = a.substr(5).split(",")
-    if "day" in args:
-        _daylight()
+    # time=HH:MM and weather=NAME (scripts/sky_cycle.gd); "day" is noon, overcast.
+    var when := "12:00" if "day" in args else ""
+    var weather := "overcast" if "day" in args else ""
+    for a in args:
+        if a.begins_with("time="):
+            when = a.substr(5)
+        elif a.begins_with("weather="):
+            weather = a.substr(8)
+    main.hud.set_process(false)   # stop the clock
+    if when != "":
+        var hm := when.split(":")
+        main.hud.clock_minutes = float(hm[0]) * 60.0 + float(hm[1])
+    if weather != "":
+        main.sky.set_weather(weather, true)
+    main.sky.apply()
     for i in range(10):
         await process_frame
     var streamer = main.locs["streamer"]
@@ -82,21 +95,3 @@ func _run() -> void:
         img.save_png("%s/%s.png" % [out, s[0]])
         print("shot ", s[0])
     quit()
-
-
-## A flat grey English day instead of the game's dusk.
-func _daylight() -> void:
-    for n in main.find_children("*", "DirectionalLight3D", true, false):
-        var sun := n as DirectionalLight3D
-        sun.rotation_degrees = Vector3(-38.0, 35.0, 0.0)
-        sun.light_energy = 1.3
-        sun.light_color = Color(1.0, 0.96, 0.9)
-    for n in main.find_children("*", "WorldEnvironment", true, false):
-        var env: Environment = (n as WorldEnvironment).environment
-        var sky := env.sky.sky_material as ProceduralSkyMaterial
-        if sky != null:
-            sky.sky_top_color = Color(0.45, 0.5, 0.58)
-            sky.sky_horizon_color = Color(0.7, 0.72, 0.75)
-            sky.ground_horizon_color = Color(0.5, 0.5, 0.5)
-        env.ambient_light_energy = 1.0
-        env.volumetric_fog_enabled = false

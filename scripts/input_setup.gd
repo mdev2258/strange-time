@@ -18,6 +18,8 @@ static func setup() -> void:
     _keys("show_help", [KEY_F1])
     _keys("skip_mission", [KEY_F8])
     _keys("restart_story", [KEY_F7])
+    _keys("debug_hour", [KEY_F9])         # clock on an hour
+    _keys("debug_weather", [KEY_F10])     # next weather
     _keys("look_left", [])
     _keys("look_right", [])
     _keys("look_up", [])

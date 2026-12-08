@@ -154,9 +154,8 @@ func _set_indoors(on: bool) -> void:
     if on == indoors:
         return
     indoors = on
-    var rain := get_node_or_null("Rain") as CPUParticles3D
+    var rain := get_node_or_null("Rain") as Node3D
     if rain != null:
-        rain.emitting = not on
         rain.visible = not on
 
 

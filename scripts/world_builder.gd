@@ -114,9 +114,11 @@ func _map() -> void:
     streamer = MapStreamer.new()
     streamer.name = "Pompey"
     root.add_child(streamer)
-    streamer.setup(PompeyMap.data.get("tiles", {}), _map_materials(),
+    var map_mats := _map_materials()
+    streamer.setup(PompeyMap.data.get("tiles", {}), map_mats,
         ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"], _kit_materials())
     locations["streamer"] = streamer
+    locations["map_materials"] = map_mats
     locations["origin_ll"] = PompeyMap.data.get("origin", [50.791, -1.084])
 
 
@@ -275,6 +277,8 @@ func _street_lamps() -> void:
     lights.name = "LampLights"
     lights.positions = heads
     root.add_child(lights)
+    locations["lamp_lights"] = lights
+    locations["lamp_glow"] = glow
 
 
 # ================================================================ landmarks
@@ -804,6 +808,8 @@ func _environment() -> void:
     sun.directional_shadow_max_distance = 120.0
     sun.light_volumetric_fog_energy = 0.3
     root.add_child(sun)
+    locations["sun"] = sun
+    locations["sky_material"] = sky_mat
 
 
 

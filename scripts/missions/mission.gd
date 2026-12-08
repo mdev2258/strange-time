@@ -56,6 +56,13 @@ func start_pos() -> Vector3:
     return Vector3.ZERO
 
 
+## Make it rain (or whatever) now, and keep it that way for a few hours.
+func weather(name: String) -> void:
+    var sky = locs.get("sky")
+    if sky != null:
+        sky.set_weather(name, true, 240.0)
+
+
 ## Override: the mission itself.
 func run() -> void:
     pass

@@ -9,6 +9,8 @@ const CELL := 40.0
 const REFRESH := 0.2
 
 var positions := PackedVector3Array()
+## 0 off (daytime) .. 1 fully on. Set by sky_cycle.gd: the lamps come on at dusk.
+var level := 1.0
 
 var _lights: Array[OmniLight3D] = []
 var _grid := {}
@@ -38,6 +40,10 @@ func _process(delta: float) -> void:
     if _timer > 0.0:
         return
     _timer = REFRESH
+    if level < 0.01:
+        for light in _lights:
+            light.visible = false
+        return
     var cam := get_viewport().get_camera_3d()
     if cam == null:
         return
@@ -55,6 +61,7 @@ func _process(delta: float) -> void:
         var light := _lights[k]
         if k < found.size():
             light.global_position = positions[found[k][1]]
+            light.light_energy = 1.8 * level
             light.visible = true
         else:
             light.visible = false

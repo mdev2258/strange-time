@@ -47,6 +47,7 @@ func run() -> void:
     await line("Neil. In a red jacket. Holding a petrol can. Alone.", 5.0)
     hud.show_picture(null)
     await line("Sergeant: \"Sign here, Mr Kane.\"", 4.0)
+    weather("rain")
     await line("Released pending enquiries. It's raining.", 3.5)
 
 

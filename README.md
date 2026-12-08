@@ -44,6 +44,7 @@ slowly, press **F3** to turn off the expensive effects.
 | Look at / use (story items) | E | Y |
 | Skip the current mission | F8 | |
 | Restart the story (hold) | F7 | |
+| Debug: clock on an hour / next weather | F9 / F10 | |
 | Controls help | F1 | |
 
 ## Layout
@@ -93,6 +94,7 @@ scripts/
     m01_*.gd .. m25_*.gd  # the story, one file a mission
     job_*.gd              # odd jobs
   hud.gd                  # UI, fades, glitch
+  sky_cycle.gd            # day and night (the real December sun), weather, wet roads
   humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
   input_setup.gd          # input map
 ```

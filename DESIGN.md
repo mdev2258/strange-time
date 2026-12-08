@@ -20,7 +20,14 @@ The name is a Fight Club reference. The game is not about time.
 - **Actually Portsmouth.** The whole of Portsea Island from OpenStreetMap at real
   scale, bridges off the island included, streamed in 400 m tiles around you. Each
   street's housing style comes from data/housing_zones.json, checked on Street View.
-  Terraces, the Spinnaker on the skyline, the seafront, constant drizzle.
+  Terraces, the Spinnaker on the skyline, the seafront, near-constant drizzle.
+- **Day, night and weather.** The clock runs a minute a second and the sun sits where
+  it really does over Portsmouth in December: up about eight, never above 16 degrees,
+  gone by four. Lamps come on at dusk (earlier under heavy cloud), windows light up
+  for teatime and go out after midnight, shops shut. Weather wanders between clear,
+  cloudy, overcast, drizzle, rain, downpours and sea fog; rain soaks the roads, which
+  puddle up, ripple while it's still coming down, and take hours to dry. Missions that
+  need rain ask for it.
 - Where OSM has no building outlines (a lot of Southsea), the map builder fills street
   frontage with made-up terraced houses.
 - **House kit.** Up close, house fronts get real 3D parts: stone sills and lintels,
