@@ -74,7 +74,7 @@ void fragment() {
             rough = 0.8;
         } else {
             vec3 s = texture(slab_albedo, wpos.xz / slab_size).rgb;
-            albedo = s * 0.9;
+            albedo = s * 0.72;
             nrm = texture(slab_normal, wpos.xz / slab_size).rgb;
             // Moss and dirt in the joints (the dark lines of the slab texture).
             float joint = smoothstep(0.42, 0.3, dot(s, vec3(0.333)));
@@ -196,8 +196,9 @@ void fragment() {
     albedo *= 1.0 - 0.2 * grime * g_fbm(q * 0.5);
 
     // Wet: darker, glossier, small puddles on flat bits.
+    // (Damp, not polished: a glossy slab mirrors the whole bright sky and reads as snow.)
     albedo *= mix(1.0, 0.68, wetness);
-    rough = mix(rough, rough * 0.45, wetness);
+    rough = mix(rough, max(rough * 0.65, 0.42), wetness);
     float puddle = 0.0;
     if (abs(wnrm.y) > 0.7) {
         float p = texture(puddle_noise, wpos.xz * 0.04 + 0.3).r;
@@ -206,5 +207,6 @@ void fragment() {
     }
     ALBEDO = mix(albedo, albedo * 0.35, puddle);
     ROUGHNESS = mix(rough, 0.12, puddle);
+    SPECULAR = mix(0.3, 0.5, puddle);
     NORMAL_MAP = mix(nrm, vec3(0.5, 0.5, 1.0), puddle);
 }

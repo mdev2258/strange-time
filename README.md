@@ -140,6 +140,10 @@ needs Python 3.13). Each part comes in a detailed L0 and a plain L1.
    (add `--preview docs/house_kit.jpg` for a picture of every part).
 2. Where each part goes is decided by `tools/pompey/kit_place.py` while the map
    builds, so after changing that, rebuild the map.
+3. The game reads the `.glb` itself at start (`kit_streamer._load_kit()`), not
+   Godot's imported copy. That copy only refreshes when the editor rescans, and a
+   stale one left every window a see-through hole. If the window pockets are
+   missing anyway, the walls don't cut holes at all.
 
 Windows and doors are real openings close up. Each wall's window grid lives in
 two places that must agree: the wall shader (`shaders/building.gdshader`) and

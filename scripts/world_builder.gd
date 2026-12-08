@@ -141,6 +141,11 @@ func _map() -> void:
         ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"], _kit_materials())
     locations["streamer"] = streamer
     locations["map_materials"] = map_mats
+    # No pockets to fill them: don't cut the holes, keep the painted windows.
+    if streamer.kit == null or not streamer.kit.has_pockets():
+        for m in map_mats.values():
+            if m is ShaderMaterial and (m as ShaderMaterial).shader == BuildingShader:
+                (m as ShaderMaterial).set_shader_parameter("cut_dist", 0.0)
     locations["origin_ll"] = PompeyMap.data.get("origin", [50.791, -1.084])
 
 

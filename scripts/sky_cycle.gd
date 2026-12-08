@@ -204,11 +204,13 @@ func apply() -> void:
             var low := smoothstep(0.0, 12.0, elev)
             var col := Color(1.0, 0.55, 0.32).lerp(Color(1.0, 0.92, 0.82), low)
             _sun.light_color = col.lerp(Color(0.85, 0.87, 0.9), cloud * 0.8)
-            _sun.light_energy = sun_w * lerpf(1.25, 0.2, cloud) * lerpf(0.55, 1.0, low)
+            # Under thick cloud there's no sun to speak of: soft light, no hard shadows.
+            var thick := smoothstep(0.75, 0.95, cloud)
+            _sun.light_energy = sun_w * lerpf(1.25, 0.2, cloud) * lerpf(0.55, 1.0, low) * (1.0 - 0.8 * thick)
         else:
             _sun.light_color = Color(0.62, 0.72, 1.0)
             _sun.light_energy = 0.2 * moon_w
-        _sun.shadow_enabled = _sun.light_energy > 0.03
+        _sun.shadow_enabled = _sun.light_energy > 0.03 and cloud < 0.9
         _sun.light_volumetric_fog_energy = lerpf(0.3, 0.05, cloud)
 
     # ---- the sky
