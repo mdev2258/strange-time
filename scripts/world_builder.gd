@@ -53,6 +53,7 @@ const TEX_SIZES := {
 const GroundShader := preload("res://shaders/ground.gdshader")
 const RevealShader := preload("res://shaders/reveal.gdshader")
 const WindowShader := preload("res://shaders/window.gdshader")
+const FoliageShader := preload("res://shaders/foliage.gdshader")
 const RoofShader := preload("res://shaders/roof.gdshader")
 const WeatheredShader := preload("res://shaders/weathered.gdshader")
 
@@ -267,7 +268,16 @@ func _kit_materials() -> Dictionary:
     frame.set_shader_parameter("nine_slice", true)
     var upvc := _weathered(Color(0.86, 0.86, 0.84), "", 0.35, 1.0)
     upvc.set_shader_parameter("nine_slice", true)
+    var foliage := ShaderMaterial.new()
+    foliage.shader = FoliageShader
     return {
+        # Street clutter (st_ parts).
+        "binbody": _weathered(Color.WHITE, "", 0.55, 0.8, true),
+        "lid_green": _weathered(Color(0.1, 0.32, 0.12), "", 0.55, 0.8),
+        "binbag": _weathered(Color(0.03, 0.03, 0.035), "", 0.28, 0.3),
+        "foliage": foliage,
+        "wood": _weathered(Color(0.36, 0.26, 0.17), "", 0.85, 1.0, false, true),
+        "cone": _weathered(Color(0.95, 0.3, 0.04), "", 0.5, 1.0),
         "reveal": reveal,
         "glass": glass,
         "frame": frame,
@@ -504,8 +514,6 @@ func _neil_home() -> void:
     locations["car_spawn"] = kerb + Vector3.UP * 0.7
     locations["car_rot"] = along
     locations["home_parking"] = kerb
-    _box(Vector3(-8.0, 0.5, 0.4), Vector3(6.0, 1.0, 0.8), HEDGE, true, false, flat)
-    _box(Vector3(8.0, 0.5, 0.4), Vector3(6.0, 1.0, 0.8), HEDGE, true, false, flat)
     _street_sign_local(flat, "WALMER ROAD", Vector3(5.5, 0.0, -1.0))
 
 
@@ -517,8 +525,6 @@ func _kane_home() -> void:
     var kerb := _kerb(key)
     locations["napier_parking"] = kerb + Vector3.UP * 0.7
     locations["napier_parking_rot"] = float(PompeyMap.plot(key)["kerb_rot"])
-    for i in range(3):
-        _box(Vector3(6.0 + i * 0.9, 0.55, -0.6), Vector3(0.7, 1.1, 0.7), Color(0.1, 0.25, 0.12), true, false, flat)  # wheelie bins
     _street_sign_local(flat, "NAPIER ROAD", Vector3(-6.0, 0.0, -1.0))
 
 

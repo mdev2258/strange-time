@@ -157,6 +157,19 @@ does modelled at 5 m.
 
 ![Real window and door openings, afternoon and night](docs/windows.jpg)
 
+The street parts (`st_*`) come from the same kit. `kit_place.front_clutter()` puts
+wheelie bins (some with green recycling lids), food caddies, bin bags, pots and
+the odd chained bike out front, on the side away from the door.
+`kit_place.garden_wall()` lines front gardens with clipped hedges
+(`shaders/foliage.gdshader`), or low brick walls with copings, piers and
+sometimes railings. The map builder spaces green BT cabinets, grit bins, cones
+and bollards along the kerbs, and puts benches and litter bins where OSM has
+them. The pavement shader (`shaders/ground.gdshader`) adds utility covers,
+hairline cracks, weeds in the joints, drifts of leaves, fag ends, gum and
+litter, more of it where the grime map says so.
+
+![Front gardens and bins out on Napier Road](docs/street.jpg)
+
 ## Rebuilding the people
 
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit

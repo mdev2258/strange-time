@@ -25,7 +25,7 @@ import sys
 
 import bpy  # first: it makes bmesh and mathutils importable
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "assets", "kit", "house_kit.glb")
@@ -39,6 +39,8 @@ MATS = {
     "alu": (0.7, 0.72, 0.74), "mortar": (0.55, 0.54, 0.5),
     "reveal": (0.5, 0.25, 0.18), "glass": (0.02, 0.03, 0.04), "frame": (0.86, 0.85, 0.8),
     "upvc": (0.88, 0.88, 0.86), "brass": (0.62, 0.47, 0.2),
+    "binbody": (0.08, 0.08, 0.08), "lid_green": (0.1, 0.35, 0.12), "binbag": (0.02, 0.02, 0.02),
+    "foliage": (0.12, 0.22, 0.08), "wood": (0.35, 0.24, 0.15), "cone": (0.9, 0.3, 0.05),
 }
 
 
@@ -717,6 +719,267 @@ def door_comp(lo):
     return p
 
 
+# ---- street clutter: the stuff on and by the pavement that makes it lived on.
+# Same axes as the rest of the kit (x along, y out towards the street, z up).
+
+def lumpy(p, size, cuts, amp, freq, seed, mat, flat_bottom=True, dome=0.0):
+    """A box size (x, y, z) from z = 0, subdivided and pushed in and out by noise:
+    hedges, shrubs, bin bags."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+    off = Vector((seed * 17.3, seed * 5.1, seed * 9.7))
+    i0 = len(p.v)
+    for v in bm.verts:
+        q = v.co.copy()                                   # -0.5..0.5
+        d = Vector((q.x / 0.5, q.y / 0.5, q.z / 0.5))
+        n = d.normalized()
+        # Round the corners a bit, then lumps.
+        r = Vector((q.x * size[0], q.y * size[1], (q.z + 0.5) * size[2]))
+        r += Vector((n.x * 0.04, n.y * 0.04, 0.0)) * (1.0 - abs(d.x) * abs(d.y))
+        k = noise.noise(Vector((r.x * freq, r.y * freq, r.z * freq)) + off)
+        k += 0.5 * noise.noise(Vector((r.x * freq * 2.3, r.y * freq * 2.3, r.z * freq * 2.3)) + off * 2.0)
+        bottom = flat_bottom and q.z < -0.49
+        push = 0.0 if bottom else amp * k
+        r += n * push
+        if dome and q.z > 0.0:
+            r.z += dome * (1.0 - (2 * q.x) ** 2) * (1.0 - (2 * q.y) ** 2) * (q.z + 0.5)
+        if bottom:
+            r.z = 0.0
+        p.v.append(r)
+    for f in bm.faces:
+        p.face([i0 + v.index for v in f.verts], mat, smooth=True)
+    bm.free()
+
+
+def tube(p, a, b, r, mat, seg=6):
+    """A round bar from a to b."""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    L = d.length
+    idx = len(p.v)
+    p.lathe([(0, 0), (r, 0), (r, L), (0, L)], seg, 0, 0, 0, mat, smooth=True)
+    rot = d.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    p.transform(range(idx, len(p.v)), Matrix.Translation(a) @ rot)
+
+
+def wheel(p, c, r, mat, w=0.025):
+    """A bike wheel: a tyre ring in the yz plane round centre c, and a hub."""
+    idx = len(p.v)
+    prof = [(r - w, -w), (r, -w * 0.6), (r + w * 0.4, 0), (r, w * 0.6), (r - w, w)]
+    seg = 16
+    rings = [p.add_verts([(rr * math.cos(2 * math.pi * k / seg), rr * math.sin(2 * math.pi * k / seg), zz)
+                          for k in range(seg)]) for rr, zz in prof]
+    for a, b in zip(rings, rings[1:] + rings[:1]):
+        for k in range(seg):
+            k2 = (k + 1) % seg
+            p.face([a[k], a[k2], b[k2], b[k]], mat, True)
+    p.transform(range(idx, len(p.v)), Matrix.Translation(c) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+    for k in range(6):
+        ang = math.pi * k / 3
+        tube(p, c, Vector(c) + Vector((0, math.cos(ang), math.sin(ang))) * (r - w), 0.004, "alu", 4)
+
+
+def wheelie_bin(lid):
+    def build(lo):
+        """A 240 litre wheelie bin, lid hinged at the back (towards the wall),
+        wheels and handle there too. Origin: bottom centre."""
+        p = Part()
+        p.frustum((-0.24, 0.24, -0.3, 0.3), (-0.29, 0.29, -0.36, 0.36), 0.06, 0.98, "binbody")
+        p.box(-0.3, 0.3, -0.37, 0.38, 0.95, 1.0, "binbody")                       # rim
+        p.box(-0.305, 0.305, -0.37, 0.39, 1.0, 1.045, lid)                        # lid
+        if not lo:
+            p.box(-0.29, 0.29, 0.37, 0.4, 0.98, 1.045, lid)                       # lid lip
+            p.box(-0.26, 0.26, -0.42, -0.36, 0.98, 1.02, "binbody")               # handle
+            for s in (-1, 1):
+                p.box(s * 0.25 - 0.025, s * 0.25 + 0.025, -0.4, -0.34, 0.9, 1.0, "binbody")
+                p.lathe([(0, -0.03), (0.1, -0.03), (0.1, 0.03), (0, 0.03)], 12, 0, 0, 0, "iron")
+                idx = len(p.v) - 26
+                p.transform(range(idx, len(p.v)), Matrix.Translation((s * 0.25, -0.31, 0.1)) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+            p.box(-0.24, 0.24, -0.33, -0.29, 0.08, 0.12, "iron")                  # axle
+            for x in (-0.12, 0.0, 0.12):
+                p.box(x - 0.015, x + 0.015, 0.29, 0.325, 0.2, 0.85, "binbody")      # ribs
+        return p
+    return build
+
+
+def food_caddy(lo):
+    """Kerbside food waste caddy. Origin: bottom centre."""
+    p = Part()
+    p.frustum((-0.15, 0.15, -0.17, 0.17), (-0.17, 0.17, -0.19, 0.19), 0.0, 0.36, "binbody")
+    p.box(-0.18, 0.18, -0.2, 0.2, 0.36, 0.4, "binbody")
+    if not lo:
+        p.box(-0.16, 0.16, 0.19, 0.21, 0.3, 0.34, "iron")
+    return p
+
+
+def bin_bag(seed):
+    def build(lo):
+        """A tied black sack, slumped. Origin: bottom centre."""
+        p = Part()
+        lumpy(p, (0.5, 0.42, 0.55), 2 if lo else 4, 0.06, 3.0, seed, "binbag", dome=0.05)
+        if not lo:
+            p.frustum((-0.04, 0.04, -0.04, 0.04), (-0.07, 0.07, -0.05, 0.05), 0.58, 0.7, "binbag")
+        return p
+    return build
+
+
+def hedge(seed):
+    def build(lo):
+        """1.25 m of clipped privet, 0.6 deep, 1 m tall (scaled). Origin: bottom centre."""
+        p = Part()
+        lumpy(p, (1.25, 0.62, 1.0), 2 if lo else 5, 0.05 if lo else 0.07, 2.6, seed, "foliage", dome=0.05)
+        return p
+    return build
+
+
+def garden_wall(lo):
+    """Dwarf wall, 1 m long (stretched), half a brick thick. Origin: bottom centre."""
+    p = Part()
+    p.box(-0.5, 0.5, -0.11, 0.11, 0.0, 0.7, "brick")
+    return p
+
+
+def coping(lo):
+    """Saddleback stone coping, 1 m long (stretched). Origin: on the wall's centre line, ground."""
+    p = Part()
+    p.prism([(-0.15, 0.7), (0.15, 0.7), (0.15, 0.735), (0.0, 0.79), (-0.15, 0.735)], "x", -0.5, 0.5, "stone")
+    return p
+
+
+def pier(lo):
+    """Brick gate pier with a stone cap. Origin: bottom centre."""
+    p = Part()
+    p.box(-0.17, 0.17, -0.17, 0.17, 0.0, 0.88, "brick")
+    p.box(-0.21, 0.21, -0.21, 0.21, 0.88, 0.94, "stone")
+    p.frustum((-0.19, 0.19, -0.19, 0.19), (-0.02, 0.02, -0.02, 0.02), 0.94, 1.08, "stone")
+    return p
+
+
+def railing(lo):
+    """1 m of cast iron railings on top of a wall, spear heads. Origin: wall centre line, ground."""
+    p = Part()
+    p.box(-0.5, 0.5, -0.012, 0.012, 0.79, 0.82, "iron")
+    p.box(-0.5, 0.5, -0.012, 0.012, 1.42, 1.45, "iron")
+    for k in range(8):
+        x = -0.4375 + k * 0.125
+        p.box(x - 0.008, x + 0.008, -0.008, 0.008, 0.79, 1.52, "iron")
+        if not lo:
+            p.frustum((x - 0.018, x + 0.018, -0.01, 0.01), (x - 0.001, x + 0.001, -0.001, 0.001), 1.52, 1.6, "iron")
+    return p
+
+
+def bike(lo):
+    """A bike leaning on a wall, x along it. Origin: ground, between the wheels."""
+    p = Part()
+    r = 0.33
+    rear, front = Vector((-0.52, 0.0, r)), Vector((0.52, 0.0, r))
+    if lo:
+        for c in (rear, front):
+            p.box(c.x - r, c.x + r, -0.02, 0.02, 0.0, 2 * r, "iron")
+        p.box(-0.5, 0.5, -0.02, 0.02, 0.5, 0.6, "paint")
+        return p
+    for c in (rear, front):
+        idx = len(p.v)
+        wheel(p, (0, 0, 0), r, "iron")
+        p.transform(range(idx, len(p.v)), Matrix.Translation(c) @ Matrix.Rotation(math.pi / 2, 4, "Z"))
+    bb = Vector((-0.08, 0.0, 0.3))
+    seat = Vector((-0.2, 0.0, 0.85))
+    head = Vector((0.4, 0.0, 0.82))
+    for a, b in ((bb, seat), (seat, head), (bb, head + Vector((-0.03, 0, -0.08))), (bb, rear), (seat, rear), (head, front)):
+        tube(p, a, b, 0.018, "paint")
+    p.box(-0.3, -0.1, -0.06, 0.06, 0.88, 0.92, "iron")                         # saddle
+    tube(p, head, head + Vector((-0.05, 0, 0.12)), 0.012, "iron")
+    tube(p, head + Vector((-0.05, -0.25, 0.12)), head + Vector((-0.05, 0.25, 0.12)), 0.012, "iron")   # bars
+    return p
+
+
+def plant_pot(lo):
+    """Terracotta pot with a clipped shrub, by a door. Origin: bottom centre."""
+    p = Part()
+    p.lathe([(0, 0), (0.15, 0), (0.2, 0.32), (0.22, 0.34), (0.22, 0.38), (0, 0.38)], 8 if lo else 14, 0, 0, 0, "terracotta")
+    idx = len(p.v)
+    lumpy(p, (0.42, 0.42, 0.55), 2 if lo else 4, 0.06, 4.0, 3, "foliage", flat_bottom=True, dome=0.12)
+    p.transform(range(idx, len(p.v)), Matrix.Translation((0, 0, 0.32)))
+    return p
+
+
+def bt_cabinet(lo):
+    """Green street cabinet (phone and broadband). Origin: bottom centre, front to the road."""
+    p = Part()
+    p.box(-0.5, 0.5, -0.2, 0.2, 0.0, 0.1, "concrete")
+    p.box(-0.45, 0.45, -0.18, 0.18, 0.1, 1.2, "paint")
+    p.box(-0.48, 0.48, -0.21, 0.21, 1.2, 1.26, "paint")
+    if not lo:
+        for x in (-0.22, 0.22):
+            p.box(x - 0.2, x + 0.2, 0.18, 0.19, 0.18, 1.12, "paint")              # doors
+        p.box(-0.03, 0.03, 0.19, 0.205, 0.6, 0.7, "iron")                         # locks
+    return p
+
+
+def bollard(lo):
+    p = Part()
+    p.lathe([(0, 0), (0.08, 0), (0.08, 0.85), (0.09, 0.88), (0.05, 0.95), (0, 0.96)], 6 if lo else 12, 0, 0, 0, "iron")
+    return p
+
+
+def litter_bin(lo):
+    """Black council litter bin with a gold band. Origin: bottom centre."""
+    p = Part()
+    seg = 8 if lo else 16
+    p.lathe([(0, 0), (0.26, 0), (0.26, 0.78), (0, 0.78)], seg, 0, 0, 0, "iron")
+    p.lathe([(0, 0.78), (0.28, 0.78), (0.28, 0.92), (0.2, 0.96), (0, 0.96)], seg, 0, 0, 0, "iron")
+    if not lo:
+        p.lathe([(0.262, 0.6), (0.266, 0.6), (0.266, 0.66), (0.262, 0.66)], seg, 0, 0, 0, "brass")
+        p.box(-0.12, 0.12, 0.2, 0.29, 0.8, 0.88, "binbag")                        # the slot
+    return p
+
+
+def bench(lo):
+    """Timber slatted bench on iron ends, facing +y. Origin: ground, centre."""
+    p = Part()
+    for s in (-1, 1):
+        x = s * 0.8
+        p.box(x - 0.03, x + 0.03, -0.25, 0.2, 0.0, 0.42, "iron")
+        p.prism([(-0.28, 0.42), (-0.22, 0.42), (-0.18, 0.85), (-0.24, 0.86)], "x", x - 0.025, x + 0.025, "iron")
+    for k in range(5 if not lo else 1):
+        y = 0.18 - k * 0.1 if not lo else -0.05
+        p.box(-0.95, 0.95, y - (0.04 if not lo else 0.24), y + 0.04, 0.42, 0.46, "wood")
+    for k in range(3 if not lo else 1):
+        z = 0.55 + k * 0.11 if not lo else 0.65
+        p.prism([(-0.26, z), (-0.22, z), (-0.2, z + (0.08 if not lo else 0.22)), (-0.24, z + (0.08 if not lo else 0.22))],
+                "x", -0.95, 0.95, "wood")
+    return p
+
+
+def a_board(lo):
+    """Shop A-board on the pavement. Origin: ground, centre."""
+    p = Part()
+    for s in (-1, 1):
+        p.prism([(s * 0.02, 1.0), (s * 0.3, 0.0), (s * 0.33, 0.0), (s * 0.05, 1.0)], "x", -0.3, 0.3, "paint")
+        if not lo:
+            p.prism([(s * 0.06, 0.9), (s * 0.27, 0.12), (s * 0.29, 0.12), (s * 0.08, 0.9)], "x", -0.25, 0.25, "slate")
+    return p
+
+
+def grit_bin(lo):
+    """Yellow grit bin with a sloping lid. Origin: bottom centre."""
+    p = Part()
+    p.box(-0.4, 0.4, -0.3, 0.3, 0.0, 0.55, "paint")
+    p.prism([(-0.32, 0.55), (0.32, 0.55), (0.32, 0.62), (-0.32, 0.72)], "x", -0.42, 0.42, "paint")
+    return p
+
+
+def cone(lo):
+    p = Part()
+    p.box(-0.18, 0.18, -0.18, 0.18, 0.0, 0.04, "iron")
+    seg = 8 if lo else 16
+    p.lathe([(0, 0.04), (0.13, 0.04), (0.09, 0.28), (0, 0.28)], seg, 0, 0, 0, "cone")
+    p.lathe([(0, 0.28), (0.09, 0.28), (0.07, 0.4), (0, 0.4)], seg, 0, 0, 0, "white")
+    p.lathe([(0, 0.4), (0.07, 0.4), (0.03, 0.62), (0, 0.62)], seg, 0, 0, 0, "cone")
+    return p
+
+
 PARTS = {
     "sill": (sill, True), "lintel": (lintel, True), "hood": (hood, True), "arch": (arch, True),
     "door_case": (door_case, True), "door_canopy": (door_canopy, True), "porch_gable": (porch_gable, True),
@@ -730,8 +993,15 @@ PARTS = {
     "pk_sash": (lambda lo: sash_window(lo, False), True), "pk_sash2": (lambda lo: sash_window(lo, True), True),
     "pk_upvc": (upvc_window, True), "pk_door_vic": (door_vic, True), "pk_door_upvc": (door_upvc, True),
     "pk_door_comp": (door_comp, True),
+    "st_bin": (wheelie_bin("binbody"), True), "st_bin_green": (wheelie_bin("lid_green"), True),
+    "st_caddy": (food_caddy, False), "st_bag": (bin_bag(1), False), "st_bag2": (bin_bag(2), False),
+    "st_hedge": (hedge(4), True), "st_hedge2": (hedge(7), True), "st_wall": (garden_wall, False),
+    "st_coping": (coping, False), "st_pier": (pier, False), "st_railing": (railing, True), "st_bike": (bike, True),
+    "st_pot": (plant_pot, False), "st_cabinet": (bt_cabinet, True), "st_bollard": (bollard, False),
+    "st_litter": (litter_bin, True), "st_bench": (bench, True), "st_aboard": (a_board, False),
+    "st_grit": (grit_bin, False), "st_cone": (cone, False),
 }
-BEVEL = {"sill": 0.008, "lintel": 0.008, "door_case": 0.006, "step": 0.01, "chimney2": 0.012,
+BEVEL = {"st_bin": 0.01, "st_bin_green": 0.01, "st_pier": 0.01, "st_cabinet": 0.015, "st_grit": 0.01, "sill": 0.008, "lintel": 0.008, "door_case": 0.006, "step": 0.01, "chimney2": 0.012,
          "chimney3": 0.012, "alarm_box": 0.012, "meter_box": 0.02, "shop_pilaster": 0.008}
 
 

@@ -3,6 +3,8 @@
 // bits) plain tarmac; slab pavements have tarmac patches where they've been dug
 // up. Then stains, chewing gum, moss in the joints where it's damp, and wet
 // darkening with small puddles. Kerbs: weathered concrete, dirtier at the gutter.
+// And what's been left on it: utility covers, weeds in the joints, cracks in the
+// tarmac, December's leaves, fag ends and litter (more of it where it's grim).
 shader_type spatial;
 
 uniform int kind = 0;               // 0 pavement, 1 kerb
@@ -80,6 +82,41 @@ void fragment() {
             // The odd cracked or sunken slab, a shade off.
             albedo *= 0.85 + 0.25 * g_hash(floor(wpos.xz / 0.9));
         }
+        // Cracks in the tarmac, weeds pushing up the joints and the cracks.
+        if (tarmac || dug > 0.5) {
+            float cr = g_fbm(wpos.xz * 0.6 + g_fbm(wpos.xz * 2.0) * 0.8);
+            // Hairline, breaking up along its length; a darker core with a dusty edge.
+            float wid = 0.0025 + 0.004 * g_noise(wpos.xz * 4.0);
+            float line = smoothstep(wid, 0.0, abs(cr - 0.5)) * smoothstep(0.45, 0.75, g_noise(wpos.xz * 0.3 + 7.0))
+                    * smoothstep(0.25, 0.5, g_noise(wpos.xz * 2.5 + 3.0));
+            albedo *= 1.0 - 0.45 * line;
+        } else {
+            float joint = smoothstep(0.42, 0.3, dot(texture(slab_albedo, wpos.xz / slab_size).rgb, vec3(0.333)));
+            float weed = joint * smoothstep(0.55, 0.8, g_noise(wpos.xz * 3.0 + 11.0)) * (0.3 + damp);
+            albedo = mix(albedo, vec3(0.1, 0.17, 0.05) * (0.7 + 0.6 * g_noise(wpos.xz * 40.0)), clamp(weed, 0.0, 1.0));
+        }
+        // Utility covers: water, gas, phone, the odd manhole, in their frames.
+        vec2 cc = floor(wpos.xz / 6.0);
+        if (g_hash(cc + 31.0) < 0.22) {
+            vec2 c = (cc + 0.2 + 0.6 * vec2(g_hash(cc + 32.0), g_hash(cc + 33.0))) * 6.0;
+            vec2 d = wpos.xz - c;
+            float kindc = g_hash(cc + 34.0);
+            vec2 half_size = kindc < 0.5 ? vec2(0.32, 0.22) : (kindc < 0.8 ? vec2(0.15) : vec2(0.35, 0.35));
+            vec2 e = abs(d) - half_size;
+            float box_d = max(e.x, e.y);
+            if (kindc > 0.9) {
+                box_d = length(d) - 0.33;          // round manhole
+            }
+            if (box_d < 0.0) {
+                float hatch = step(0.5, fract((d.x + d.y) * 14.0)) * step(0.5, fract((d.x - d.y) * 14.0));
+                albedo = mix(vec3(0.16, 0.16, 0.17), vec3(0.24, 0.23, 0.22), hatch) * (box_d > -0.03 ? 0.7 : 1.0);
+                albedo *= 1.0 - 0.3 * grime * g_noise(d * 20.0);
+                nrm = vec3(0.5, 0.5, 1.0);
+                rough = 0.5;
+            } else if (box_d < 0.025) {
+                albedo *= 0.5;                       // the gap round the frame
+            }
+        }
         // Gum: pale and black spots, thickest on the grim high streets.
         vec2 gc = floor(wpos.xz / 0.3);
         float gh = g_hash(gc + 71.0);
@@ -89,6 +126,66 @@ void fragment() {
             if (length(wpos.xz - c) < r) {
                 albedo = g_hash(gc + 4.0) < 0.6 ? vec3(0.42, 0.42, 0.4) : vec3(0.06);
                 rough = 0.6;
+            }
+        }
+    }
+    if (kind == 0) {
+        // Fallen leaves, blown into drifts: two scattered layers, each leaf jittered,
+        // sized and turned its own way, pointed at the tip, and trodden flat and dull.
+        float drift = smoothstep(0.55, 0.85, g_fbm(wpos.xz * 0.35 + 21.0));
+        for (int layer = 0; layer < 2; layer++) {
+            float cell = layer == 0 ? 0.11 : 0.17;
+            vec2 lc = floor(wpos.xz / cell) + float(layer) * 57.0;
+            if (g_hash(lc + 41.0) < 0.5 * drift + 0.015) {
+                vec2 c = (floor(wpos.xz / cell) + 0.2 + 0.6 * vec2(g_hash(lc + 45.0), g_hash(lc + 46.0))) * cell;
+                float a = g_hash(lc + 42.0) * 6.283;
+                vec2 d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (wpos.xz - c);
+                float sz = 0.025 + 0.025 * g_hash(lc + 47.0);
+                // Leaf outline: an ellipse that narrows to a point at one end.
+                vec2 u = d / vec2(sz, sz * 0.55);
+                float taper = 1.0 - 0.45 * clamp(u.x, 0.0, 1.0);
+                if (length(vec2(u.x, u.y / taper)) < 1.0) {
+                    float t = g_hash(lc + 43.0);
+                    vec3 leaf = mix(vec3(0.22, 0.13, 0.05), vec3(0.36, 0.25, 0.08), t);
+                    if (t > 0.8) {
+                        leaf = vec3(0.1, 0.075, 0.045);    // rotten, mushed into the slab
+                    }
+                    leaf *= 0.7 + 0.3 * g_hash(lc + 44.0);
+                    leaf *= 1.0 - 0.3 * step(abs(u.y), 0.08);   // the midrib
+                    albedo = mix(albedo, leaf, 0.85);
+                    nrm = vec3(0.5, 0.5, 1.0);
+                    rough = 0.75;
+                }
+            }
+        }
+        // Fag ends.
+        vec2 fc = floor(wpos.xz / 0.4);
+        if (g_hash(fc + 51.0) < 0.012 + 0.05 * grime) {
+            vec2 c = (fc + 0.2 + 0.6 * vec2(g_hash(fc + 52.0), g_hash(fc + 53.0))) * 0.4;
+            float a = g_hash(fc + 54.0) * 6.283;
+            vec2 d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (wpos.xz - c);
+            if (abs(d.x) < 0.015 && abs(d.y) < 0.004) {
+                albedo = d.x > 0.006 ? vec3(0.75, 0.5, 0.25) : vec3(0.8, 0.78, 0.72);
+                rough = 0.8;
+            }
+        }
+        // Litter: crisp packets, cans, a receipt.
+        vec2 tc = floor(wpos.xz / 2.0);
+        if (g_hash(tc + 61.0) < 0.02 + 0.12 * grime) {
+            vec2 c = (tc + 0.2 + 0.6 * vec2(g_hash(tc + 62.0), g_hash(tc + 63.0))) * 2.0;
+            float a = g_hash(tc + 64.0) * 6.283;
+            vec2 d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * (wpos.xz - c);
+            float t = g_hash(tc + 65.0);
+            vec2 hs = t < 0.5 ? vec2(0.09, 0.06) : (t < 0.8 ? vec2(0.06, 0.033) : vec2(0.05, 0.08));
+            if (abs(d.x) < hs.x && abs(d.y) < hs.y) {
+                vec3 cols[5] = vec3[](vec3(0.1, 0.2, 0.6), vec3(0.65, 0.08, 0.06), vec3(0.75, 0.75, 0.72),
+                                      vec3(0.85, 0.65, 0.1), vec3(0.15, 0.45, 0.15));
+                albedo = cols[int(g_hash(tc + 66.0) * 5.0) % 5] * (0.75 + 0.25 * sin(d.x * 90.0));
+                if (t > 0.8) {
+                    albedo = vec3(0.85, 0.84, 0.8);   // receipt
+                }
+                rough = t >= 0.5 && t < 0.8 ? 0.3 : 0.55;
+                nrm = vec3(0.5, 0.5, 1.0);
             }
         }
     }

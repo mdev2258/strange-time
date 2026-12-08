@@ -33,6 +33,12 @@ const SHOTS := [
     ["close_bay_terrace", 50.7868, -1.0760, 330.0, 1.7, 3.0, 0.0],
     ["close_napier", 50.7852, -1.0799, 60.0, 1.7, 2.5, 0.05],
     ["close_somers", 50.7925, -1.0855, 300.0, 1.7, 3.0, 0.0],
+    # Front gardens: hedges, low walls, bins out front.
+    ["gardens_copnor", 50.80270, -1.06385, 273.6, 1.7, 0.0, -0.08, "free"],
+    ["gardens_copnor_back", 50.80270, -1.06385, 93.6, 1.7, 0.0, -0.08, "free"],
+    ["gardens_copnor_up", 50.80270, -1.06385, 273.6, 5.0, -6.0, -0.4, "free"],
+    ["gardens_close", 50.80270, -1.06385, 75.0, 1.7, 24.0, -0.1, "free"],
+    ["gardens_close2", 50.80270, -1.06385, 85.0, 1.7, 34.0, -0.15, "free"],
 ]
 
 var main: Node
@@ -86,7 +92,7 @@ func _run() -> void:
             continue
         var p := _ll(s[1], s[2])
         # Stand in the road nearest the spot, unless we're up in the air.
-        if s[4] < 10.0:
+        if s[4] < 10.0 and not (s.size() > 7 and s[7] == "free"):
             var q: Vector2 = main.PompeyMap.nearest_road_point(Vector2(p.x, p.z))
             p = Vector3(q.x, 0.0, q.y)
         var yaw := deg_to_rad(-float(s[3]))
