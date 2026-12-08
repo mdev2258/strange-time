@@ -15,6 +15,8 @@ Progress saves itself after every mission.
 ## Running it
 
 1. Install **Godot 4.3 or newer** (the standard build, not .NET): <https://godotengine.org/download>
+   and **Git LFS** (<https://git-lfs.com>; run `git lfs install` once). The map tiles live
+   in LFS: if you've already cloned without it, run `git lfs pull` in this folder.
 2. Open Godot, then go to **Import** and pick this folder's `project.godot`.
 3. Press **F5**.
 
