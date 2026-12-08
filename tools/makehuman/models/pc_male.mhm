@@ -1,0 +1,20 @@
+# strange-time: Bobby on foot. Faster than Neil, slower than Kane.
+version v1.1.1
+name pc_male
+tags strange-time
+camera 0.0 0.0 0.0 0.0 0.0 1.0
+modifier chin/chin-prominent-decr|incr 0.200000
+modifier chin/chin-width-decr|incr 0.250000
+modifier macrodetails-height/Height 0.620000
+modifier macrodetails-proportions/BodyProportions 0.500000
+modifier macrodetails-universal/Muscle 0.620000
+modifier macrodetails-universal/Weight 0.500000
+modifier macrodetails/African 0.000000
+modifier macrodetails/Age 0.530769
+modifier macrodetails/Asian 0.000000
+modifier macrodetails/Caucasian 1.000000
+modifier macrodetails/Gender 1.000000
+modifier torso/torso-vshape-decr|incr 0.300000
+eyes HighPolyEyes 2c12f43b-1303-432c-b7ce-d78346baf2e6
+clothesHideFaces True
+subdivide False
