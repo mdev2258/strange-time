@@ -864,6 +864,9 @@
   }
  ],
  "huts": [],
+ "hut_uprns": [
+  "1775023535"
+ ],
  "buildings": {
   "Queens Keep": {
    "levels": 6,

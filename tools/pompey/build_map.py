@@ -911,7 +911,7 @@ def main():
     # Beach huts and seafront shelters: the game builds those (landmarks.gd), not the wall mesher.
     sf_huts, sf_shelters, keep = [], [], []
     for t, p, src in buildings:
-        if src < 1_000_000 and (Seafront.is_hut(t) or sf.is_hut_row(t, rect_of(p))):
+        if src < 1_000_000 and (Seafront.is_hut(t) or sf.is_hut_row(t)):
             sf_huts.append(rect_of(p))
         elif src < 1_000_000 and Seafront.is_shelter(t) and sf.open_prep.contains(p.centroid):
             sf_shelters.append(rect_of(p))

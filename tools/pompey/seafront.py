@@ -184,12 +184,9 @@ class Seafront:
         return t.get("building") == "beach_hut" or (t.get("building") == "hut" and "beach hut" in
                                                    (t.get("note", "") + t.get("name", "")).lower())
 
-    def is_hut_row(self, t, rect):
-        """An untagged long thin box on the open seafront is a row of huts drawn as one building."""
-        if t.get("building") != "yes" or t.get("name") or t.get("amenity") or t.get("shop"):
-            return False
-        cx, cz, a, b, _ = rect
-        return min(a, b) < 6.0 and max(a, b) > 15.0 and self.open_prep.contains(Point(cx, cz))
+    def is_hut_row(self, t):
+        """OSM buildings that are really a row of huts drawn as one box (listed by UPRN)."""
+        return t.get("ref:GB:uprn") in self.cfg.get("hut_uprns", [])
 
     @staticmethod
     def is_shelter(t):
