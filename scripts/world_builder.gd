@@ -61,8 +61,8 @@ const INTERIOR_Y := -20.0         # the flats' floors, under their houses (scrip
 const RoofShader := preload("res://shaders/roof.gdshader")
 const WeatheredShader := preload("res://shaders/weathered.gdshader")
 
-const SEA_LEVEL := -0.55
-const SEA_FLOOR := -1.7
+const SEA_LEVEL := -2.0     # mid tide, 2 m below the prom (build_map.py SEA_LEVEL)
+const SEA_FLOOR := -4.5
 
 const BRICKS := [
     Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.85), Color(0.8, 0.75, 0.72),
@@ -201,6 +201,7 @@ func _map_materials() -> Dictionary:
     var grass := _tex_mat(TEX_GRASS, Color(0.6, 0.85, 0.5), 1.0)
     var water := _mat(Color(0.04, 0.06, 0.07), false, 1.6, 0.05)
     var shingle := _tex_mat(TEX_SHINGLE, Color(0.85, 0.82, 0.78), 1.0)
+    (shingle as BaseMaterial3D).vertex_color_use_as_albedo = true    # wet and dark round the waterline (build_map.add_beach)
     var planks := _mat(Color(0.3, 0.22, 0.15), false, 1.6, 0.8)
     return {
         "road": road,
