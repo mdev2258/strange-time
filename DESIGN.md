@@ -31,7 +31,15 @@ The name is a Fight Club reference. The game is not about time.
   puddle up, ripple while it's still coming down, and take hours to dry. Missions that
   need rain ask for it.
 - Where OSM has no building outlines (a lot of Southsea), the map builder fills street
-  frontage with made-up terraced houses.
+  frontage with made-up terraced houses. Never on the seafront, though, and never on a
+  strip between a road and a park.
+- **The seafront** is built the way Street View shows it (data/seafront.json). The
+  Common is open grass to the kerb, with a stone balustrade along Clarence Parade and
+  the South Parade gardens. Clarence Esplanade has a wide pale concrete prom behind a
+  low sea wall. East of South Parade Pier it's red-and-buff paving with grey railings
+  as far as Canoe Lake, then shingle, wire-fenced pitch and putt, beach huts, and the
+  lawns in front of Eastney barracks. The lamps are the blue Victorian doubles, and the
+  big blocks (Fastnet House, Rose Tower, Pendragon) are their real height.
 - **House kit.** Up close, house fronts get real 3D parts: stone sills and lintels,
   brick arches, stucco hoods, Victorian door cases, canted bays with leaded roofs,
   porches, doorsteps, chimney stacks with pots, gutters and downpipes, plus the clutter:

@@ -138,7 +138,7 @@ func _map() -> void:
     root.add_child(streamer)
     var map_mats := _map_materials()
     streamer.setup(PompeyMap.data.get("tiles", {}), map_mats,
-        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"], _kit_materials())
+        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom"], _kit_materials())
     locations["streamer"] = streamer
     locations["map_materials"] = map_mats
     # No pockets to fill them: don't cut the holes, keep the painted windows.
@@ -175,6 +175,8 @@ func _map_materials() -> Dictionary:
 
     var pave := _ground_mat(0)
     var kerb := _ground_mat(1)
+    var prom := _ground_mat(2)
+    prom.set_shader_parameter("red_x", float(PompeyMap.data.get("seafront", {}).get("red_x", 1.0e9)))
     var roof := ShaderMaterial.new()
     roof.shader = RoofShader
     for pair in [["slate", TEX_ROOF], ["tile", TEX_ROOF_TILES], ["clay", TEX_ROOF_CLAY]]:
@@ -199,6 +201,7 @@ func _map_materials() -> Dictionary:
         "rail": _mat(Color(0.2, 0.18, 0.16), false, 1.6, 0.95),
         "beach": shingle,
         "pier": planks,
+        "prom": prom,
         "seawall": _weathered(Color(0.55, 0.55, 0.53), TEX_RENDER, 1.0, 1.0),
         "concrete": _weathered(Color(0.6, 0.6, 0.58), TEX_RENDER, 0.95, 1.0),     # flyovers and their ramps
         "walls": walls,
@@ -379,15 +382,21 @@ func _street_lamps() -> void:
     var post_shape := CylinderShape3D.new()
     post_shape.radius = 0.09
     post_shape.height = 5.2
+    # The seafront's Victorian lamps: fluted posts in Pompey's seafront blue, two lanterns each.
+    var sea_iron := _weathered(Color(0.13, 0.24, 0.3), "", 0.45, 0.6, false, true)
     var heads := PackedVector3Array()
     for l in PompeyMap.data["lamps"]:
-        var p := Vector3(l[0], float(l[4]) if l.size() > 4 else _pave_h, l[1])   # [4]: up on a deck
+        # [4]: height when up on a deck (null on the ground), [5]: 1 for a seafront lamp
+        var p := Vector3(l[0], float(l[4]) if l.size() > 4 and l[4] != null else _pave_h, l[1])
         var toward := Vector3(l[2], 0.0, l[3])
         var rot := atan2(toward.x, toward.z)
         var cs := CollisionShape3D.new()
         cs.shape = post_shape
         cs.position = p + Vector3.UP * 2.6
         body.add_child(cs)
+        if l.size() > 5 and int(l[5]) == 1:
+            heads.append(_victorian_lamp(p, toward, sea_iron, glow))
+            continue
         _batch(_unit_cyl, steel, _xf(p + Vector3.UP * 2.6, Vector3(0.16, 5.2, 0.16)), true)
         _batch(_unit_cyl, steel, _xf(p + Vector3.UP * 0.3, Vector3(0.26, 0.6, 0.26)), true)
         var arm_end := p + toward * 0.9 + Vector3.UP * 5.15
@@ -401,6 +410,28 @@ func _street_lamps() -> void:
     root.add_child(lights)
     locations["lamp_lights"] = lights
     locations["lamp_glow"] = glow
+
+
+## A seafront lamp: a fat base, a fluted column, a cross-arm along the prom with a
+## lantern at each end, and a finial. Returns where its light goes.
+func _victorian_lamp(p: Vector3, toward: Vector3, iron: Material, glow: Material) -> Vector3:
+    var rot := atan2(toward.x, toward.z)
+    var along := Vector3(toward.z, 0.0, -toward.x)
+    _batch(_unit_cyl, iron, _xf(p + Vector3.UP * 0.45, Vector3(0.42, 0.9, 0.42)), true)
+    _batch(_unit_cyl, iron, _xf(p + Vector3.UP * 0.95, Vector3(0.3, 0.12, 0.3)), true)
+    _batch(_unit_cyl, iron, _xf(p + Vector3.UP * 2.4, Vector3(0.17, 2.9, 0.17)), true)
+    _batch(_unit_cyl, iron, _xf(p + Vector3.UP * 3.0, Vector3(0.24, 0.1, 0.24)), true)
+    _batch(_unit_box, iron, _xf(p + Vector3.UP * 3.72, Vector3(1.25, 0.07, 0.07), rot), true)
+    _batch(_unit_box, iron, _xf(p + Vector3.UP * 3.55, Vector3(0.9, 0.05, 0.05), rot), true)
+    for sd in [-1.0, 1.0]:
+        var c: Vector3 = p + along * (0.6 * sd) + Vector3.UP * 3.98
+        _batch(_unit_cyl, iron, _xf(c - Vector3.UP * 0.25, Vector3(0.14, 0.08, 0.14)), true)
+        _batch(_unit_box, glow, _xf(c, Vector3(0.24, 0.38, 0.24), rot))
+        _batch(_unit_cyl, iron, _xf(c + Vector3.UP * 0.24, Vector3(0.34, 0.06, 0.34)), true)
+        _batch(_unit_cyl, iron, _xf(c + Vector3.UP * 0.33, Vector3(0.05, 0.14, 0.05)))
+    _batch(_unit_cyl, iron, _xf(p + Vector3.UP * 4.15, Vector3(0.07, 0.8, 0.07)), true)
+    _batch(_unit_sphere, iron, _xf(p + Vector3.UP * 4.6, Vector3(0.13, 0.13, 0.13)))
+    return p + Vector3.UP * 3.9
 
 
 # ================================================================ landmarks

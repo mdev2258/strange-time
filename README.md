@@ -65,6 +65,7 @@ assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chi
 tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
+data/seafront.json        # the seafront, Clarence Pier to Eastney: open land, prom, edges, huts, heights
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
 tools/test/               # headless smoke test, story playthrough, flyover test and screenshot script
 assets/audio/             # every sound and the music (generated)
@@ -121,8 +122,10 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    `python3 tools/pompey/fetch_osm_api.py path/to/osm`
 2. Build it: `python3 -u tools/pompey/build_map.py . path/to/osm/*.osm`
    (about 15 minutes). This writes `data/pompey.json`, the minimap and the
-   gzipped 400 m tiles in `assets/map/tiles/`. House styles come from
-   `data/housing_zones.json`; `python3 tools/pompey/zones.py path/to/osm docs/housing_zones.jpg`
+   gzipped 400 m tiles in `assets/map/tiles/`. The seafront (no made-up houses on the
+   Common or the prom, the promenade paving, sea wall, balustrades, beach huts, the big
+   blocks' real heights) comes from `data/seafront.json` via `tools/pompey/seafront.py`.
+   House styles come from `data/housing_zones.json`; `python3 tools/pompey/zones.py path/to/osm docs/housing_zones.jpg`
    redraws the zone map so you can check them.
 3. Check the streaming and the flats' doors still work:
    `godot --headless --path . --script res://tools/test/smoke.gd`,
