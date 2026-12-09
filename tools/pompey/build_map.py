@@ -34,6 +34,7 @@ from osm_load import load  # noqa: E402
 from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes
 import kit_place  # noqa: E402
 from seafront import Seafront, SEA_ROADS  # noqa: E402
+import seafront  # noqa: E402
 import heights  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
@@ -204,6 +205,75 @@ def add_flat(mesh, material, poly, y, uv_scale=1.0):
     nrm = np.tile([0.0, 1.0, 0.0], (len(verts), 1))
     idx = fix_winding(pos, idx, nrm)
     mesh.add(material, pos, nrm, verts * uv_scale, idx)
+
+
+def add_bank(mesh, sf, corridor, cell=3.0):
+    """Southsea Castle's grass bank (seafront.py): a sloped surface cut into grid cells,
+    prom along the walk on top and on the paths, with the sea wall's face below the top."""
+    area = sf.bank_area
+    if area.is_empty:
+        return
+    area = shapely.segmentize(area, cell)
+    walk = sf._coast.buffer(seafront.GLACIS_PROM).union(corridor.buffer(1.0))
+    x0, z0, x1, z1 = area.bounds
+    n_tri = 0
+    for mat, part in (("prom", area.intersection(walk)), ("grass", area.difference(walk))):
+        for poly in polys_of(part.buffer(0)):
+            gx = x0
+            while gx < x1:
+                gz = z0
+                while gz < z1:
+                    box_ = shapely.box(gx, gz, gx + cell, gz + cell)
+                    for q in polys_of(poly.intersection(box_)):
+                        if q.area < 0.01:
+                            continue
+                        q = shapely.geometry.polygon.orient(q, 1.0)
+                        rings = [np.asarray(q.exterior.coords[:-1], np.float64)]
+                        rings += [np.asarray(r.coords[:-1], np.float64) for r in q.interiors]
+                        rings = [r for r in rings if len(r) >= 3]
+                        if not rings:
+                            continue
+                        v = np.concatenate(rings)
+                        ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+                        idx = earcut.triangulate_float64(v, ends).astype(np.int64)
+                        if len(idx) == 0:
+                            continue
+                        y = sf.bank_h(v[:, 0], v[:, 1]) + 0.02
+                        pos = np.column_stack([v[:, 0], y, v[:, 1]])
+                        t = idx.reshape(-1, 3)
+                        fn = np.cross(pos[t[:, 2]] - pos[t[:, 0]], pos[t[:, 1]] - pos[t[:, 0]])
+                        fn[fn[:, 1] < 0] *= -1
+                        nrm = np.zeros_like(pos)
+                        for k in range(3):
+                            np.add.at(nrm, t[:, k], fn)
+                        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+                        idx = fix_winding(pos, idx, nrm)
+                        mesh.add(mat, pos, nrm, v.copy(), idx)
+                        n_tri += len(idx) // 3
+                    gz += cell
+                gx += cell
+    # The faces where the bank stands above the ground: down from the edge of the top.
+    n_wall, top = 0, 0.0
+    for poly in polys_of(area):
+        ring = shapely.geometry.polygon.orient(poly, 1.0).exterior
+        c = np.asarray(ring.coords)
+        hs = sf.bank_h(c[:, 0], c[:, 1]) + 0.02
+        top = max(top, float(hs.max()))
+        for i in range(len(c) - 1):
+            if max(hs[i], hs[i + 1]) < 0.06:
+                continue
+            a, b = c[i], c[i + 1]
+            d = b - a
+            L = math.hypot(*d)
+            if L < 1e-3:
+                continue
+            out = (d[1] / L, -d[0] / L)       # outward, for a counter-clockwise ring
+            pos = np.array([[a[0], -0.6, a[1]], [b[0], -0.6, b[1]], [b[0], hs[i + 1], b[1]], [a[0], hs[i], a[1]]])
+            n3 = np.tile([out[0], 0.0, out[1]], (4, 1))
+            uv0 = np.array([[0, -0.6], [L, -0.6], [L, hs[i + 1]], [0, hs[i]]])
+            mesh.add("seawall", pos, n3, uv0, fix_winding(pos, np.array([0, 1, 2, 0, 2, 3]), n3))
+            n_wall += 1
+    print(f"castle bank: {area.area / 1e4:.2f} ha, {n_tri} triangles, {n_wall} wall quads, top {top:.1f} m")
 
 
 def add_wall_strip(mesh, material, a, b, y0, y1, normal, uv1=None, col=None):
@@ -1264,6 +1334,7 @@ def main():
     # The flyovers, bridges and ramps in one piece, always loaded and solid, like the floor.
     decks = Mesh()
     heights.build_decks(H, decks, shapely.prepared.prep(road_surface))
+    add_bank(decks, sf, corridor)
     if not decks.empty():
         write_glb(os.path.join(tile_dir, "decks.tile"), {"decks-col": decks}, materials)
         gzip_in_place(os.path.join(tile_dir, "decks.tile"))
@@ -1367,8 +1438,10 @@ def main():
             if not near and not road_prep.contains(pt) and land_p.contains(pt) and len(bld_tree.query(pt, predicate="intersects")) == 0 \
                     and not clear_geom.contains(pt) and not H.elevated((lx, lz)):
                 lamp = [round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3)]
-                if sf.lamp_kind(lx, lz):
-                    lamp += [None, sf.lamp_kind(lx, lz)]     # [4] deck height (none), [5] seafront lamp
+                bank = sf.bank_at(lx, lz)
+                if sf.lamp_kind(lx, lz) or bank > 0.05:
+                    # [4] height when not on the ground (up the castle bank), [5] seafront lamp
+                    lamp += [round(bank, 2) if bank > 0.05 else None, sf.lamp_kind(lx, lz)]
                 lamps.append(lamp)
                 grid.setdefault(cell, []).append((lx, lz))
             s += 30.0
@@ -1431,6 +1504,8 @@ def main():
                     pass
                 elif common_prep is not None and common_prep.contains(pt):
                     pass    # the Common is open grass; its trees line the paths (below)
+                elif sf.bank_at(jx, jz) > 0.05:
+                    pass    # nothing planted on the castle bank
                 elif sf.open_prep.contains(pt) and h01("tk", round(xx), round(zz)) > 0.07:
                     pass    # the seafront's lawns and pitch and putt: mown grass, the odd tree
                 elif h01("tk", round(xx), round(zz)) < 0.45 and green_prep.contains(pt) and not keep_clear.contains(pt):
@@ -1454,7 +1529,8 @@ def main():
                 tl = math.hypot(tx, tz) or 1.0
                 for sd in (1.0, -1.0):
                     tp = Point(pt.x - tz / tl * off * sd, pt.y + tx / tl * off * sd)
-                    if common_prep.contains(tp) and not keep_clear.contains(tp) and not landmark_clear.contains(tp) and h01("av", round(tp.x), round(tp.y)) < 0.85:
+                    if common_prep.contains(tp) and not keep_clear.contains(tp) and not landmark_clear.contains(tp) and h01("av", round(tp.x), round(tp.y)) < 0.85 \
+                            and sf.bank_at(tp.x, tp.y) < 0.05:
                         trees.append([round(tp.x, 2), round(tp.y, 2), round(0.95 + h01("as", round(tp.x), round(tp.y)) * 0.35, 2)])
                 s_ += 8.0
         print(f"{len(trees) - n0} avenue trees on the Common")
@@ -1534,7 +1610,7 @@ def main():
             fx, fz = pt.x + nx2 * (r["w"] / 2 + 0.45), pt.y + nz2 * (r["w"] / 2 + 0.45)
             fp = Point(fx, fz)
             if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp, predicate="intersects").size \
-                    and not H.elevated((fx, fz)):
+                    and not H.elevated((fx, fz)) and sf.bank_at(fx, fz) < 0.05:
                 seafront = near_coast.contains(fp)
                 kind = "bench" if seafront else "bin"
                 # Benches face the sea / road; bins just sit there.
@@ -1564,7 +1640,7 @@ def main():
             fx, fz = pt.x + nx2 * (r["w"] / 2 + back), pt.y + nz2 * (r["w"] / 2 + back)
             fp = Point(fx, fz)
             if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp.buffer(0.6), predicate="intersects").size \
-                    and not H.elevated((fx, fz)):
+                    and not H.elevated((fx, fz)) and sf.bank_at(fx, fz) < 0.05:
                 key = chunk_of(fx, fz)
                 face = (-nx2, -nz2)
                 if part == "st_cabinet":
@@ -1637,7 +1713,8 @@ def main():
                   for r in roads for part in lines_of(r["line"].intersection(bounds)) if part.length > 1.0],
         "graph": {"nodes": gnodes, "edges": edges},
         # Everything off the ground: [width, x, z, y, x, z, y...] along each deck's middle.
-        "decks": [[d["w"] + 2 * heights.PARAPET_W] + [round(v, 2) for p in d["pts"] for v in p] for d in H.decks],
+        "decks": [[d["w"] + 2 * heights.PARAPET_W] + [round(v, 2) for p in d["pts"] for v in p] for d in H.decks]
+        + sf.bank_walk(),
         "lamps": lamps,
         "parked": parked,
         "trees": trees,

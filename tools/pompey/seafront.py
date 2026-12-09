@@ -20,6 +20,7 @@ import json
 import math
 import os
 
+import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import linemerge, nearest_points, unary_union
@@ -29,6 +30,9 @@ PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dat
 # The road along the sea, west to east: whatever's on the far side of these is the prom.
 SEA_ROADS = ("Clarence Esplanade", "South Parade", "Esplanade")
 GLACIS_PROM = 7.0    # sea-wall walk along the top of the castle bank
+BANK_H = 3.5         # the castle bank: how high the sea-wall walk on top is (m)
+BANK_SLOPE = 16.0    # ...the grass slope down from the walk to the field
+BANK_TAPER = 40.0    # ...and how far it takes to come down to the ground at each end
 PROM_EAST_W = 4.5        # red prom beyond the pavement, east of the pier (m)
 EDGE_REACH = 1.6         # how far behind the pavement an edge line can sit
 
@@ -62,6 +66,7 @@ class Seafront:
         self.proj = proj
         self.open = to_poly(proj_all(self.cfg["open"])).buffer(0)
         self.open_prep = shapely.prepared.prep(self.open)
+        self.bank_area = Polygon()
         self.red_x = self.x_of(self.cfg["red_prom_east_of"])
         self.prom = Polygon()
         self.grass = Polygon()
@@ -79,6 +84,55 @@ class Seafront:
         boxes = [Polygon([(a, -1e5), (b, -1e5), (b, 1e5), (a, 1e5)])
                  for a, b in (sorted((self.x_of(r[0]), self.x_of(r[1]))) for r in self.cfg.get(key, []))]
         return unary_union(boxes) if boxes else Polygon()
+
+    # ------------------------------------------------------------ the castle bank
+    def bank_h(self, xs, zs):
+        """Height of the castle bank at points (numpy arrays): the sea-wall walk on top,
+        a grass slope down to the field, tapering to the ground at each end."""
+        xs, zs = np.asarray(xs, float), np.asarray(zs, float)
+        if self.bank_area.is_empty:
+            return np.zeros_like(xs)
+        d = shapely.distance(shapely.points(xs, zs), self._coast)
+        k = np.clip((GLACIS_PROM + BANK_SLOPE - d) / BANK_SLOPE, 0.0, 1.0)
+        k = k * k * (3.0 - 2.0 * k)
+        t = np.zeros_like(xs)
+        for r in self.cfg.get("glacis", []):
+            x0, x1 = sorted((self.x_of(r[0]), self.x_of(r[1])))
+            e = np.clip(np.minimum(xs - x0, x1 - xs) / BANK_TAPER, 0.0, 1.0)
+            t = np.maximum(t, e * e * (3.0 - 2.0 * e))
+        return BANK_H * k * t
+
+    def bank_at(self, x, z):
+        """Bank height at one point, 0 off the bank."""
+        if self.bank_area.is_empty or not self._bank_prep.contains(Point(x, z)):
+            return 0.0
+        return float(self.bank_h([x], [z])[0])
+
+    def bank_walk(self):
+        """The walk along the top as [width, x, z, y, ...] decks, for PompeyMap.ground_y."""
+        if self.bank_area.is_empty:
+            return []
+        out = []
+        for ln in _lines(self._coast.intersection(self.bank_area.buffer(2.0))):
+            if ln.length < 10.0:
+                continue
+            n = max(2, int(ln.length / 3.0) + 1)
+            pts = [ln.interpolate(i / (n - 1), normalized=True) for i in range(n)]
+            # The walk's middle, a few metres in from the sea wall.
+            core = self.bank_area.buffer(-GLACIS_PROM * 0.5)
+            core = self.bank_area if core.is_empty else core
+            mids = []
+            for q in pts:
+                inner = nearest_points(core, q)[0]
+                v = (inner.x - q.x, inner.y - q.y)
+                L = math.hypot(*v) or 1.0
+                mids.append((q.x + v[0] / L * GLACIS_PROM * 0.5, q.y + v[1] / L * GLACIS_PROM * 0.5))
+            hs = self.bank_h([m[0] for m in mids], [m[1] for m in mids])
+            flat = []
+            for (x, z), h in zip(mids, hs):
+                flat += [round(x, 2), round(z, 2), round(float(h), 2)]
+            out.append([GLACIS_PROM + 1.0] + flat)
+        return out
 
     def in_any(self, x, key):
         return any(self.in_x(x, r) for r in self.cfg.get(key, []))
@@ -108,7 +162,7 @@ class Seafront:
             # or a leftover strip between the road and the park.
             g = blk.intersection(greenish).area / blk.area
             thin = blk.area / max(blk.length, 1.0) < 4.0
-            if g > 0.2 or thin:
+            if g > 0.2 or thin or self.in_any(rp.x, "lawns"):
                 grass.append(blk)
         seaward = unary_union(seaward) if seaward else Polygon()
         # The pavement on the sea side of the road goes with the prom.
@@ -121,6 +175,9 @@ class Seafront:
             prom.append(g.intersection(walk))      # the castle's grass bank, prom along its top
             grass.append(g.difference(walk))
             sea_side = sea_side.difference(glacis)
+            self.bank_area = g.buffer(0)
+            self._coast = coast
+            self._bank_prep = shapely.prepared.prep(self.bank_area)
         for p in _polys(sea_side):
             x = p.centroid.x
             if x < self.red_x:

@@ -871,7 +871,7 @@ func _seafront(sf: Dictionary) -> void:
         var line: Array = e[1]
         match kind:
             "parapet":
-                _wall_along(line, 1.0, 0.45, concrete, coping, true)
+                _wall_along(line, 1.0, 0.45, concrete, coping, true, true)
             "prom_rail":
                 _railing(line, 2.0, 1.05, galv, galv)
             "balustrade":
@@ -894,8 +894,18 @@ func _seafront(sf: Dictionary) -> void:
 
 
 ## A solid wall along a polyline, with a wider coping on top.
-func _wall_along(flat: Array, height: float, thick: float, mat: Material, top: Material, collide: bool) -> void:
+## lift: stand it on whatever's under it (the castle bank's walk) rather than the pavement.
+func _wall_along(flat: Array, height: float, thick: float, mat: Material, top: Material, collide: bool, lift := false) -> void:
     var pts := _v2(flat)
+    if lift:    # short pieces, so it follows the bank up and down
+        var fine := PackedVector2Array()
+        for i in range(pts.size() - 1):
+            var n := maxi(1, ceili(pts[i].distance_to(pts[i + 1]) / 3.0))
+            for k in range(n):
+                fine.append(pts[i].lerp(pts[i + 1], float(k) / n))
+        if pts.size() > 0:
+            fine.append(pts[pts.size() - 1])
+        pts = fine
     for i in range(pts.size() - 1):
         var a := pts[i]
         var b := pts[i + 1]
@@ -903,7 +913,10 @@ func _wall_along(flat: Array, height: float, thick: float, mat: Material, top: M
         var L := d.length()
         if L < 0.1:
             continue
-        var f := Transform3D(Basis(UP, atan2(d.x, d.y)), Vector3((a.x + b.x) * 0.5, pave, (a.y + b.y) * 0.5))
+        var y := pave
+        if lift:
+            y = maxf(pave, PompeyMap.ground_y((a + b) * 0.5, 99.0))
+        var f := Transform3D(Basis(UP, atan2(d.x, d.y)), Vector3((a.x + b.x) * 0.5, y, (a.y + b.y) * 0.5))
         _bx(f, Vector3(0, height * 0.5 - 0.04, 0), Vector3(thick, height, L + 0.02), mat, collide)
         _bx(f, Vector3(0, height + 0.04, 0), Vector3(thick + 0.14, 0.1, L + 0.04), top, false, 0.0, false)
 
