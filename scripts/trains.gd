@@ -53,6 +53,7 @@ static func consist(cls: String, units := 1) -> Node3D:
             # The rear cab of each unit faces backwards.
             if kind == "cab_r":
                 body.rotation.y = PI
+            _detail_ranges(body)
             car.add_child(body)
             car.set_meta("length", float(cm["length"]))
             car.set_meta("bogies", cm["bogies"])
@@ -299,8 +300,23 @@ static func park_static(parent: Node, data: Dictionary) -> Array:
     return out
 
 
+## Small things drop out with distance: seats and the inside first, then
+## bogies and the underframe. The shell stays.
+const DETAIL_RANGE := {"Seats": 70.0, "Interior": 120.0, "Bogie0": 250.0, "Bogie1": 250.0,
+        "Underframe": 250.0, "Roof_Details": 300.0, "FrontDetails": 300.0}
+
+
+static func _detail_ranges(n: Node) -> void:
+    for c in n.get_children():
+        if c is GeometryInstance3D and DETAIL_RANGE.has(String(c.name)):
+            (c as GeometryInstance3D).visibility_range_end = DETAIL_RANGE[String(c.name)]
+        _detail_ranges(c)
+
+
 static func _distance_fade(n: Node, far: float) -> void:
     for c in n.get_children():
         if c is GeometryInstance3D:
-            (c as GeometryInstance3D).visibility_range_end = far
+            var g := c as GeometryInstance3D
+            if g.visibility_range_end == 0.0 or g.visibility_range_end > far:
+                g.visibility_range_end = far
         _distance_fade(c, far)
