@@ -5,6 +5,7 @@
 Writes:
     OUT_DIR/assets/map/tiles/X_Z.tile   one glTF binary per 400 m tile: ground, walls, roofs
     OUT_DIR/assets/map/tiles/floor.tile the whole island's ground as one flat collision mesh
+    OUT_DIR/assets/map/tiles/decks.tile the flyovers, bridges and ramps (heights.py), with collision
     OUT_DIR/data/pompey.json            roads, walking graph, lamps, POIs, landmarks, story plots
 
 The map is the whole of Portsea Island at real scale, plus the bridges off it. The game
@@ -33,6 +34,7 @@ from osm_load import load  # noqa: E402
 from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes
 import kit_place  # noqa: E402
 from seafront import Seafront, SEA_ROADS  # noqa: E402
+import heights  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
 LAT0, LON0 = 50.791, -1.084
@@ -395,7 +397,38 @@ def main():
                 parking.append(p)
     print(f"{len(roads)} roads, {len(walks)} walks, {len(parking)} car parks")
 
-    road_surface = unary_union([r["line"].buffer(r["w"] / 2, quad_segs=4) for r in roads] + parking)
+    # ---- heights: the motorway's flyovers and bridges, and their ramps (heights.py)
+    node_ll = {}
+    for w in ways:
+        for ref, ll in zip(w.get("refs") or [], w["coords"]):
+            node_ll[ref] = ll
+    rail_lines = [LineString(proj_all(w["coords"])) for w in ways
+                  if w["tags"].get("railway") in ("rail", "light_rail") and w["tags"].get("tunnel") != "yes"]
+    tags_of = {tuple(w["refs"]): w["tags"] for w in ways if w.get("refs")}
+    H = heights.solve([{"refs": x["refs"], "t": x["t"], "w": x["w"], "tags": tags_of.get(tuple(x["refs"]), {}), "n": x["n"]}
+                       for x in roads + walks if "line" in x and x.get("refs")],
+                      lambda ref: proj(*node_ll[ref]) if ref in node_ll else None, rail_lines)
+
+    def on_ground(x):
+        """The bits of road x that are on the ground (all of it, unless it's on a deck)."""
+        pr = H.profile(x.get("refs"))
+        if pr is None:
+            return x["line"]
+        ds = np.linspace(0.0, pr.d[-1], max(2, int(pr.d[-1] / 1.0) + 1))
+        hs = np.interp(ds, pr.d, pr.h)
+        parts, a = [], None
+        for d, hv in zip(ds, hs):
+            if hv <= heights.EPS and a is None:
+                a = d
+            elif hv > heights.EPS and a is not None:
+                parts.append((a, d))
+                a = None
+        if a is not None:
+            parts.append((a, pr.d[-1]))
+        from shapely.ops import substring
+        return MultiLineString([substring(pr.line, a, b) for a, b in parts if b - a > 0.5]) if parts else LineString()
+
+    road_surface = unary_union([on_ground(r).buffer(r["w"] / 2, quad_segs=4) for r in roads] + parking)
     road_surface = road_surface.intersection(land.union(piers)).simplify(0.05).buffer(0)
     corridor = unary_union(
         [r["line"].buffer(r["w"] / 2 + PAVE_W, quad_segs=3) for r in roads]
@@ -519,6 +552,14 @@ def main():
     # ...nor on the seafront: the Common, the prom, the gardens (data/seafront.json).
     sf = Seafront(proj, proj_all, to_poly)
     nofill += sf.no_fill()
+    # ...nor in the middle of a roundabout, nor fronting the motorway, nor under a flyover.
+    rings = [LineString(proj_all(w["coords"])) for w in ways
+             if w["tags"].get("junction") in ("roundabout", "circular") and w["tags"].get("highway")]
+    if rings:
+        nofill += [f for f in polygonize(unary_union(rings)) if f.area < 40000.0]
+    nofill += [r["line"].buffer(r["w"] / 2 + 25.0) for r in roads if r["t"] in heights.MOTORWAY]
+    if not H.footprint.is_empty:
+        nofill.append(H.footprint.buffer(8.0))
     nofill_prep = shapely.prepared.prep(unary_union(nofill).union(clear_geom)) if nofill else shapely.prepared.prep(clear_geom)
     nofill_list = [q for g in nofill for q in polys_of(g)]
     nofill_tree = shapely.STRtree(nofill_list)
@@ -1193,7 +1234,7 @@ def main():
     for old_tile in glob.glob(os.path.join(tile_dir, "*.tile")):
         os.remove(old_tile)
     materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom", "seawall", "walls", "roof",
-                 "roof_flat", "modern", "floor"]
+                 "roof_flat", "modern", "floor", "concrete"]
     tile_list, total = [], 0
     for key in sorted(set(ground) | set(walls) | set(roofs)):
         ix, iz = key
@@ -1220,12 +1261,18 @@ def main():
             add_flat(floor, "floor", q, -0.01)
     write_glb(os.path.join(tile_dir, "floor.tile"), {"floor-colonly": floor}, materials)
     gzip_in_place(os.path.join(tile_dir, "floor.tile"))
+    # The flyovers, bridges and ramps in one piece, always loaded and solid, like the floor.
+    decks = Mesh()
+    heights.build_decks(H, decks, shapely.prepared.prep(road_surface))
+    if not decks.empty():
+        write_glb(os.path.join(tile_dir, "decks.tile"), {"decks-col": decks}, materials)
+        gzip_in_place(os.path.join(tile_dir, "decks.tile"))
     print(f"{len(tile_list)} tiles, {total / 1e6:.1f} MB")
 
     # ---- minimap picture, GTA radar style
     draw_minimap(os.path.join(out_dir, "assets", "map", "pompey_minimap.png"), (x0, z0, x1, z1), [
         ((34, 52, 64), land_all, (34, 52, 64)),
-        ((150, 150, 152), road_surface, (66, 68, 70)),
+        ((150, 150, 152), road_surface.union(H.footprint), (66, 68, 70)),
         ((50, 74, 48), green, None),
         ((40, 64, 82), water, None),
         ((58, 54, 50), rail, None),
@@ -1265,7 +1312,14 @@ def main():
                 line = LineString(seg).simplify(0.3) if len(seg) > 2 else LineString(seg)
                 if line.length > 0.5 and bounds.contains(line):
                     pts = [round(v, 2) for xy in line.coords for v in xy]
-                    edges.append([nid(refs[start]), nid(refs[i]), gw["w"], gw["t"], pts])
+                    edge = [nid(refs[start]), nid(refs[i]), gw["w"], gw["t"], pts]
+                    pr = H.profile(refs)
+                    if pr is not None:
+                        # Off the ground: the height of each point, for spawning people up there.
+                        ys = [round(pr.at(xy), 2) for xy in line.coords]
+                        if max(ys) > heights.EPS:
+                            edge.append(ys)
+                    edges.append(edge)
                 start = i
     print(f"graph: {len(gnodes)} nodes, {len(edges)} edges")
 
@@ -1279,6 +1333,7 @@ def main():
         if r["w"] < 5.5:
             continue
         line, k = r["line"], 0
+        pr = H.profile(r["refs"])
         s = 8.0
         while s < line.length - 4.0:
             p = line.interpolate(s)
@@ -1293,13 +1348,28 @@ def main():
                                                   p.y + tx / tl * sd_ * (r["w"] / 2 + 3.0))):
                         side = sd_
             nx2, nz2 = -tz / tl * side, tx / tl * side
+            hy = pr.at((p.x, p.y)) if pr is not None else 0.0
+            if hy > 0.4:
+                # Up on a deck: the post stands on the parapet.
+                off = r["w"] / 2 + heights.PARAPET_W / 2
+                lx, lz = p.x + nx2 * off, p.y + nz2 * off
+                cell = (int(lx // 10), int(lz // 10))
+                if not any(math.dist((lx, lz), o) < 14 for dx in (-1, 0, 1) for dz in (-1, 0, 1) for o in grid.get((cell[0] + dx, cell[1] + dz), [])):
+                    lamps.append([round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3), round(hy + heights.PARAPET_H, 2)])
+                    grid.setdefault(cell, []).append((lx, lz))
+                s += 30.0
+                k += 1
+                continue
             lx, lz = p.x + nx2 * (r["w"] / 2 + 0.35), p.y + nz2 * (r["w"] / 2 + 0.35)
             pt = Point(lx, lz)
             cell = (int(lx // 10), int(lz // 10))
             near = any(math.dist((lx, lz), o) < 14 for dx in (-1, 0, 1) for dz in (-1, 0, 1) for o in grid.get((cell[0] + dx, cell[1] + dz), []))
             if not near and not road_prep.contains(pt) and land_p.contains(pt) and len(bld_tree.query(pt, predicate="intersects")) == 0 \
-                    and not clear_geom.contains(pt):
-                lamps.append([round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3), sf.lamp_kind(lx, lz)])
+                    and not clear_geom.contains(pt) and not H.elevated((lx, lz)):
+                lamp = [round(lx, 2), round(lz, 2), round(-nx2, 3), round(-nz2, 3)]
+                if sf.lamp_kind(lx, lz):
+                    lamp += [None, sf.lamp_kind(lx, lz)]     # [4] deck height (none), [5] seafront lamp
+                lamps.append(lamp)
                 grid.setdefault(cell, []).append((lx, lz))
             s += 30.0
             k += 1
@@ -1463,7 +1533,8 @@ def main():
             nx2, nz2 = -tz * sd, tx * sd
             fx, fz = pt.x + nx2 * (r["w"] / 2 + 0.45), pt.y + nz2 * (r["w"] / 2 + 0.45)
             fp = Point(fx, fz)
-            if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp, predicate="intersects").size:
+            if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp, predicate="intersects").size \
+                    and not H.elevated((fx, fz)):
                 seafront = near_coast.contains(fp)
                 kind = "bench" if seafront else "bin"
                 # Benches face the sea / road; bins just sit there.
@@ -1492,7 +1563,8 @@ def main():
                                                                      (("st_cone", 0.3) if pick < 0.8 else ("st_bollard", 0.3)))
             fx, fz = pt.x + nx2 * (r["w"] / 2 + back), pt.y + nz2 * (r["w"] / 2 + back)
             fp = Point(fx, fz)
-            if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp.buffer(0.6), predicate="intersects").size:
+            if land_p.contains(fp) and not road_prep.contains(fp) and not bld_tree.query(fp.buffer(0.6), predicate="intersects").size \
+                    and not H.elevated((fx, fz)):
                 key = chunk_of(fx, fz)
                 face = (-nx2, -nz2)
                 if part == "st_cabinet":
@@ -1564,6 +1636,8 @@ def main():
         "roads": [{"t": r["t"], "w": r["w"], "n": r["n"], "p": [round(v, 2) for xy in part.coords for v in xy]}
                   for r in roads for part in lines_of(r["line"].intersection(bounds)) if part.length > 1.0],
         "graph": {"nodes": gnodes, "edges": edges},
+        # Everything off the ground: [width, x, z, y, x, z, y...] along each deck's middle.
+        "decks": [[d["w"] + 2 * heights.PARAPET_W] + [round(v, 2) for p in d["pts"] for v in p] for d in H.decks],
         "lamps": lamps,
         "parked": parked,
         "trees": trees,

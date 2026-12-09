@@ -150,10 +150,10 @@ func _spawn_officer(centre: Vector3) -> void:
     var p: Vector3
     if spot.is_empty():
         var angle := _rng.randf() * TAU
-        var q := PompeyMap.nearest_road_point(Vector2(centre.x, centre.z) + Vector2(cos(angle), sin(angle)) * 45.0)
-        p = Vector3(q.x, 0.5, q.y)
+        var q := PompeyMap.nearest_road_point3(centre + Vector3(cos(angle), 0.0, sin(angle)) * 45.0)
+        p = q + Vector3.UP * 0.5
     else:
-        p = Vector3(spot[0].x, 0.5, spot[0].y)
+        p = Vector3(spot[0].x, PompeyMap.spot_y(spot) + 0.5, spot[0].y)
 
     var cop = Police.new()
     cop.setup()

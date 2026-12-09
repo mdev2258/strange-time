@@ -417,7 +417,8 @@ func _back_to_start(m) -> void:
         var kerbside := spot + Vector2(-dir.y, dir.x) * 2.0 + dir * 7.0
         car.linear_velocity = Vector3.ZERO
         car.angular_velocity = Vector3.ZERO
-        car.global_transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(kerbside.x, 1.05, kerbside.y))
+        var y := PompeyMap.ground_y(kerbside, start_at.y)
+        car.global_transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(kerbside.x, y + 1.05, kerbside.y))
     rig.snap()
 
 

@@ -6,6 +6,9 @@ extends Node3D
 ## loaded at the start and never dropped, so anything away from you (a parked car, the
 ## character you're not playing) has ground under it while its tile isn't loaded.
 ##
+## decks.tile (the flyovers, bridges and ramps, tools/pompey/heights.py) is loaded the
+## same way: always there, solid, so nothing on the M275 drops through it.
+##
 ## Tiles are parsed on worker threads and added to the tree on the main thread, a couple
 ## at a time, so driving across the island doesn't hitch. Each tile's house kit
 ## (X_Z.kit) is read alongside it and handed to the kit streamer, which builds the
@@ -52,6 +55,12 @@ func setup(info: Dictionary, mats: Dictionary, no_shadow: Array, kit_mats := {})
     if floor_node != null:
         floor_node.name = "IslandFloor"
         add_child(floor_node)
+    var decks := _build("decks")
+    if decks != null:
+        decks.name = "Decks"
+        add_child(decks)
+        for mi in decks.find_children("*", "MeshInstance3D", true, false):
+            (mi as MeshInstance3D).visibility_range_end = 0.0     # a flyover's visible from miles off
 
 
 ## Load everything near `pos` right now, before the first frame, so nobody starts in mid-air.

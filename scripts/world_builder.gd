@@ -203,6 +203,7 @@ func _map_materials() -> Dictionary:
         "pier": planks,
         "prom": prom,
         "seawall": _weathered(Color(0.55, 0.55, 0.53), TEX_RENDER, 1.0, 1.0),
+        "concrete": _weathered(Color(0.6, 0.6, 0.58), TEX_RENDER, 0.95, 1.0),     # flyovers and their ramps
         "walls": walls,
         "modern": modern,
         "roof": roof,
@@ -385,14 +386,15 @@ func _street_lamps() -> void:
     var sea_iron := _weathered(Color(0.13, 0.24, 0.3), "", 0.45, 0.6, false, true)
     var heads := PackedVector3Array()
     for l in PompeyMap.data["lamps"]:
-        var p := Vector3(l[0], _pave_h, l[1])
+        # [4]: height when up on a deck (null on the ground), [5]: 1 for a seafront lamp
+        var p := Vector3(l[0], float(l[4]) if l.size() > 4 and l[4] != null else _pave_h, l[1])
         var toward := Vector3(l[2], 0.0, l[3])
         var rot := atan2(toward.x, toward.z)
         var cs := CollisionShape3D.new()
         cs.shape = post_shape
         cs.position = p + Vector3.UP * 2.6
         body.add_child(cs)
-        if l.size() > 4 and int(l[4]) == 1:
+        if l.size() > 5 and int(l[5]) == 1:
             heads.append(_victorian_lamp(p, toward, sea_iron, glow))
             continue
         _batch(_unit_cyl, steel, _xf(p + Vector3.UP * 2.6, Vector3(0.16, 5.2, 0.16)), true)
