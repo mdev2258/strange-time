@@ -65,6 +65,12 @@ Everything lives in [unreal/](unreal/README.md); its README has the setup steps.
 on sky, clouds, fog and Lumen alone, and the GPU is the bottleneck. M2 has to be planned
 around that (below).
 
+**Correction:** that run was on Shader Model 5, which silently turns virtual shadow maps off.
+With SM6 on (as it now is), the same street is **13.9 ms GPU** (`unreal/Perf/m1-bench-sm6.json`),
+and Walmer Road's greybox 12.4 ms: three quarters of the budget before any content. Rendering
+at 67% only saves 1 ms and dropping volumetric clouds 1.6 ms, so the cost is mostly passes that
+don't scale with resolution. Finding out which comes before anything heavy goes into M2.
+
 **Done when:** one command builds the project and writes a screenshot plus a perf log.
 
 ### M2: Fidelity test on Walmer Road (the go / no-go gate)
