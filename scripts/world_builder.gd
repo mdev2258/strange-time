@@ -24,6 +24,8 @@ const Railway := preload("res://scripts/railway.gd")
 const Stations := preload("res://scripts/stations.gd")
 const Trains := preload("res://scripts/trains.gd")
 const ModernShader := preload("res://shaders/modern.gdshader")
+const ShedShader := preload("res://shaders/shed.gdshader")
+const ShedRoofShader := preload("res://shaders/shed_roof.gdshader")
 const MapStreamer := preload("res://scripts/map_streamer.gd")
 
 ## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
@@ -63,8 +65,8 @@ const WeatheredShader := preload("res://shaders/weathered.gdshader")
 const SeaShader := preload("res://shaders/sea.gdshader")
 const SEA_HOLES := 8                      # as many as shaders/sea.gdshader takes
 
-const SEA_LEVEL := -0.55
-const SEA_FLOOR := -1.7
+const SEA_LEVEL := -2.0     # mid tide, 2 m below the prom (build_map.py SEA_LEVEL)
+const SEA_FLOOR := -4.5
 
 const BRICKS := [
     Color(1.0, 1.0, 1.0), Color(0.95, 0.88, 0.85), Color(0.8, 0.75, 0.72),
@@ -199,10 +201,17 @@ func _map_materials() -> Dictionary:
     var modern := ShaderMaterial.new()
     modern.shader = ModernShader
     modern.set_shader_parameter("ground", _pave_h)
+    # The industrial estates' sheds (tools/pompey/sheds.py).
+    var shed := ShaderMaterial.new()
+    shed.shader = ShedShader
+    shed.set_shader_parameter("ground", _pave_h)
+    var shed_roof := ShaderMaterial.new()
+    shed_roof.shader = ShedRoofShader
 
     var grass := _tex_mat(TEX_GRASS, Color(0.6, 0.85, 0.5), 1.0)
     var water := _mat(Color(0.04, 0.06, 0.07), false, 1.6, 0.05)
     var shingle := _tex_mat(TEX_SHINGLE, Color(0.85, 0.82, 0.78), 1.0)
+    (shingle as BaseMaterial3D).vertex_color_use_as_albedo = true    # wet and dark round the waterline (build_map.add_beach)
     var planks := _mat(Color(0.3, 0.22, 0.15), false, 1.6, 0.8)
     return {
         "road": road,
@@ -222,6 +231,8 @@ func _map_materials() -> Dictionary:
         "cess": _weathered(Color(0.42, 0.4, 0.37), TEX_SHINGLE, 1.0, 1.2),          # the bottom of the railway cutting
         "walls": walls,
         "modern": modern,
+        "shed": shed,
+        "shed_roof": shed_roof,
         "roof": roof,
         "roof_flat": _weathered(Color(0.14, 0.14, 0.15), "", 0.85, 0.6),
     }

@@ -46,6 +46,14 @@ The name is a Fight Club reference. The game is not about time.
   alarm boxes, sky dishes, meter boxes, TV aerials, council balconies. Each housing
   style dresses its houses its own way. Further off, the wall shader paints the same
   windows on the same grid, so nothing jumps when the parts fade out.
+- **Industrial estates** (Burrfields, the airport site, Hilsea, the ferry port) are
+  sheds, not houses (tools/pompey/sheds.py): profiled steel or old asbestos-cement
+  cladding over a block or brick plinth, shallow portal-frame roofs with rooflights,
+  roller shutters with floodlights over them, a side door, an office or trade counter
+  on the end that faces the road, a sign board. Out front: yellow bollards, white vans
+  backed up to the doors (nickable), lorry trailers, pallets, skips, containers, and
+  steel palisade round the yards where OSM has a fence. Shutters go up and offices
+  light up in working hours.
 - Story locations sit on real streets: Neil on Walmer Road, Kane on Napier Road, The
   Anchor on Albert Road, Hollis Local on Fratton Road, the nick on Winston Churchill
   Avenue, the lock-ups off Orchard Road.
