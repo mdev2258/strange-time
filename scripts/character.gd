@@ -13,6 +13,7 @@ const Humanoid := preload("res://scripts/humanoid.gd")
 const Props := preload("res://scripts/props.gd")
 const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
+const Railway := preload("res://scripts/railway.gd")
 
 signal knocked_out(who)
 signal hurt(who, amount)
@@ -28,6 +29,7 @@ var punch_cooldown := 0.6
 var punch_range := 1.9
 var drive_power := 1.0
 var top_speed := 30.0
+var can_climb := false          # over the railway's palisade fence (Kane)
 var max_health := 100.0
 var jacket_color := Color.GRAY
 var trouser_color := Color.DIM_GRAY
@@ -62,6 +64,8 @@ var _car_ignore_time := 0.0      # keep ignoring that car for a moment after exi
 var _ai_punch := 0.0
 var _spar_side := 1.0
 var _spar_turn := 0.0
+var _vaulting := false
+var _shock_cool := 0.0
 
 
 func setup(data: Dictionary) -> void:
@@ -164,6 +168,8 @@ func _physics_process(delta: float) -> void:
     if sit_xf != null:
         _visual.global_transform = sit_xf
         return
+    if _vaulting:
+        return
 
     if _car_ignore_time > 0.0:
         _car_ignore_time -= delta
@@ -188,7 +194,7 @@ func _physics_process(delta: float) -> void:
         var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
         if Input.is_action_pressed("sprint"):
             speed = sprint_speed
-        if Input.is_action_just_pressed("jump") and is_on_floor():
+        if Input.is_action_just_pressed("jump") and is_on_floor() and not _try_climb():
             velocity.y = jump_velocity
         if Input.is_action_just_pressed("punch") and _punch_timer <= 0.0:
             _punch()
@@ -219,6 +225,46 @@ func _physics_process(delta: float) -> void:
     if global_position.y < -30.0:
         global_position = spawn_point
         velocity = Vector3.ZERO
+
+    # 750 V DC in the conductor rail. You don't walk that off.
+    _shock_cool = maxf(_shock_cool - delta, 0.0)
+    if _shock_cool <= 0.0 and Railway.on_conductor(global_position):
+        _shock_cool = 3.0
+        Audio.play("hit", global_position + Vector3.UP, 4.0)
+        var hud = get_tree().get_first_node_in_group("hud")
+        if hud != null and is_active:
+            hud.damage_flash()
+        take_hit(max_health * 3.0, Vector3.UP)
+
+
+## Jumping at the railway fence: Kane's up and over, Neil won't.
+## Returns true if the jump was used up on the fence.
+func _try_climb() -> bool:
+    var fwd := Basis(Vector3.UP, _visual.rotation.y) * Vector3(0, 0, -1)
+    var from := global_position + Vector3.UP * 1.0
+    var q := PhysicsRayQueryParameters3D.create(from, from + fwd * 1.3, 1)
+    q.exclude = [get_rid()]
+    var hit := get_world_3d().direct_space_state.intersect_ray(q)
+    if hit.is_empty() or not Railway.is_fence(hit["collider"]):
+        return false
+    if not can_climb:
+        var hud = get_tree().get_first_node_in_group("hud")
+        if hud != null:
+            hud.show_message("%s: I'm not climbing that." % display_name, 2.0)
+        return true
+    # Up, over the pales, and down the other side.
+    var p: Vector3 = hit["position"]
+    var over := Vector3(p.x, global_position.y, p.z) + fwd * 0.8
+    _vaulting = true
+    _collision.disabled = true
+    velocity = Vector3.ZERO
+    var tw := create_tween()
+    tw.tween_property(self, "global_position", Vector3(p.x, global_position.y + 2.7, p.z) - fwd * 0.25, 0.35).set_ease(Tween.EASE_OUT)
+    tw.tween_property(self, "global_position", over + Vector3.UP * 0.1, 0.3).set_ease(Tween.EASE_IN)
+    tw.tween_callback(func():
+        _vaulting = false
+        _collision.disabled = false)
+    return true
 
 
 # ---------------------------------------------------------------- the other one

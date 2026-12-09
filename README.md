@@ -111,7 +111,7 @@ scripts/
   input_setup.gd          # input map
 ```
 
-See [DESIGN.md](DESIGN.md) for the design decisions and [STORY.md](STORY.md) for the story.
+See [DESIGN.md](DESIGN.md) for the design decisions, [STORY.md](STORY.md) for the story and [TRAINS.md](TRAINS.md) for the train plan.
 
 ## Rebuilding the map
 
@@ -216,6 +216,43 @@ hairline cracks, weeds in the joints, drifts of leaves, fag ends, gum and
 litter, more of it where the grime map says so.
 
 ![Front gardens and bins out on Napier Road](docs/street.jpg)
+
+## Rebuilding the railway
+
+The railway comes from the same OpenStreetMap extract as the map. Run
+
+    python -I tools/rail/build_rail.py . path/to/*.osm
+
+to write `data/rail.json`: every running line, siding and crossover with its
+height (up on the viaduct to Harbour, humped over road bridges, flat on the
+ground elsewhere), the conductor-rail side, the platforms, footbridges, road
+bridges and the lineside fence. `scripts/railway.gd` builds the track, third
+rail, viaduct, bridges and fence from it, and `scripts/stations.gd` builds
+Harbour, Portsmouth & Southsea, Fratton, Hilsea and Cosham: platforms with
+coping, tactile strips and yellow lines, canopies, footbridges and stairs, and
+walk-in booking halls with gatelines, ticket offices, machines, shops, toilets
+and waiting rooms. The station layouts follow OSM; the interiors are made up.
+`tools/test/rail_shots.gd` takes screenshots (see the top of the file).
+
+![Fratton from above, Harbour's concourse, Hilsea, Fratton's booking hall](docs/stations.jpg)
+
+## Rebuilding the trains
+
+The South Western Railway 450 and 444 Desiros and the Southern 377 Electrostar
+are built in headless Blender:
+
+    python -I tools/trains/make_trains.py .
+
+Each class is a cab car and an intermediate car (`assets/trains/gen/`), lofted
+from the real cross-section with the nose clamped under its side profile, and
+painted by face: window band, doors, yellow front, SWR's dark cab ends, roof.
+Bogies with wheelsets and shoe beams, underframe boxes, couplers, bellows and
+an interior you can see through the glass are bolted on. `scripts/trains.gd`
+couples them into the real formations (450 and 377 in fours, 444 in fives) and
+lays them on the track; for now one stands at Harbour, Portsmouth & Southsea
+and Fratton. `tools/test/train_preview.gd` shows them on their own.
+
+![A 444, a 450 at Portsmouth & Southsea, all three classes, inside a 450](docs/trains.jpg)
 
 ## Rebuilding the people
 
