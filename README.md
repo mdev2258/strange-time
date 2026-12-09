@@ -18,7 +18,7 @@ Progress saves itself after every mission.
 ## Playing it
 
 Download the Windows or Linux zip from the
-[v1.0 release](https://github.com/mdev2258/strange-time/releases/tag/v1.0), unzip it and run
+[latest release](https://github.com/mdev2258/strange-time/releases/latest), unzip it and run
 `strange-time.exe` (or `strange-time.x86_64`). Keep the `.pck` file next to it. Put your own
 `.mp3`/`.ogg` files in the `music` folder beside it for the car radio.
 
