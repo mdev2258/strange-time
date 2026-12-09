@@ -60,6 +60,8 @@ const FoliageShader := preload("res://shaders/foliage.gdshader")
 const INTERIOR_Y := -20.0         # the flats' floors, under their houses (scripts/doors.gd)
 const RoofShader := preload("res://shaders/roof.gdshader")
 const WeatheredShader := preload("res://shaders/weathered.gdshader")
+const SeaShader := preload("res://shaders/sea.gdshader")
+const SEA_HOLES := 8                      # as many as shaders/sea.gdshader takes
 
 const SEA_LEVEL := -0.55
 const SEA_FLOOR := -1.7
@@ -148,7 +150,7 @@ func _map() -> void:
     root.add_child(streamer)
     var map_mats := _map_materials()
     streamer.setup(PompeyMap.data.get("tiles", {}), map_mats,
-        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom"], _kit_materials())
+        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom", "verge", "cess"], _kit_materials())
     locations["streamer"] = streamer
     locations["map_materials"] = map_mats
     # No pockets to fill them: don't cut the holes, keep the painted windows.
@@ -214,6 +216,10 @@ func _map_materials() -> Dictionary:
         "prom": prom,
         "seawall": _weathered(Color(0.55, 0.55, 0.53), TEX_RENDER, 1.0, 1.0),
         "concrete": _weathered(Color(0.6, 0.6, 0.58), TEX_RENDER, 0.95, 1.0),     # flyovers and their ramps
+        "brick": _weathered(Color(1.0, 0.84, 0.74), TEX_BRICK3, 0.9, 0.5),         # the streets' bridges, the cutting's walls
+        "verge": _tex_mat(TEX_GRASS, Color(0.5, 0.62, 0.36), 1.0),                 # rough grass beside the big roads
+        "barrier": _mat(Color(0.44, 0.46, 0.47), false, 1.6, 0.5),                 # galvanised crash barrier
+        "cess": _weathered(Color(0.42, 0.4, 0.37), TEX_SHINGLE, 1.0, 1.2),          # the bottom of the railway cutting
         "walls": walls,
         "modern": modern,
         "roof": roof,
@@ -340,32 +346,61 @@ func _weathered(c: Color, tex_id := "", rough := 0.8, dirt := 1.0, vcol := false
     return m
 
 
-## The Solent: one big dark plane, and a floor under it so you can wade in.
+## The Solent: one big dark plane, and a floor under it so you can wade in. Both
+## leave out the railway cuttings, which run below sea level.
 func _sea() -> void:
+    var holes := PompeyMap.cuttings()
     var sea := MeshInstance3D.new()
     sea.name = "Sea"
     var pm := PlaneMesh.new()
     pm.size = Vector2(24000.0, 24000.0)
     sea.mesh = pm
-    var water := StandardMaterial3D.new()
-    water.albedo_color = Color(0.05, 0.075, 0.085)
-    water.roughness = 0.06
-    water.metallic = 0.15
+    var water := ShaderMaterial.new()
+    water.shader = SeaShader
+    var packed := PackedVector4Array()
+    for r in holes.slice(0, SEA_HOLES):
+        packed.append(Vector4(r.position.x, r.position.y, r.end.x, r.end.y))
+    while packed.size() < SEA_HOLES:
+        packed.append(Vector4(1e9, 1e9, 1e9, 1e9))
+    water.set_shader_parameter("holes", packed)
     sea.material_override = water
     sea.position = Vector3(0.0, SEA_LEVEL, 0.0)
     sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(sea)
 
-    var b := PompeyMap.bounds()
+    var b := PompeyMap.bounds().grow(100.0)
     var floor_body := StaticBody3D.new()
     floor_body.name = "SeaBed"
-    var cs := CollisionShape3D.new()
-    var shape := BoxShape3D.new()
-    shape.size = Vector3(b.size.x + 200.0, 2.0, b.size.y + 200.0)
-    cs.shape = shape
-    floor_body.add_child(cs)
-    floor_body.position = Vector3(b.get_center().x, SEA_FLOOR - 1.0, b.get_center().y)
+    for r in _rects_minus([b], holes):
+        var cs := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = Vector3(r.size.x, 2.0, r.size.y)
+        cs.shape = shape
+        cs.position = Vector3(r.get_center().x, SEA_FLOOR - 1.0, r.get_center().y)
+        floor_body.add_child(cs)
     root.add_child(floor_body)
+
+
+## `rects` with every one of `holes` cut out, as more rectangles.
+static func _rects_minus(rects: Array[Rect2], holes: Array[Rect2]) -> Array[Rect2]:
+    for h in holes:
+        var out: Array[Rect2] = []
+        for r in rects:
+            var i := r.intersection(h)
+            if not r.intersects(h) or i.get_area() <= 0.0:
+                out.append(r)
+                continue
+            # Strips above and below the hole, then left and right of it.
+            if i.position.y > r.position.y:
+                out.append(Rect2(r.position.x, r.position.y, r.size.x, i.position.y - r.position.y))
+            if i.end.y < r.end.y:
+                out.append(Rect2(r.position.x, i.end.y, r.size.x, r.end.y - i.end.y))
+            if i.position.x > r.position.x:
+                out.append(Rect2(r.position.x, i.position.y, i.position.x - r.position.x, i.size.y))
+            if i.end.x < r.end.x:
+                out.append(Rect2(i.end.x, i.position.y, r.end.x - i.end.x, i.size.y))
+        rects = out
+    return rects
 
 
 ## Invisible walls where the map stops.

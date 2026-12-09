@@ -9,12 +9,14 @@ scripts/stations.gd. The map tiles aren't touched, so this runs in seconds.
 What's in it (map metres, x east, z south, like pompey.json):
   tracks     every running line, siding and crossover, densified, with a height at
              each point (top of the sleepers). The Harbour to Portsmouth & Southsea
-             stretch is up on its viaduct; everything else is at ground level.
+             stretch is up on its viaduct, the line through Fratton's bridges is down
+             in a cutting; everything else is at ground level.
   nodes      where tracks meet (for routing trains later).
   platforms  outlines, top height and the edges that face a track.
   stations   names, positions, entrances, footbridges and building outlines.
-  bridges    roads that cross over the line, with their ramps (the map is flat, so
-             the road is lifted over the track rather than the track sunk under it).
+  (road bridges over the line are built with the map, tools/pompey/heights.py: the
+             road is lifted over the track, and at Fratton the track also runs down in a
+             cutting, data/roads.json, so the bridges there are low)
   footbridges standalone footbridges over the line.
   spans      roads that pass under the viaduct (arches there).
   fences     the palisade along the ground-level line.
@@ -32,6 +34,7 @@ from shapely.ops import unary_union, linemerge
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "pompey"))
 from osm_load import load  # noqa: E402
+from roads_cfg import Roads  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)
 LAT0, LON0 = 50.791, -1.084
@@ -44,8 +47,7 @@ GRADE = 1.0 / 30.0     # the climb up to the viaduct
 STEP = 4.0             # densify tracks to this spacing
 RAIL_HEAD = 0.16
 PLATFORM_ABOVE_RAIL = 0.915
-DECK_TOP = 5.55        # road bridges: top of the road over the line
-RAMP_GRADE = 0.085
+DECK_TOP = 5.55        # footbridges: top of the walkway over the line
 FENCE_OFF = 3.4        # fence this far out from the outermost track centreline
 
 ROAD_W = {
@@ -239,6 +241,13 @@ def main():
                 acc += math.dist(a, b)
                 hs.append(h0 + (h1 - h0) * acc / max(L, 0.01))
             tr["h"] = [max(h, GROUND_H) for h in hs]
+    # Down into the cuttings (data/roads.json): Fratton runs below the streets, which hump
+    # over it on low bridges (tools/pompey/heights.py makes the same cut for them).
+    cuts = Roads()
+    for tr in tracks:
+        tr["h"] = [h - cuts.rail_depth(p) if h <= GROUND_H + 0.01 else h for p, h in zip(tr["pts"], tr["h"])]
+    print(f"cuttings: {sum(1 for tr in tracks for h in tr['h'] if h < GROUND_H - 0.05)} track points below the ground")
+
     # A crossover between a line on the ramp and one on the ground can't be built.
     tracks = [tr for tr in tracks if not (tr["service"] in ("crossover", "siding", "spur")
                                           and abs(tr["h"][0] - tr["h"][-1]) > 0.4)]
@@ -422,56 +431,9 @@ def main():
         t = w["tags"]
         if "highway" in t and len(w["coords"]) > 1:
             hw_ways.append({"t": t, "pts": proj_all(w["coords"])})
-    ends = {}
-    for i, w in enumerate(hw_ways):
-        for e in (0, -1):
-            ends.setdefault(key(w["pts"][e]), []).append(i)
-
-    def follow(from_pt, away_dir, length, skip):
-        """Walk along the road network from from_pt for length metres, heading
-        roughly away_dir. Returns the points walked (from_pt first)."""
-        path = [from_pt]
-        cur = from_pt
-        d = away_dir
-        used = set(skip)
-        left = length
-        while left > 0.5:
-            best, bscore, bpts = None, 0.3, None
-            for wi in ends.get(key(cur), []):
-                if wi in used:
-                    continue
-                pts = hw_ways[wi]["pts"]
-                if hw_ways[wi]["t"].get("highway") in PATHS:
-                    continue
-                seq = pts if key(pts[0]) == key(cur) else pts[::-1]
-                v = (seq[1][0] - seq[0][0], seq[1][1] - seq[0][1])
-                L = math.hypot(*v)
-                if L < 1e-6:
-                    continue
-                score = (v[0] * d[0] + v[1] * d[1]) / L
-                if score > bscore:
-                    best, bscore, bpts = wi, score, seq
-            if best is None:
-                # Off the end of the network: carry straight on.
-                path.append((cur[0] + d[0] * left, cur[1] + d[1] * left))
-                break
-            used.add(best)
-            for a, b in zip(bpts, bpts[1:]):
-                seg = math.dist(a, b)
-                if seg >= left:
-                    t = left / seg
-                    path.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
-                    left = 0.0
-                    break
-                path.append(b)
-                left -= seg
-                d = ((b[0] - a[0]) / seg, (b[1] - a[1]) / seg)
-            cur = path[-1]
-            if key(cur) != key(bpts[-1]):
-                break
-        return path
-
-    bridges, footbridges = [], []
+    # The road bridges themselves are built with the map (tools/pompey/heights.py), so
+    # they know their heights; here they only keep the footbridge list to the real ones.
+    footbridges = []
     road_decks = []
     for i, w in enumerate(hw_ways):
         t = w["t"]
@@ -483,39 +445,6 @@ def main():
         hw = t["highway"]
         if hw in ROAD_W:
             road_decks.append((i, line))
-    for i, line in road_decks:
-        w = hw_ways[i]
-        t = w["t"]
-        pts = w["pts"]
-        L = line.length
-        ramp = DECK_TOP / RAMP_GRADE
-        d0 = (pts[0][0] - pts[1][0], pts[0][1] - pts[1][1])
-        d0 = (d0[0] / math.hypot(*d0), d0[1] / math.hypot(*d0))
-        d1 = (pts[-1][0] - pts[-2][0], pts[-1][1] - pts[-2][1])
-        d1 = (d1[0] / math.hypot(*d1), d1[1] / math.hypot(*d1))
-        back = follow(pts[0], d0, ramp + 6.0, {i})[::-1]
-        fwd = follow(pts[-1], d1, ramp + 6.0, {i})
-        path = back[:-1] + pts + fwd[1:]
-        path = densify(path, 2.0)
-        # Heights: flat deck over the bridge, ramps down either side (eased at the ends).
-        acc = [0.0]
-        for a, b in zip(path, path[1:]):
-            acc.append(acc[-1] + math.dist(a, b))
-        s0 = LineString(back).length
-        s1 = s0 + L
-        hs = []
-        for s in acc:
-            if s < s0:
-                u = max(0.0, 1.0 - (s0 - s) / ramp)
-            elif s > s1:
-                u = max(0.0, 1.0 - (s - s1) / ramp)
-            else:
-                u = 1.0
-            hs.append(DECK_TOP * (u * u * (3 - 2 * u)) if u < 1.0 else DECK_TOP)
-        width = ROAD_W.get(t["highway"], 6.0) + 2 * 2.0
-        bridges.append({"name": t.get("name", ""), "kind": t["highway"], "width": width,
-                        "p": [r2(c) for p, h in zip(path, hs) for c in (p[0], h, p[1])],
-                        "span": [r2(s0), r2(s1)], "len": r2(acc[-1])})
     road_bridge_zone = unary_union([LineString(hw_ways[i]["pts"]).buffer(14.0) for i, _ in road_decks]) if road_decks else Polygon()
     for i, w in enumerate(hw_ways):
         t = w["t"]
@@ -611,7 +540,6 @@ def main():
         "tracks": out_tracks,
         "platforms": out_platforms,
         "stations": stations,
-        "bridges": bridges,
         "footbridges": footbridges,
         "spans": spans,
         "fences": fence_lines,
@@ -620,10 +548,8 @@ def main():
     path = os.path.join(out_dir, "data", "rail.json")
     json.dump(out, open(path, "w"), separators=(",", ":"))
     print(f"wrote {path}: {os.path.getsize(path) // 1024} KB; {len(out_platforms)} platforms, "
-          f"{len(bridges)} road bridges, {len(footbridges)} footbridges, {len(spans)} spans under the viaduct, "
+          f"{len(road_decks)} road bridges (built with the map), {len(footbridges)} footbridges, {len(spans)} spans under the viaduct, "
           f"{len(crossings)} level crossings; stations {sorted(stations)}")
-    for b in bridges:
-        print("  bridge", b["name"] or b["kind"], b["len"], "m")
     for f in footbridges:
         print("  footbridge", f["name"] or "-", f["station"])
     for s in spans:

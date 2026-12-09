@@ -162,7 +162,9 @@ func _make_smoke() -> CPUParticles3D:
     puff.material = mat
     p.mesh = puff
     p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    car.get_tree().current_scene.add_child(p)
+    # (No current scene when a test script runs the game: hang it off the root then.)
+    var host: Node = car.get_tree().current_scene if car.get_tree().current_scene != null else car.get_tree().root
+    host.add_child(p)
     car.tree_exiting.connect(p.queue_free)
     return p
 

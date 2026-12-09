@@ -64,6 +64,7 @@ assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings,
 assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chimneys... (generated)
 tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
+data/roads.json           # what's beside the roads, railway cuttings, bridge heights (by hand)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 data/seafront.json        # the seafront, Clarence Pier to Eastney: open land, prom, edges, huts, heights
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
@@ -135,29 +136,55 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    `godot --headless --path . --script res://tools/test/playthrough.gd` (about 10 minutes;
    `-- from=N` starts at mission N + 1).
 
-## Flyovers and ramps
+## Bridges, flyovers and ramps
 
-The island is flat, apart from the motorway. `tools/pompey/heights.py` lifts the
-M275 (and the corner of the M27 on the map) onto decks, working from OSM's tags
-alone, since OSM has no heights:
+The island is flat apart from what's built on it. `tools/pompey/heights.py` lifts
+every road bridge in OSM onto a deck, working from OSM's tags, since OSM has no heights:
 
-- Every bridge that is a motorway, or crosses over one, gets a deck height from what
-  it crosses: 6.6 m over a road or railway, 4.2 m over a footpath, 3.2 m over water.
-  A bridge over another bridge goes up a level.
-- The approaches ramp down at a motorway gradient (4.5%), spreading along the roads
-  from every deck, so a slip road that leaves a ramp half way up leaves at the right
-  height. Ordinary streets stay on the ground with their houses.
-- Each raised stretch becomes a deck in `decks.tile`: road surface, concrete
-  parapets with the lamps on them, retaining walls down to the ground on the ramps,
-  and a slab on piers over the gaps (kept off the roads underneath). The game loads
-  it whole with collision, like the floor.
+- Each bridge gets a deck height from what it crosses: 6.6 m over a road, 5.55 m over
+  the railway (less where the line runs in a cutting), 4.2 m over a footpath, 3.2 m
+  for the motorway over water, a 2.4 m span for anything else over the sea, and a hump
+  over a dock, a pond or a ditch (short culverts aren't lifted at all).
+  A bridge over another bridge goes up a level. `data/roads.json` can set one by hand.
+- The approaches ramp down at a sensible gradient (4.5% on the motorway, 6.5% on a
+  street), spreading along the roads from every deck, so a slip road that leaves a
+  ramp half way up leaves at the right height, and a side street that joins a
+  bridge's ramp slopes up to meet it. Streets away from the bridges stay on the
+  ground with their houses.
+- Each raised stretch becomes a deck in `decks.tile`: road surface, parapets
+  (concrete on the big roads, brick with pavements on the streets' bridges) with the
+  lamps on them, retaining walls down to the ground on the ramps, and a slab on piers
+  over the gaps (kept off the roads and the railway underneath). The game loads it
+  whole with collision, like the floor.
 
-You can drive over the Rudmore Flyover, across the Tipner roundabout and through
-the M27 junction. `pompey.json` has a `decks` list (centrelines with heights) and
+You can drive over the Rudmore Flyover, across the Tipner roundabout, through the
+M27 junction, over Copnor Bridge and Fratton Bridge, and across Langstone Harbour on
+the Eastern Road. `pompey.json` has a `decks` list (centrelines with heights) and
 raised graph edges carry a height per point, so `PompeyMap.ground_y()` knows
 whether a spot is up on a deck or underneath it. Police spawn at the right height
-and pedestrians keep off the decks. To lift more (the railway viaducts, say), widen
-`MOTORWAY` / `LIFT` and the scope test in `solve()`.
+and pedestrians keep off the decks.
+
+At Fratton the railway runs in a cutting (`rail_cuttings` in `data/roads.json`):
+the map leaves a hole with a sloping floor and brick retaining walls, the rail builder
+lowers the track into it, and the bridges over it (Fratton Road, Holbrook Road) only
+hump a little, as they really do.
+
+## What's beside the road
+
+`data/roads.json` says what each kind of road has beside it, where OSM doesn't:
+pavements (OSM's `sidewalk` tags win where they exist), rough grass verges, steel crash
+barriers along the verge and down the central reservation, hard strips, and the lane
+width. The motorway, the A27 and the slip roads get verges and barriers rather than
+pavements; the dual carriageways out of town (the Eastern Road, Mile End Road,
+Southampton Road) get verges with their footways set back. The land locked inside a
+junction's slip roads is verge too. Carriageway widths come from OSM's `width` tag,
+else its `lanes`, else (for a terraced street) the gap between the houses either side.
+
+The numbers were checked against the real roads on Street View:
+`GOOGLE_MAPS_API_KEY=... python3 -I tools/pompey/road_survey.py path/to/osm OUT_DIR`
+takes a look every ~150 m along the big roads, at every road bridge, and at 100
+streets picked at random, and makes contact sheets. The images are Google's and stay
+local: never commit them.
 
 ![Under the Rudmore Flyover, and the M27/M275 junction](docs/flyovers.jpg)
 
@@ -224,10 +251,11 @@ The railway comes from the same OpenStreetMap extract as the map. Run
     python -I tools/rail/build_rail.py . path/to/*.osm
 
 to write `data/rail.json`: every running line, siding and crossover with its
-height (up on the viaduct to Harbour, humped over road bridges, flat on the
-ground elsewhere), the conductor-rail side, the platforms, footbridges, road
-bridges and the lineside fence. `scripts/railway.gd` builds the track, third
-rail, viaduct, bridges and fence from it, and `scripts/stations.gd` builds
+height (up on the viaduct to Harbour, down in the cutting under Fratton's
+bridges, flat on the ground elsewhere), the conductor-rail side, the platforms,
+footbridges and the lineside fence. The road bridges over the line are built with
+the map (above), so rebuild the map first. `scripts/railway.gd` builds the track,
+third rail, viaduct, footbridges and fence from it, and `scripts/stations.gd` builds
 Harbour, Portsmouth & Southsea, Fratton, Hilsea and Cosham: platforms with
 coping, tactile strips and yellow lines, canopies, footbridges and stairs, and
 walk-in booking halls with gatelines, ticket offices, machines, shops, toilets
