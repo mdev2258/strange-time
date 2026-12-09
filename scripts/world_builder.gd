@@ -200,6 +200,7 @@ func _map_materials() -> Dictionary:
         "beach": shingle,
         "pier": planks,
         "seawall": _weathered(Color(0.55, 0.55, 0.53), TEX_RENDER, 1.0, 1.0),
+        "concrete": _weathered(Color(0.6, 0.6, 0.58), TEX_RENDER, 0.95, 1.0),     # flyovers and their ramps
         "walls": walls,
         "modern": modern,
         "roof": roof,
@@ -380,7 +381,7 @@ func _street_lamps() -> void:
     post_shape.height = 5.2
     var heads := PackedVector3Array()
     for l in PompeyMap.data["lamps"]:
-        var p := Vector3(l[0], _pave_h, l[1])
+        var p := Vector3(l[0], float(l[4]) if l.size() > 4 else _pave_h, l[1])   # [4]: up on a deck
         var toward := Vector3(l[2], 0.0, l[3])
         var rot := atan2(toward.x, toward.z)
         var cs := CollisionShape3D.new()

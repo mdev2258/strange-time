@@ -224,7 +224,7 @@ func _advance() -> void:
     var node := PompeyMap.other_end(_edge, _from)
     var options: Array = []
     for idx in PompeyMap.adjacency[node]:
-        if idx != _edge and not String(PompeyMap.edges[idx][3]) in AVOID:
+        if idx != _edge and not String(PompeyMap.edges[idx][3]) in AVOID and not PompeyMap.is_raised(idx):
             options.append(idx)
     var next: int = _edge if options.is_empty() else options[_rng.randi() % options.size()]
     if next == _edge:

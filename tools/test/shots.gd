@@ -39,6 +39,13 @@ const SHOTS := [
     ["gardens_copnor_up", 50.80270, -1.06385, 273.6, 5.0, -6.0, -0.4, "free"],
     ["gardens_close", 50.80270, -1.06385, 75.0, 1.7, 24.0, -0.1, "free"],
     ["gardens_close2", 50.80270, -1.06385, 85.0, 1.7, 34.0, -0.15, "free"],
+    # The motorway up on its decks: the Rudmore Flyover, Tipner, the M27 junction.
+    ["flyover_rudmore_under", 50.81341, -1.08568, 312.4, 1.7, 0.0, 0.12, "free"],
+    ["flyover_rudmore_on", 50.8146, -1.08684, 157.6, 8.4, 0.0, -0.02, "free"],
+    ["flyover_rudmore_air", 50.81451, -1.08428, 235.8, 35, 0.0, -0.35, "free"],
+    ["flyover_tipner_air", 50.8232, -1.09111, 315.0, 40, 0.0, -0.4, "free"],
+    ["flyover_m27_air", 50.83938, -1.08286, 222.3, 50, 0.0, -0.45, "free"],
+    ["flyover_m275_ramp", 50.81762, -1.09068, 142.3, 1.5, 0.0, 0.0, "free"],
 ]
 
 var main: Node
