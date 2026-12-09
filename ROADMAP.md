@@ -57,8 +57,8 @@ Everything lives in [unreal/](unreal/README.md); its README has the setup steps.
       cuts an area out in Unreal's units (schema: `unreal/Data/README.md`). Walmer Road is exported.
 - [x] **On Max's PC:** UE 5.8 + VS 2026 installed; `check.ps1` compiled first time, built the level
       and benched it.
-- [ ] Claude Code running on the PC (or the PC's folder offered to cloud sessions).
-- [ ] Diversion set up for `unreal/Content`.
+- [x] Claude Code running on the PC.
+- [x] Diversion set up for `unreal/Content` (repo `strange-time-content`).
 
 **Baseline** (`unreal/Perf/m1-bench.json`): the empty greybox street at native 1080p runs at
 108 fps average, 66 fps 1% low, **8.8 ms GPU**. That's over half the 16.7 ms budget spent
@@ -72,6 +72,13 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 - [ ] PCG graph: OSM footprints → terraced houses from a modular Nanite kit (bays, sills,
       lintels, doors, chimneys, gutters, the clutter: dishes, alarm boxes, wheelie bins).
       Housing style from `data/housing_zones.json`.
+  - [x] Data → Nanite meshes, with nothing hand-placed: `Scripts/make_area.ps1` builds
+        `/Game/Maps/WalmerRoad` (759 buildings, roads, pavements, kerbs; pitched roofs and
+        chimneys where the outline is a plain rectangle). 8.4 ms GPU, no dearer than the empty
+        M1 street (`unreal/Perf/m2-shells.json`).
+  - [ ] Cut terrace rows into houses (one OSM outline is often a whole 80 m row), each with
+        its own pitched roof and chimneys.
+  - [ ] Facades with real openings from the kit (`tools/kit`): sashes, doors, bays, sills.
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,

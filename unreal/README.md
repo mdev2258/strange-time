@@ -15,8 +15,10 @@ Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
 Python/                    # editor scripts (run inside Unreal)
   make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
+  make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad) from the map data
 Scripts/                   # PowerShell, run from this folder
   check.ps1                # build + make the bench level + bench it: the one command
+  make_area.ps1            # map data -> meshes -> level, for an area (default walmer_road)
   build.ps1 / make_level.ps1 / bench.ps1
 Data/                      # map data cut from the island for PCG (tools/ue/export_area.py)
 Content/                   # PRIVATE: not in this repo, it's in Diversion (see below)
@@ -65,7 +67,21 @@ what stutter feels like), frame and GPU times (avg / p50 / p99) and the share of
 made 60. The GPU time is what Lumen and Nanite cost; if the frame time is much higher than the
 GPU time, the CPU is the bottleneck. Every milestone's perf check is this script.
 
+`-View X,Y,Z,Pitch,Yaw` (cm, degrees) puts the camera somewhere other than the level's
+PlayerStart: for overviews, and for matching a Street View photo's spot.
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
 flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](Data/README.md).
+
+`.\Scripts\make_area.ps1 -Area walmer_road` turns that into the level `/Game/Maps/WalmerRoad`:
+
+1. `../tools/ue/build_area.py` (plain Python, needs `pip install shapely numpy`) works out
+   the geometry: roads, pavements and kerbs, every building's walls, roofs (pitched along the
+   street, or flat behind a parapet) and chimneys, in 50 m cells. It writes
+   `Saved/Area/walmer_road.mesh.json`.
+2. `Python/make_area_level.py`, in the editor, hands that to the C++ `UAreaMeshLibrary`, which
+   makes one Nanite mesh per cell in `/Game/Area/walmer_road`, then builds the level round them.
+
+Nothing in the level is placed by hand: delete it and the script makes it again from the data.

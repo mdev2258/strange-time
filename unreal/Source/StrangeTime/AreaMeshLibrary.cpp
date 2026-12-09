@@ -1,0 +1,134 @@
+#include "AreaMeshLibrary.h"
+
+#include "StrangeTime.h"
+#include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "MeshDescription.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "StaticMeshAttributes.h"
+#include "UObject/Package.h"
+
+#if WITH_EDITOR
+#include "AssetRegistry/AssetRegistryModule.h"
+#endif
+
+TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, const FString& PackageFolder,
+	const FString& MaterialFolder)
+{
+	TArray<UStaticMesh*> Meshes;
+#if WITH_EDITOR
+	FString Text;
+	TSharedPtr<FJsonObject> Root;
+	if (!FFileHelper::LoadFileToString(Text, *JsonPath)
+		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		UE_LOG(LogStrangeTime, Error, TEXT("Area: couldn't read %s"), *JsonPath);
+		return Meshes;
+	}
+
+	for (const TSharedPtr<FJsonValue>& CellValue : Root->GetArrayField(TEXT("cells")))
+	{
+		const TSharedPtr<FJsonObject> Cell = CellValue->AsObject();
+		const FString Name = Cell->GetStringField(TEXT("name"));
+
+		FMeshDescription Desc;
+		FStaticMeshAttributes Attributes(Desc);
+		Attributes.Register();
+		TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
+		TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
+		TVertexInstanceAttributesRef<FVector2f> UVs = Attributes.GetVertexInstanceUVs();
+		TPolygonGroupAttributesRef<FName> SlotNames = Attributes.GetPolygonGroupMaterialSlotNames();
+
+		// Weld by position, so Nanite sees one connected surface; normals and UVs stay per corner.
+		TMap<FVector3f, FVertexID> Welded;
+		TArray<FStaticMaterial> Materials;
+
+		for (const TSharedPtr<FJsonValue>& SectionValue : Cell->GetArrayField(TEXT("sections")))
+		{
+			const TSharedPtr<FJsonObject> Section = SectionValue->AsObject();
+			const FString Mat = Section->GetStringField(TEXT("mat"));
+			const TArray<TSharedPtr<FJsonValue>>& Pos = Section->GetArrayField(TEXT("pos"));
+			const TArray<TSharedPtr<FJsonValue>>& Nrm = Section->GetArrayField(TEXT("nrm"));
+			const TArray<TSharedPtr<FJsonValue>>& Uv = Section->GetArrayField(TEXT("uv"));
+			const TArray<TSharedPtr<FJsonValue>>& Idx = Section->GetArrayField(TEXT("idx"));
+
+			const FPolygonGroupID Group = Desc.CreatePolygonGroup();
+			SlotNames[Group] = FName(*Mat);
+			UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr,
+				*(MaterialFolder / (TEXT("M_") + Mat)), nullptr, LOAD_NoWarn);
+			if (!Material)
+			{
+				UE_LOG(LogStrangeTime, Warning, TEXT("Area: no material M_%s in %s"), *Mat, *MaterialFolder);
+			}
+			Materials.Add(FStaticMaterial(Material, FName(*Mat), FName(*Mat)));
+
+			const int32 NumVerts = Pos.Num() / 3;
+			TArray<FVertexInstanceID> Corners;
+			TArray<FVector3f> CornerPos;
+			Corners.SetNum(NumVerts);
+			CornerPos.SetNum(NumVerts);
+			for (int32 i = 0; i < NumVerts; ++i)
+			{
+				const FVector3f P(Pos[3 * i]->AsNumber(), Pos[3 * i + 1]->AsNumber(), Pos[3 * i + 2]->AsNumber());
+				FVertexID* Found = Welded.Find(P);
+				const FVertexID Vertex = Found ? *Found : Welded.Add(P, Desc.CreateVertex());
+				Positions[Vertex] = P;
+				const FVertexInstanceID Corner = Desc.CreateVertexInstance(Vertex);
+				Normals[Corner] = FVector3f(Nrm[3 * i]->AsNumber(), Nrm[3 * i + 1]->AsNumber(), Nrm[3 * i + 2]->AsNumber());
+				UVs.Set(Corner, 0, FVector2f(Uv[2 * i]->AsNumber(), Uv[2 * i + 1]->AsNumber()));
+				Corners[i] = Corner;
+				CornerPos[i] = P;
+			}
+
+			// The Python side doesn't care about winding: turn each triangle to face its normal.
+			// Unreal's front face has the normal (C - A) x (B - A) (see MeshDescription.cpp).
+			for (int32 t = 0; t + 2 < Idx.Num(); t += 3)
+			{
+				int32 A = static_cast<int32>(Idx[t]->AsNumber());
+				int32 B = static_cast<int32>(Idx[t + 1]->AsNumber());
+				int32 C = static_cast<int32>(Idx[t + 2]->AsNumber());
+				const FVector3f Face = FVector3f::CrossProduct(CornerPos[C] - CornerPos[A], CornerPos[B] - CornerPos[A]);
+				if (Face.SizeSquared() < 1e-6f)
+				{
+					continue;
+				}
+				if (FVector3f::DotProduct(Face, Normals[Corners[A]]) < 0.f)
+				{
+					Swap(B, C);
+				}
+				Desc.CreateTriangle(Group, {Corners[A], Corners[B], Corners[C]});
+			}
+		}
+
+		UPackage* Package = CreatePackage(*(PackageFolder / Name));
+		// A rebuild: the old mesh (deleted by the caller) can still be in memory under this name.
+		if (UStaticMesh* Old = FindObject<UStaticMesh>(Package, *Name))
+		{
+			Old->ClearFlags(RF_Public | RF_Standalone);
+			Old->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+		}
+		UStaticMesh* Mesh = NewObject<UStaticMesh>(Package, FName(*Name), RF_Public | RF_Standalone);
+		Mesh->SetStaticMaterials(Materials);
+		FStaticMeshSourceModel& Source = Mesh->AddSourceModel();
+		Source.BuildSettings.bRecomputeNormals = false;
+		Source.BuildSettings.bRecomputeTangents = true;
+		Source.BuildSettings.bGenerateLightmapUVs = false;     // Lumen: no lightmaps
+		Mesh->CreateMeshDescription(0, MoveTemp(Desc));
+		Mesh->CommitMeshDescription(0);
+		FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
+		Nanite.bEnabled = true;
+		Mesh->SetNaniteSettings(Nanite);
+		Mesh->Build(true);
+		Mesh->PostEditChange();
+		Mesh->MarkPackageDirty();
+		FAssetRegistryModule::AssetCreated(Mesh);
+		Meshes.Add(Mesh);
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("Area: built %d meshes from %s"), Meshes.Num(), *JsonPath);
+#endif
+	return Meshes;
+}

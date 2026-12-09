@@ -4,6 +4,8 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -53,6 +55,21 @@ void UBenchSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		OutDir = FPaths::ProjectSavedDir() / TEXT("Bench");
 	}
 	FPaths::NormalizeDirectoryName(OutDir);
+	FString ViewArg;
+	if (FParse::Value(FCommandLine::Get(), TEXT("BenchView="), ViewArg, false))
+	{
+		TArray<FString> Parts;
+		ViewArg.ParseIntoArray(Parts, TEXT(","));
+		for (const FString& Part : Parts)
+		{
+			View.Add(FCString::Atod(*Part));
+		}
+		if (View.Num() != 5)
+		{
+			UE_LOG(LogStrangeTime, Error, TEXT("Bench: -BenchView wants X,Y,Z,Pitch,Yaw, got '%s'"), *ViewArg);
+			View.Reset();
+		}
+	}
 
 	UE_LOG(LogStrangeTime, Display, TEXT("Bench: %.0f s warmup, %.0f s recording, output to %s"),
 		WarmupSeconds, BenchSeconds, *OutDir);
@@ -69,6 +86,7 @@ void UBenchSubsystem::Deinitialize()
 bool UBenchSubsystem::Tick(float DeltaTime)
 {
 	Elapsed += DeltaTime;
+	ApplyView();
 
 	if (Elapsed < WarmupSeconds)
 	{
@@ -98,6 +116,24 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 	WriteReport();
 	FPlatformMisc::RequestExit(false, TEXT("BenchSubsystem"));
 	return false;
+}
+
+void UBenchSubsystem::ApplyView()
+{
+	// Every frame, so nothing can drift. With no pawn, the controller itself is the camera.
+	APlayerController* PC = View.Num() == 5 && GetGameInstance() ? GetGameInstance()->GetFirstLocalPlayerController() : nullptr;
+	if (!PC)
+	{
+		return;
+	}
+	AActor* Camera = PC->GetPawnOrSpectator() ? static_cast<AActor*>(PC->GetPawnOrSpectator()) : PC;
+	Camera->SetActorLocation(FVector(View[0], View[1], View[2]));
+	PC->SetControlRotation(FRotator(View[3], View[4], 0.0));
+	if (!bViewLogged)
+	{
+		bViewLogged = true;
+		UE_LOG(LogStrangeTime, Display, TEXT("Bench: camera (%s) moved to the -BenchView"), *Camera->GetName());
+	}
 }
 
 void UBenchSubsystem::WriteReport() const

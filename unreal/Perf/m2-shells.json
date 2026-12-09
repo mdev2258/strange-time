@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-09",
+  "scene": "WalmerRoad: 759 buildings as Nanite shells (walls, pitched or flat roofs, chimneys), roads, pavements, kerbs, all made from Data/walmer_road.json; flat colours; the bench's lighting (sky atmosphere, volumetric clouds, fog, Lumen, VSM, TSR at native 1080p); camera on the Walmer Road pavement",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "frames": 2213,
+  "avg_fps": 110.7,
+  "low_1pct_fps": 79.6,
+  "frame_ms": {"avg": 9.04, "p50": 8.81, "p99": 12.56, "max": 16.26},
+  "gpu_ms": {"avg": 8.40, "p50": 8.15, "p99": 11.16},
+  "pct_frames_at_60": 100.0
+}
