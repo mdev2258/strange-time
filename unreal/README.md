@@ -78,8 +78,10 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
 `.\Scripts\make_area.ps1 -Area walmer_road` turns that into the level `/Game/Maps/WalmerRoad`:
 
 1. `../tools/ue/build_area.py` (plain Python, needs `pip install shapely numpy`) works out
-   the geometry: roads, pavements and kerbs, every building's walls, roofs (pitched along the
-   street, or flat behind a parapet) and chimneys, in 50 m cells. It writes
+   the geometry: roads, pavements and kerbs, every building's walls, roofs and chimneys, in
+   50 m cells. Terrace rows (often one OSM outline for a whole street's worth) are cut into
+   houses a style's width apart (`UNIT` in `tools/pompey/kit_place.py`), each with its own
+   pitched roof and stacks on the party walls; other buildings get a flat roof behind a parapet. It writes
    `Saved/Area/walmer_road.mesh.json`.
 2. `Python/make_area_level.py`, in the editor, hands that to the C++ `UAreaMeshLibrary`, which
    makes one Nanite mesh per cell in `/Game/Area/walmer_road`, then builds the level round them.

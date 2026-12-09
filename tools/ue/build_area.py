@@ -20,20 +20,25 @@ import argparse
 import json
 import math
 import os
+import sys
 import zlib
 from collections import defaultdict
 
 import shapely
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from shapely.geometry.polygon import orient
-from shapely.ops import unary_union
+from shapely.ops import split, unary_union
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools", "pompey"))
+from kit_place import UNIT  # noqa: E402  a house's width (m) by style, as in the Godot map
+
 CELL = 5000.0            # cm: a mesh (and later a World Partition cell) per 50 m square
 PAVE_W = 200.0           # pavement width either side of a road
 SINK = 30.0              # walls go this far below the ground, so slopes never show a gap
 EAVE_OVERHANG = 20.0
 CHIMNEY = (60.0, 110.0, 120.0)   # across the ridge, along it, above the ridge
+TERRACE_STYLES = {"flat_terrace", "bay_terrace", "old_town", "interwar"}   # rows cut into houses
 FLAT_KINDS = {"garage", "garages", "shed", "retail", "commercial", "industrial", "warehouse", "supermarket"}
 
 
@@ -148,11 +153,24 @@ def build_ground(m, area, buildings_geom):
             m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)
 
 
-def roof_frame(poly, walls, ring):
+def front_dir(ring, walls):
+    """The direction of the longest wall that faces a road, or None."""
+    best, d = 0.0, None
+    for i, w in enumerate(walls):
+        if w and w != "p":
+            a, b = ring[i], ring[(i + 1) % len(ring)]
+            L = math.dist(a, b)
+            if L > best:
+                best, d = L, ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    return d
+
+
+def roof_frame(poly, along_hint, min_fill=0.92):
     """For a near-rectangular footprint: the rectangle's centre, the unit vector along the ridge,
-    the one across it, and the half lengths. The ridge runs along the wall that faces a road."""
+    the one across it, and the half lengths. The ridge runs along whichever side of the rectangle
+    is nearest along_hint (a street-facing wall), or along the long side if there's no hint."""
     rect = poly.minimum_rotated_rectangle
-    if not isinstance(rect, Polygon) or poly.area / max(rect.area, 1e-6) < 0.92:
+    if not isinstance(rect, Polygon) or poly.area / max(rect.area, 1e-6) < min_fill:
         return None
     rc = list(rect.exterior.coords)[:4]
     e1 = (rc[1][0] - rc[0][0], rc[1][1] - rc[0][1])
@@ -161,60 +179,62 @@ def roof_frame(poly, walls, ring):
     if min(l1, l2) < 150.0 or min(l1, l2) > 1600.0 or max(l1, l2) > 8000.0:
         return None
     u1, u2 = (e1[0] / l1, e1[1] / l1), (e2[0] / l2, e2[1] / l2)
-    # The longest road-facing wall decides; otherwise the ridge runs along the long side.
-    best, along = 0.0, u1 if l1 >= l2 else u2
-    for i, w in enumerate(walls):
-        if w and w != "p":
-            a, b = ring[i], ring[(i + 1) % len(ring)]
-            L = math.dist(a, b)
-            if L > best:
-                best = L
-                d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
-                along = u1 if abs(d[0] * u1[0] + d[1] * u1[1]) >= abs(d[0] * u2[0] + d[1] * u2[1]) else u2
-    across = u2 if along == u1 else u1
-    ha = (l1 if along == u1 else l2) / 2.0
-    hb = (l2 if along == u1 else l1) / 2.0
+    if along_hint is None:
+        first = l1 >= l2
+    else:
+        d = along_hint
+        first = abs(d[0] * u1[0] + d[1] * u1[1]) >= abs(d[0] * u2[0] + d[1] * u2[1])
+    along, across = (u1, u2) if first else (u2, u1)
+    ha, hb = (l1 / 2.0, l2 / 2.0) if first else (l2 / 2.0, l1 / 2.0)
     c = rect.centroid
     return (c.x, c.y), along, across, ha, hb
 
 
-def build_house(m, b):
-    ring = [tuple(p) for p in b["ring"]]
-    poly = Polygon(ring)
-    if not poly.is_valid or poly.area < 1e4:
-        return
-    h = b["h_cm"]
-    cx, cy = poly.centroid.x, poly.centroid.y
-    cell = cell_of(cx, cy)
-    wall_mat = "brick" if b.get("brick", 1.0) >= 0.5 else "render"
-    ccw = poly.exterior.is_ccw      # as plain numbers: a ccw ring has its outside on the right
-
-    u = 0.0
-    for i, a in enumerate(ring):
-        c = ring[(i + 1) % len(ring)]
-        if math.dist(a, c) < 0.5:
+def split_row(poly, ring, walls, ccw, unit):
+    """Cut a terrace row into houses: one OSM outline is often a whole row. Every street-facing
+    wall is cut every `unit` (a house's width), straight back from the street. Returns
+    [(house, direction of its street wall or None)], or None if no wall faces a street."""
+    cuts, fronts = [], []
+    for i, w in enumerate(walls):
+        if not w or w == "p":
             continue
-        # Mesh.wall faces right of a->c.
-        if ccw:
-            m.wall(cell, wall_mat, a, c, -SINK, h, u)
-        else:
-            m.wall(cell, wall_mat, c, a, -SINK, h, u)
-        u += math.dist(a, c)
+        a, c = ring[i], ring[(i + 1) % len(ring)]
+        L = math.dist(a, c)
+        if L < unit * 0.75:
+            continue
+        d = ((c[0] - a[0]) / L, (c[1] - a[1]) / L)
+        inward = (-d[1], d[0]) if ccw else (d[1], -d[0])      # outward is on the right of a ccw ring
+        fronts.append((LineString([a, c]), d))
+        nh = max(1, round(L / unit))
+        for k in range(1, nh):
+            p = (a[0] + d[0] * L * k / nh, a[1] + d[1] * L * k / nh)
+            cuts.append(LineString([(p[0] - inward[0] * 100, p[1] - inward[1] * 100),
+                                    (p[0] + inward[0] * 3000, p[1] + inward[1] * 3000)]))
+    if not fronts:
+        return None
+    pieces = polys(split(poly, MultiLineString(cuts))) if cuts else [poly]
+    out = []
+    for q in pieces:
+        edge = q.boundary.buffer(2.0)
+        line, d = max(fronts, key=lambda f: f[0].intersection(edge).length)
+        out.append((q, d if line.intersection(edge).length > 50.0 else None))
+    return out
 
-    frame = None if b.get("kind") in FLAT_KINDS or b.get("shed") or h > 1400.0 else roof_frame(poly, b["walls"], ring)
-    if frame is None:
-        # Flat roof behind a parapet.
-        m.flat(cell, "roof_flat", poly, h)
-        if h > 400.0:
-            for a, c in ccw_edges(poly):
-                m.wall(cell, wall_mat, a, c, h, h + 55.0)    # outside face (ccw_edges: outside on the right)
-                m.wall(cell, wall_mat, c, a, h, h + 55.0)    # inside face
-            m.flat(cell, wall_mat, poly.exterior.buffer(12.0, 1, join_style=2).intersection(poly), h + 55.0)
-        return
 
+def flat_roof(m, cell, poly, h, wall_mat, parapet):
+    m.flat(cell, "roof_flat", poly, h)
+    if parapet and h > 400.0:
+        for a, c in ccw_edges(poly):
+            m.wall(cell, wall_mat, a, c, h, h + 55.0)    # outside face (ccw_edges: outside on the right)
+            m.wall(cell, wall_mat, c, a, h, h + 55.0)    # inside face
+        m.flat(cell, wall_mat, poly.exterior.buffer(12.0, 1, join_style=2).intersection(poly), h + 55.0)
+
+
+def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys):
+    """A gable roof over the frame's rectangle, ridge along it, with chimney stacks at the ends
+    (on the party walls). chimneys holds the stacks already built, so neighbours share one."""
     (rx, ry), ua, ub, ha, hb = frame
     hb_eave = hb + EAVE_OVERHANG
-    rise = min(max(hb * 0.7, 80.0), 350.0)
 
     def P(sa, sb, z):
         return (rx + ua[0] * sa + ub[0] * sb, ry + ua[1] * sa + ub[1] * sb, z)
@@ -235,23 +255,69 @@ def build_house(m, b):
         gn = (ua[0] * side, ua[1] * side, 0.0)
         m.tri_list(cell, wall_mat, g, [gn] * 3, [(0, -h / 100), (2 * hb / 100, -h / 100), (hb / 100, -(h + rise) / 100)],
                    [0, 1, 2])
-    # The gap between the wall tops and the fascia, under the overhang (the soffit).
-    for side in (-1.0, 1.0):
+        # The soffit: the gap under the overhang between the wall top and the fascia.
         m.quad(cell, "fascia", P(-ha, side * hb, h), P(ha, side * hb, h), P(ha, side * hb_eave, ze),
                P(-ha, side * hb_eave, ze), (0.0, 0.0, -1.0), [(0, 0), (1, 0), (1, 1), (0, 1)])
 
-    # Chimney stacks on the party walls at each end of the ridge.
+    # Chimney stacks on the party walls at each end of the ridge, centred on the wall.
     w, l, up = CHIMNEY
     for side in (-1.0, 1.0):
-        if h01("ch", b["id"], side) >= 0.75 or ha < 150.0:
+        if ha < 150.0:
             continue
-        sa = side * (ha - l / 2)
+        cx, cy, _ = P(side * ha, 0, 0)
+        key = (round(cx / 50.0), round(cy / 50.0))
+        if key in chimneys or h01("ch", seed, key) >= 0.75:
+            continue
+        chimneys.add(key)
         z0, z1 = h + rise - 80.0, h + rise + up
+        sa = side * ha
         corners = [P(sa - l / 2, -w / 2, 0), P(sa + l / 2, -w / 2, 0), P(sa + l / 2, w / 2, 0), P(sa - l / 2, w / 2, 0)]
         sq = Polygon([(p[0], p[1]) for p in corners])
         for a, c in ccw_edges(sq):
             m.wall(cell, "brick", a, c, z0, z1)
         m.flat(cell, "roof_flat", sq, z1)
+
+
+def build_house(m, b, chimneys):
+    ring = [tuple(p) for p in b["ring"]]
+    poly = Polygon(ring)
+    if not poly.is_valid or poly.area < 1e4:
+        return
+    h = b["h_cm"]
+    cell = cell_of(poly.centroid.x, poly.centroid.y)
+    wall_mat = "brick" if b.get("brick", 1.0) >= 0.5 else "render"
+    ccw = poly.exterior.is_ccw      # as plain numbers: a ccw ring has its outside on the right
+
+    u = 0.0
+    for i, a in enumerate(ring):
+        c = ring[(i + 1) % len(ring)]
+        if math.dist(a, c) < 0.5:
+            continue
+        # Mesh.wall faces right of a->c.
+        if ccw:
+            m.wall(cell, wall_mat, a, c, -SINK, h, u)
+        else:
+            m.wall(cell, wall_mat, c, a, -SINK, h, u)
+        u += math.dist(a, c)
+
+    if b.get("kind") in FLAT_KINDS or b.get("shed") or h > 1400.0:
+        flat_roof(m, cell, poly, h, wall_mat, True)
+        return
+    style = b.get("style")
+    rows = split_row(poly, ring, b["walls"], ccw, UNIT[style] * 100.0) if style in TERRACE_STYLES else None
+    if rows:
+        frames = [(q, roof_frame(q, d, 0.85)) for q, d in rows]
+    else:
+        frames = [(poly, roof_frame(poly, front_dir(ring, b["walls"])))]
+    # One pitch for the whole row, so the houses' ridges line up.
+    hbs = sorted(f[4] for _, f in frames if f)
+    rise = min(max(hbs[len(hbs) // 2] * 0.7, 80.0), 350.0) if hbs else 0.0
+    for q, f in frames:
+        qcell = cell_of(q.centroid.x, q.centroid.y)
+        if f is None:
+            flat_roof(m, qcell, q, h, wall_mat, not rows)
+        else:
+            pitched_roof(m, qcell, f, h, rise, wall_mat, b["id"], chimneys)
 
 
 def view_point(area):
@@ -279,9 +345,10 @@ def view_point(area):
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
+    chimneys = set()
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
-            build_house(m, b)
+            build_house(m, b, chimneys)
     build_ground(m, area, unary_union([p for p in houses if p.is_valid]))
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
