@@ -85,6 +85,9 @@ are text on screen and on the boards, with no voice.
    PNS, Fratton, Hilsea, Cosham). Layouts follow OSM; interiors are invented,
    and the PNS lift is for show (take the stairs).
 2. **Train models:** 450, 444 and 377, with real liveries and formations.
+   *Done:* cab and intermediate cars for each class, coupled into real
+   formations and parked at Harbour, PNS and Fratton. Shades are matched by eye
+   to photos; no lettering or unit numbers yet.
 3. **Moving:** timetabled trains on the track, boarding, the seated ride and skip,
    track collisions, synth audio.
 4. **Story:** fares and the inspector, hints, the Matchday rework, train blackouts,

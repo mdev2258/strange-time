@@ -22,6 +22,7 @@ const Props := preload("res://scripts/props.gd")
 const Landmarks := preload("res://scripts/landmarks.gd")
 const Railway := preload("res://scripts/railway.gd")
 const Stations := preload("res://scripts/stations.gd")
+const Trains := preload("res://scripts/trains.gd")
 const ModernShader := preload("res://shaders/modern.gdshader")
 const MapStreamer := preload("res://scripts/map_streamer.gd")
 
@@ -114,6 +115,7 @@ func build(parent: Node3D) -> Dictionary:
     railway.load_data()
     railway.build()
     Stations.new(self).build()
+    Trains.park_static(root, Railway.data)   # standing at platforms till the timetable runs them
     railway.scrub(PompeyMap.data)      # lamps, parked cars and trees off the track, ramps, platforms and halls
     _street_lamps()
     Props.new().build(root, PompeyMap.data, _weathered(Color(0.9, 0.85, 0.82), TEX_BRICK, 0.9, 0.9))

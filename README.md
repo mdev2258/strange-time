@@ -205,6 +205,24 @@ and waiting rooms. The station layouts follow OSM; the interiors are made up.
 
 ![Fratton from above, Harbour's concourse, Hilsea, Fratton's booking hall](docs/stations.jpg)
 
+## Rebuilding the trains
+
+The South Western Railway 450 and 444 Desiros and the Southern 377 Electrostar
+are built in headless Blender:
+
+    python -I tools/trains/make_trains.py .
+
+Each class is a cab car and an intermediate car (`assets/trains/gen/`), lofted
+from the real cross-section with the nose clamped under its side profile, and
+painted by face: window band, doors, yellow front, SWR's dark cab ends, roof.
+Bogies with wheelsets and shoe beams, underframe boxes, couplers, bellows and
+an interior you can see through the glass are bolted on. `scripts/trains.gd`
+couples them into the real formations (450 and 377 in fours, 444 in fives) and
+lays them on the track; for now one stands at Harbour, Portsmouth & Southsea
+and Fratton. `tools/test/train_preview.gd` shows them on their own.
+
+![A 444, a 450 at Portsmouth & Southsea, all three classes, inside a 450](docs/trains.jpg)
+
 ## Rebuilding the people
 
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit
