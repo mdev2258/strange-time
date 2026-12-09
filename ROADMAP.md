@@ -55,7 +55,7 @@ Everything lives in [unreal/](unreal/README.md); its README has the setup steps.
 - [x] Map data for PCG: `build_map.py` now also writes every building's outline, height,
       style and what each wall faces (`data/ue/buildings.json.gz`); `tools/ue/export_area.py`
       cuts an area out in Unreal's units (schema: `unreal/Data/README.md`). Walmer Road is exported.
-- [ ] **On Max's PC:** install UE 5.8 + Visual Studio + Diversion, run `check.ps1`, fix whatever
+- [ ] **On Max's PC:** install UE 5.8 + Visual Studio 2026 + Diversion, run `check.ps1`, fix whatever
       the first compile finds (nothing here has been compiled yet).
 - [ ] Claude Code running on the PC (or the PC's folder offered to cloud sessions).
 

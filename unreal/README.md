@@ -26,9 +26,10 @@ Content/                   # PRIVATE: not in this repo, it's in Diversion (see b
 
 1. **Unreal Engine 5.8** from the Epic Games Launcher. In its install options, tick
    *Editor symbols for debugging* (readable crash logs).
-2. **Visual Studio 2022** (Community is fine) with the workloads *Game development with C++*
-   and *Desktop development with C++*. The Unreal docs page "Setting Up Visual Studio" lists
-   the exact components for 5.8; the launcher also offers to install them.
+2. **Visual Studio 2026** (Community is fine): it's what Epic recommends for 5.8. Tick the
+   workloads *Game development with C++* and *Desktop development with C++*, and make sure the
+   **MSVC 14.50** toolset is in. Install just the one Visual Studio: with 2022 there too, the
+   build tools have been known to pick 2022 instead. (2022 17.14+ is still supported, as a fallback.)
 3. **Diversion** for `Content/` (diversion.dev): sign up, install the desktop app, create a
    repo called `strange-time-content`, and point its workspace at this folder's `Content\`.
    Content is private because Fab, Megascans and MetaHuman files can't be redistributed, and
