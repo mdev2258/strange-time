@@ -10,8 +10,8 @@ extends RefCounted
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 const UP := Vector3.UP
-const SEA_LEVEL := -0.55
-const SEA_FLOOR := -1.7
+const SEA_LEVEL := -2.0     # mid tide, 2 m below the prom (build_map.py SEA_LEVEL)
+const SEA_FLOOR := -4.5
 
 var wb          # world_builder.gd
 var root: Node3D
@@ -845,11 +845,14 @@ func _groyne(g: Array) -> void:
     for k in range(n):
         var t0 := float(k) / n
         var t1 := float(k + 1) / n
-        var top := lerpf(pave - 0.05, -1.0, (t0 + t1) * 0.5)
+        # [4], [5]: the top at the wall and at the sea end; boards run down into the shingle.
+        var y0 := float(g[4]) if g.size() > 5 else pave - 0.05
+        var y1 := float(g[5]) if g.size() > 5 else -1.0
+        var top := lerpf(y0, y1, (t0 + t1) * 0.5)
         var p := a + d * ((t0 + t1) * 0.5)
         var f := Transform3D(Basis(UP, rot), Vector3(p.x, 0.0, p.y))
-        _bx(f, Vector3(0, top - 0.6, 0), Vector3(0.22, 1.2, L / n + 0.02), wood, false, 0.0, false)
-        _bx(f, Vector3(0.2, top - 0.5, -L / n * 0.5), Vector3(0.26, 1.6, 0.26), wood, false, 0.0, false)
+        _bx(f, Vector3(0, top - 1.2, 0), Vector3(0.22, 2.4, L / n + 0.02), wood, false, 0.0, false)
+        _bx(f, Vector3(0.2, top - 1.1, -L / n * 0.5), Vector3(0.26, 2.8, 0.26), wood, false, 0.0, false)
 
 
 # ================================================================ the seafront

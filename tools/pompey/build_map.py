@@ -43,8 +43,16 @@ SQUASH = 1.0
 CHUNK = 400.0          # tile size: one streamed file each
 PAVE_H = 0.06          # kerb height: low enough to walk up without jumping
 PAVE_W = 1.8           # pavement kept clear of buildings beside each road
-SEA_WALL_DEPTH = 2.5
-BEACH_Y = -0.35
+SEA_WALL_DEPTH = 4.0   # the sea wall's face goes down past the sea (SEA_LEVEL) to the seabed
+SEA_LEVEL = -2.0       # mid tide, two metres below the prom (world_builder.gd/landmarks.gd match)
+# The beach, by distance d (m) out from the sea wall: shingle banked against the wall, a
+# berm, then a steep shingle face down into the sea, flattening off underwater.
+BEACH_WALL_Y = -0.9    # shingle at the foot of the wall
+BEACH_BERM_Y = -0.7    # the top of the berm...
+BEACH_BERM_D = 6.0     # ...this far out
+BEACH_GRADE = 1.0 / 8.0
+BEACH_BOTTOM = -3.8
+BEACH_CELL = 4.0       # grid the sloped part's cut into
 
 ROAD_W = {
     "motorway": 10.0, "trunk": 9.0, "primary": 8.5, "secondary": 7.5, "tertiary": 7.0,
@@ -274,6 +282,83 @@ def add_bank(mesh, sf, corridor, cell=3.0):
             mesh.add("seawall", pos, n3, uv0, fix_winding(pos, np.array([0, 1, 2, 0, 2, 3]), n3))
             n_wall += 1
     print(f"castle bank: {area.area / 1e4:.2f} ha, {n_tri} triangles, {n_wall} wall quads, top {top:.1f} m")
+
+
+def beach_y(d):
+    """Height of the beach (numpy array of distances out from the sea wall)."""
+    d = np.asarray(d, float)
+    k = np.clip(d / BEACH_BERM_D, 0.0, 1.0)
+    up = BEACH_WALL_Y + (BEACH_BERM_Y - BEACH_WALL_Y) * k * (2.0 - k)
+    down = BEACH_BERM_Y - np.maximum(d - BEACH_BERM_D, 0.0) * BEACH_GRADE
+    y = np.where(d < BEACH_BERM_D, up, down)
+    return np.maximum(y, BEACH_BOTTOM)
+
+
+BEACH_SLOPE_D = BEACH_BERM_D + (BEACH_BERM_Y - BEACH_BOTTOM) / BEACH_GRADE   # where it reaches the bottom
+
+
+def add_beach(mesh, beach, wall_lines, cell=BEACH_CELL):
+    """The beach in one chunk: sloped near the wall, flat on the seabed beyond. Wet
+    (darker, through vertex colour) round the waterline."""
+    if beach.is_empty:
+        return
+    near = beach.intersection(wall_lines.buffer(BEACH_SLOPE_D)) if not wall_lines.is_empty else Polygon()
+    far = beach.difference(near) if not near.is_empty else beach
+    for p in polys_of(far.buffer(0)):
+        if p.area > 0.05:
+            add_flat(mesh, "beach", p, BEACH_BOTTOM)
+    if near.is_empty:
+        return
+    x0, z0, x1, z1 = near.bounds
+    xs = np.arange(math.floor(x0 / cell) * cell, x1, cell)
+    zs = np.arange(math.floor(z0 / cell) * cell, z1, cell)
+    if not len(xs) or not len(zs):
+        return
+    gx, gz = np.meshgrid(xs, zs)
+    boxes = shapely.box(gx.ravel(), gz.ravel(), gx.ravel() + cell, gz.ravel() + cell)
+    near = shapely.segmentize(near.buffer(0), cell)
+    shapely.prepare(near)
+    boxes = boxes[shapely.intersects(near, boxes)]
+    pieces = shapely.intersection(near, boxes)
+    P, N, U, C, I, base = [], [], [], [], [], 0
+    for g in pieces:
+        for q in polys_of(g):
+            if q.area < 0.01:
+                continue
+            q = shapely.geometry.polygon.orient(q, 1.0)
+            rings = [np.asarray(q.exterior.coords[:-1], np.float64)]
+            rings += [np.asarray(r.coords[:-1], np.float64) for r in q.interiors]
+            rings = [r for r in rings if len(r) >= 3]
+            if not rings:
+                continue
+            v = np.concatenate(rings)
+            ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+            idx = earcut.triangulate_float64(v, ends).astype(np.int64)
+            if len(idx) == 0:
+                continue
+            P.append(v)
+            I.append(idx + base)
+            base += len(v)
+    if not P:
+        return
+    v = np.concatenate(P)
+    idx = np.concatenate(I)
+    d = shapely.distance(shapely.points(v[:, 0], v[:, 1]), wall_lines)
+    y = beach_y(d)
+    pos = np.column_stack([v[:, 0], y, v[:, 1]])
+    t = idx.reshape(-1, 3)
+    fn = np.cross(pos[t[:, 2]] - pos[t[:, 0]], pos[t[:, 1]] - pos[t[:, 0]])
+    fn[fn[:, 1] < 0] *= -1
+    nrm = np.zeros_like(pos)
+    for k in range(3):
+        np.add.at(nrm, t[:, k], fn)
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+    # Wet shingle: dark from just above the waterline down.
+    wet = np.clip((SEA_LEVEL + 0.6 - y) / 0.5, 0.0, 1.0)
+    shade = 1.0 - 0.42 * wet
+    col = np.column_stack([shade, shade, shade * 0.97, np.ones_like(shade)])
+    idx = fix_winding(pos, idx, nrm)
+    mesh.add("beach", pos, nrm, v.copy(), idx, col=col)
 
 
 def add_wall_strip(mesh, material, a, b, y0, y1, normal, uv1=None, col=None):
@@ -795,7 +880,7 @@ def main():
 
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
-              ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H),
+              ("beach", beach_land.difference(road_surface), PAVE_H),
               ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H),
               ("prom", sf_prom, PAVE_H)]
     t0 = time.time()
@@ -808,6 +893,11 @@ def main():
                 for p in polys_of(clip(geom, cb)):
                     if p.area > 0.05:
                         add_flat(get(ground, (ix, iz)), mat, p, y)
+            if not beach.is_empty:
+                bb = clip(beach, cb)
+                if not bb.is_empty:
+                    walls_here = land_all.boundary.intersection(cb.buffer(BEACH_SLOPE_D + 5.0))
+                    add_beach(get(ground, (ix, iz)), bb, walls_here)
 
     print(f"ground layers {time.time() - t0:.0f} s")
     # Kerbs: the edge of the road surface, facing into the road.
@@ -1556,8 +1646,10 @@ def main():
                         while d < 45.0 and beach_prep.contains(Point(pt.x + nx2 * d, pt.y + nz2 * d)):
                             d += 2.0
                         if d > 10.0:
+                            # [4], [5]: the top at the wall end and the sea end, standing proud of the shingle
                             groynes.append([round(pt.x, 2), round(pt.y, 2), round(pt.x + nx2 * (d + 6.0), 2),
-                                            round(pt.y + nz2 * (d + 6.0), 2)])
+                                            round(pt.y + nz2 * (d + 6.0), 2), round(float(beach_y(0.0)) + 0.9, 2),
+                                            round(max(float(beach_y(d + 6.0)), SEA_LEVEL - 0.6) + 0.5, 2)])
                         break
                 s_ += 70.0
     print(f"{len(groynes)} groynes")
