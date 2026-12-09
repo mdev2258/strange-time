@@ -11,7 +11,8 @@
  * Launch the game with -BenchSeconds=N and it waits -BenchWarmup seconds (default 5,
  * for shaders and streaming to settle), records every frame's time and GPU time for N
  * seconds, takes a screenshot, writes report.json next to it and quits. Output goes to
- * -BenchOut=<dir>, or Saved/Bench if that's not given. Without -BenchSeconds it does nothing.
+ * -BenchOut=<dir>, or Saved/Bench if that's not given. -BenchView=X,Y,Z,Pitch,Yaw (cm, degrees)
+ * puts the camera there instead of at the PlayerStart. Without -BenchSeconds it does nothing.
  *
  * Scripts/bench.ps1 runs it.
  */
@@ -28,6 +29,7 @@ public:
 private:
 	bool Tick(float DeltaTime);
 	void WriteReport() const;
+	void ApplyView();
 
 	FTSTicker::FDelegateHandle TickHandle;
 	FString OutDir;
@@ -38,4 +40,6 @@ private:
 	TArray<float> GpuMs;
 	bool bShotRequested = false;
 	int32 FramesSinceShot = 0;
+	TArray<double> View;          // X, Y, Z, Pitch, Yaw, or empty
+	bool bViewLogged = false;
 };
