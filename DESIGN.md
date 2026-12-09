@@ -95,17 +95,18 @@ The name is a Fight Club reference. The game is not about time.
 - Stay out of their sight for 12 s to drop a level.
 - No police cars chasing you yet. Driving AI is its own job.
 
-## Slice story beats
-The slice is being reworked so Neil starts alone and meets Kane outside The Anchor.
-Kane then follows him round as a buddy for Act 1. The full mission list is in
-[STORY.md](STORY.md). The current build still plays the old version: Neil at home,
-Kane collects from Dave and nicks a car, then Neil finds his car gone. That moves to
-Act 2 (mission 16).
+## Story
+Neil starts alone and meets Kane outside The Anchor; Kane follows him round as a buddy
+for Act 1. All 25 missions are in, listed in [STORY.md](STORY.md).
 
 ## Team
 Max + Claude.
 
-## Next up (after the slice plays well)
+## Next up
+
+The Godot version is frozen at v1.0. What follows is folded into the Unreal 5 rebuild
+([ROADMAP.md](ROADMAP.md)).
+
 - Tune car handling and the camera once you've actually played it.
 - Proper character models and animation (Mixamo-style rig).
 - Police cars that chase you, and traffic.

@@ -12,13 +12,28 @@ whole story from [STORY.md](STORY.md): 25 missions over four acts, a finale with
 endings, and five repeatable odd jobs (yellow blips are story, blue are jobs).
 Progress saves itself after every mission.
 
-## Running it
+> **This Godot version is frozen at v1.0.** It plays start to finish, and only game-breaking
+> bugs get fixed now. New work goes into the Unreal 5 rebuild: see [ROADMAP.md](ROADMAP.md) and [unreal/](unreal/README.md).
+
+## Playing it
+
+Download the Windows or Linux zip from the
+[v1.0 release](https://github.com/mdev2258/strange-time/releases/tag/v1.0), unzip it and run
+`strange-time.exe` (or `strange-time.x86_64`). Keep the `.pck` file next to it. Put your own
+`.mp3`/`.ogg` files in the `music` folder beside it for the car radio.
+
+## Running it from source
 
 1. Install **Godot 4.3 or newer** (the standard build, not .NET): <https://godotengine.org/download>
    and **Git LFS** (<https://git-lfs.com>; run `git lfs install` once). The map tiles live
    in LFS: if you've already cloned without it, run `git lfs pull` in this folder.
 2. Open Godot, then go to **Import** and pick this folder's `project.godot`.
 3. Press **F5**.
+
+v1.0 was tested and packaged with Godot 4.7. To build the zips yourself, install the
+export templates and run `godot --headless --export-release "Windows" export/windows/strange-time.exe`
+(or `"Linux"`). The presets in `export_presets.cfg` pack the map tiles, kit and JSON the game reads
+straight off disk; a plain export leaves them out and the island doesn't load.
 
 It's mostly built in code: Poly Haven textures, MakeHuman people, a kaytomasu car plus six generated ones, wet roads with puddle
 reflections, volumetric fog round the street lamps, and a lot of drizzle. Every sound and the

@@ -1,0 +1,71 @@
+# strange-time in Unreal Engine 5
+
+The Unreal rebuild ([ROADMAP.md](../ROADMAP.md)). The Godot game in the folder above is
+frozen at v1.0; the Python map tools in `../tools` are shared by both.
+
+**Unreal Engine 5.8**, C++ (no game logic in Blueprints: they're binary, so Claude can't read
+or edit them). Axes everywhere: **X east, Y south, Z up, centimetres.**
+
+## What's where
+
+```
+StrangeTime.uproject
+Config/                    # engine and game settings (Lumen, virtual shadows, TSR, DX12)
+Source/StrangeTime/        # the C++ module
+  BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
+Python/                    # editor scripts (run inside Unreal)
+  make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
+Scripts/                   # PowerShell, run from this folder
+  check.ps1                # build + make the bench level + bench it: the one command
+  build.ps1 / make_level.ps1 / bench.ps1
+Data/                      # map data cut from the island for PCG (tools/ue/export_area.py)
+Content/                   # PRIVATE: not in this repo, it's in Diversion (see below)
+```
+
+## Setting up (once, on your PC)
+
+1. **Unreal Engine 5.8** from the Epic Games Launcher. In its install options, tick
+   *Editor symbols for debugging* (readable crash logs).
+2. **Visual Studio 2026** (Community is fine): it's what Epic recommends for 5.8. Tick the
+   workloads *Game development with C++* and *Desktop development with C++*, and make sure the
+   **MSVC 14.50** toolset is in. Install just the one Visual Studio: with 2022 there too, the
+   build tools have been known to pick 2022 instead. (2022 17.14+ is still supported, as a fallback.)
+3. **Diversion** for `Content/` (diversion.dev): sign up, install the desktop app, create a
+   repo called `strange-time-content`, and point its workspace at this folder's `Content\`.
+   Content is private because Fab, Megascans and MetaHuman files can't be redistributed, and
+   GitHub's copy of this project is public. (`.gitignore` keeps every `.uasset` and `.umap`
+   out of git as a safety net.)
+4. **Claude Code on the PC**, in this repo, so it can build and run the bench itself. Either
+   install it there, or allow cloud sessions in the Claude desktop app's Remote Control
+   settings: your PC is listed there but doesn't offer folders to cloud sessions yet.
+5. In PowerShell, from this folder:
+
+   ```powershell
+   .\Scripts\check.ps1
+   ```
+
+   If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+   once. If Unreal isn't in `C:\Program Files\Epic Games\UE_5.8`, add `-Engine 'D:\wherever\UE_5.8'`
+   or set `UE_ROOT`.
+
+   That compiles the C++, builds the bench level, runs it for 20 seconds at 1080p and prints
+   the report, with a screenshot in `Bench\`. **That's M1 done.**
+
+The C++ and the scripts were written without an Unreal install to test them on, so the first
+build may need a fix or two. That's the first job for Claude Code on the PC.
+
+## The bench
+
+```powershell
+.\Scripts\bench.ps1 -Map /Game/Maps/Bench -Seconds 20 -Res 1920x1080
+```
+
+`report.json` has the average fps, the 1% low (the fps of the slowest 1% of frames, which is
+what stutter feels like), frame and GPU times (avg / p50 / p99) and the share of frames that
+made 60. The GPU time is what Lumen and Nanite cost; if the frame time is much higher than the
+GPU time, the CPU is the bottleneck. Every milestone's perf check is this script.
+
+## Map data
+
+`python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
+flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](Data/README.md).

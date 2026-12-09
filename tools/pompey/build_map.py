@@ -16,6 +16,7 @@ Map data (c) OpenStreetMap contributors, ODbL.
 """
 import glob
 import hashlib
+import gzip
 import json
 import math
 import time
@@ -511,6 +512,45 @@ def draw_minimap(path, bounds, layers, land_colour):
 
 
 # ---------------------------------------------------------------- the build
+
+def ue_building(t, p, src, kind, style, hgt, levels, osm_given, brick, seed, made_up, gunwharf, shed,
+                party_wall, facing_road):
+    """One building for the Unreal rebuild: outline, height, style, and what each wall faces.
+
+    Each wall (ring[i] to ring[i + 1]) gets "p" for a party wall (another building right behind it),
+    the type of road it fronts ("primary", "residential"...), or "" for a side or back wall.
+    The ring is counter-clockwise in x/z, closed implicitly."""
+    ring = list(p.exterior.coords)[:-1]
+    walls = []
+    for i, a in enumerate(ring):
+        b = ring[(i + 1) % len(ring)]
+        L = math.dist(a, b)
+        if L < 0.05:
+            walls.append("")
+            continue
+        n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
+        if L > 0.3 and party_wall(a, b, n):
+            walls.append("p")
+            continue
+        road = facing_road(a, b, n) if L > 2.0 else None
+        walls.append(road["t"] if road is not None else "")
+    rec = {"id": src, "kind": kind, "style": style, "h": round(hgt, 2), "brick": brick, "seed": seed,
+           "ring": [[round(x, 2), round(z, 2)] for x, z in ring], "walls": walls}
+    if levels is not None:
+        rec["levels"] = levels
+    if osm_given:
+        rec["osm_height"] = True
+    if made_up:
+        rec["made_up"] = True
+    if gunwharf:
+        rec["gunwharf"] = True
+    if shed:
+        rec["shed"] = True
+    for k in ("name", "shop", "amenity", "addr:street", "addr:housenumber"):
+        if k in t:
+            rec[k.replace("addr:", "")] = t[k]
+    return rec
+
 
 def main():
     out_dir = sys.argv[1]
@@ -1426,6 +1466,7 @@ def main():
         pt = Point((a[0] + b[0]) / 2 + n[0] * 0.35, (a[1] + b[1]) / 2 + n[1] * 0.35)
         return any(int(j) != me for j in btree.query(pt, predicate="intersects"))
 
+    ue_buildings = []      # the same buildings as data, for the Unreal rebuild (tools/ue)
     for bi, (t, p, src) in enumerate(buildings):
         kind = t.get("building", "yes")
         levels = None
@@ -1479,6 +1520,11 @@ def main():
         key = chunk_of(c.x, c.y)
         wm = get(walls, key)
         made_up = src >= 1_000_000
+        ue_buildings.append(ue_building(t, p, src, kind, st, hgt, levels, osm_given, brick, seed_byte, made_up,
+                                        gw_prep is not None and not made_up and gw_prep.contains(c)
+                                        and t.get("name") not in GW_HERITAGE,
+                                        sheds.is_shed(st, kind, levels if osm_given else None, p),
+                                        lambda a, b, n: party_wall(a, b, n, bi), facing_road))
         if gw_prep is not None and not made_up and gw_prep.contains(c) and t.get("name") not in GW_HERITAGE:
             # Gunwharf: 0 glass, 1 white panels and ribbon windows, 2 shops, 3 the Lipstick.
             name = t.get("name", "")
@@ -2125,6 +2171,13 @@ def main():
     os.makedirs(os.path.join(out_dir, "data"), exist_ok=True)
     with open(os.path.join(out_dir, "data", "pompey.json"), "w") as f:
         json.dump(data, f, separators=(",", ":"))
+    # For Unreal (tools/ue/export_area.py): every building's outline and what it is.
+    ue_path = os.path.join(out_dir, "data", "ue", "buildings.json.gz")
+    os.makedirs(os.path.dirname(ue_path), exist_ok=True)
+    with gzip.open(ue_path, "wt") as f:
+        json.dump({"version": 1, "units": "m, x east, z south (as pompey.json)", "buildings": ue_buildings},
+                  f, separators=(",", ":"))
+    print(f"{len(ue_buildings)} buildings written for Unreal")
     print("done")
 
 
