@@ -76,8 +76,8 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         `/Game/Maps/WalmerRoad` (759 buildings, roads, pavements, kerbs; pitched roofs and
         chimneys where the outline is a plain rectangle). 8.4 ms GPU, no dearer than the empty
         M1 street (`unreal/Perf/m2-shells.json`).
-  - [ ] Cut terrace rows into houses (one OSM outline is often a whole 80 m row), each with
-        its own pitched roof and chimneys.
+  - [x] Cut terrace rows into houses (one OSM outline is often a whole 80 m row), each with
+        its own pitched roof and chimneys: 1,291 houses, still 8.4 ms GPU.
   - [ ] Facades with real openings from the kit (`tools/kit`): sashes, doors, bays, sills.
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
