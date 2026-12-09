@@ -36,7 +36,7 @@ the project half-ported.
       characters and stopped Godot importing `docs/`.
 - [x] Export presets that pack what the game reads off disk (tiles, kit, JSON). Windows and
       Linux builds exported; the Linux one was run and loads.
-- [ ] Tag `v1.0` and publish the GitHub release (a draft with both zips is waiting).
+- [x] Publish the GitHub release (tag `godot`). Attach the Windows zip to it.
 - [ ] **Play the Windows build on your own PC** before publishing. It hasn't been run on Windows yet.
 - [ ] Record two or three minutes of footage (portfolio, and the "before" for comparison).
       Needs a real GPU: OBS on Max's PC, night and rain, a drive down Albert Road, a switch, a blackout.
