@@ -381,8 +381,9 @@ void fragment() {
         // Rust coming through on cut edges, laps and the bottom of the sheets.
         float rr = g_fbm(vec2(u * 1.7, h * 2.3) + seed);
         float edge = 1.0 - smoothstep(plinth + 0.05, plinth + 0.7, h);
-        if (rr > 1.05 - (grime - 0.45) * 0.9 - edge * 0.25) {
-            albedo = mix(albedo, vec3(0.33, 0.16, 0.07) * (0.7 + 0.5 * g_noise(vec2(u, h) * 20.0)), 0.8);
+        float lap = smoothstep(1.3, 1.5, abs(fract(h / 3.0) - 0.5) * 3.0);     // sheet end laps
+        if (rr > 1.18 - (grime - 0.45) * 0.6 - edge * 0.3 - lap * 0.12) {
+            albedo = mix(albedo, vec3(0.33, 0.16, 0.07) * (0.7 + 0.5 * g_noise(vec2(u, h) * 20.0)), 0.65);
             rough = 0.9;
             metal = 0.0;
         }
