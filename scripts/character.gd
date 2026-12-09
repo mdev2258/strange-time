@@ -14,6 +14,7 @@ const Props := preload("res://scripts/props.gd")
 const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
 const Railway := preload("res://scripts/railway.gd")
+const TrainService := preload("res://scripts/train_service.gd")
 
 signal knocked_out(who)
 signal hurt(who, amount)
@@ -52,6 +53,9 @@ var asleep := false              # slumped against the passenger window
 var min_health := 0.0            # missions: never drop below this (scripted fights)
 var spar_hits := 0               # punches taken while sparring
 var sit_xf = null                # Transform3D: sat down on something (the sofa)
+var riding = null                # the train we're sat on (train_service.gd's Run)
+var ride_body: Node3D = null     # the car body we're in, and our seat in its space
+var ride_seat := Transform3D()
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _punch_timer := 0.0
@@ -111,6 +115,10 @@ func set_outfit(jacket: Color, trousers: Color) -> void:
 func set_present(on: bool) -> void:
     if vehicle != null and not on:
         leave_vehicle_quietly()
+    if ride_body != null and not on:
+        if TrainService.me != null:
+            TrainService.me.leave_quietly(self)
+        _stand_up()
     present = on
     visible = on
     _collision.disabled = not on
@@ -153,6 +161,17 @@ func _physics_process(delta: float) -> void:
 
     if can_control and Input.is_action_just_pressed("interact"):
         _interact()
+
+    if ride_body != null:
+        if not is_instance_valid(ride_body):
+            off_train(global_position, facing())
+        else:
+            var xf: Transform3D = ride_body.global_transform * ride_seat
+            global_position = xf.origin
+            _visual.global_transform = Transform3D(xf.basis * Basis(Vector3.UP, PI), xf.origin)
+            if _parts.get("model") and _parts.get("state") != "Driving":
+                Humanoid.sit(_parts, true)
+            return
 
     if vehicle != null:
         # Ride along so distance checks and switching know where we are.
@@ -398,7 +417,7 @@ func _punch() -> void:
 
 
 func take_hit(damage: float, from_dir: Vector3) -> void:
-    if vehicle != null or not present:
+    if vehicle != null or ride_body != null or not present:
         return
     Audio.play("hit", global_position + Vector3.UP, -6.0 if spar_with != null else 0.0)
     if spar_with != null:
@@ -419,6 +438,10 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
 func teleport(pos: Vector3, yaw = null) -> void:
     if vehicle != null:
         leave_vehicle_quietly()
+    if ride_body != null:
+        if TrainService.me != null:
+            TrainService.me.leave_quietly(self)
+        _stand_up()
     _collision.disabled = true
     global_position = pos
     velocity = Vector3.ZERO
@@ -432,6 +455,10 @@ func teleport(pos: Vector3, yaw = null) -> void:
 func _interact() -> void:
     if vehicle != null:
         exit_vehicle()
+        return
+    if ride_body != null:
+        if TrainService.me != null:
+            TrainService.me.try_alight(self)
         return
     # Something to look at or pick up takes priority over nicking a car.
     var thing = null
@@ -447,6 +474,8 @@ func _interact() -> void:
         thing.inspect(self)
         return
     if Doors.current != null and Doors.current.use(self):
+        return
+    if TrainService.me != null and TrainService.me.try_board(self):
         return
     var best = null
     var best_d := 3.8
@@ -555,5 +584,34 @@ func _leave_seat() -> void:
         car.passenger = null
     vehicle = null
     asleep = false
+    Humanoid.sit(_parts, false)
+    _visual.transform = Transform3D(Basis(Vector3.UP, _visual.global_rotation.y), Vector3.ZERO)
+
+
+# ---------------------------------------------------------------- trains
+
+## Sat down on a train (train_service.gd does the choosing): seat is in body space,
+## facing its +Z, with the origin where the feet go.
+func sit_on_train(train, body: Node3D, seat_xf: Transform3D) -> void:
+    if vehicle != null:
+        leave_vehicle_quietly()
+    sit_xf = null
+    riding = train
+    ride_body = body
+    ride_seat = seat_xf
+    _collision.disabled = true
+    velocity = Vector3.ZERO
+    Humanoid.sit(_parts, true)
+
+
+## Off the train, stood at `at` facing yaw.
+func off_train(at: Vector3, yaw: float) -> void:
+    _stand_up()
+    teleport(at, yaw)
+
+
+func _stand_up() -> void:
+    riding = null
+    ride_body = null
     Humanoid.sit(_parts, false)
     _visual.transform = Transform3D(Basis(Vector3.UP, _visual.global_rotation.y), Vector3.ZERO)

@@ -369,10 +369,12 @@ func _departure_board(f: Transform3D, pos: Vector3, st: String, ref) -> void:
     var plat := String(ref).split(";")[0] if ref != null else ""
     for s: float in [-1.0, 1.0]:
         var l := label(f, pos + Vector3(s * 0.085, 2.85, 0), "", PI * 0.5 * s, Color(1.0, 0.68, 0.1), 0.0032, 64)
-        l.font_size = 36
+        l.font_size = 34
         l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-        l.width = 480.0
-        l.autowrap_mode = TextServer.AUTOWRAP_OFF
+        # Width only counts with wrapping on: without it the text would start
+        # at the middle of the board.
+        l.width = 500.0
+        l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         l.text = "Platform %s\nPlease check the\nscreens" % plat if plat != "" else "Please check the screens"
         boards.append({"station": st, "platform": plat, "label": l})
 
@@ -616,6 +618,8 @@ func screens(f: Transform3D, pos: Vector3, n: int, st: String) -> void:
         var l := label(f, q + Vector3(0.045, 0, 0), "", PI * 0.5, Color(1.0, 0.95, 0.6), 0.0022, 48)
         l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
         l.width = 440.0
+        l.font_size = 30
+        l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         l.text = "Departures\n--:--  ---\n--:--  ---"
         boards.append({"station": st, "platform": "", "label": l})
 

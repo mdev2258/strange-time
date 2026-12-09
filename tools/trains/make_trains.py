@@ -1058,6 +1058,7 @@ def make_car(cls, c, cab):
     aisle = 2.54 - (left + right) * sw
     xr0 = xl0 + left * sw + aisle
     seat_spans = []
+    seat_list = []
     edges2 = sorted([iz0 + 0.2] + [d for dr in doors for d in dr] + [iz1 - 0.2])
     for a, b2 in zip(edges2[0::2], edges2[1::2]):
         seat_spans.append((a + 0.4, b2 - 0.4))
@@ -1071,6 +1072,7 @@ def make_car(cls, c, cab):
             for x0, cnt in ((xl0, left), (xr0, right)):
                 for k in range(cnt):
                     xc = x0 + (k + 0.5) * sw
+                    seat_list.append([round(xc, 3), round(floor + 0.51, 3), round(zr, 3), facing])
                     rbox(M["Seat"], (xc, floor + 0.45, zr), (sw - 0.03, 0.12, 0.47), 0.04, segs=1)
                     rbox(M["Seat"], (xc, floor + 0.85, zr - facing * 0.24), (sw - 0.04, 0.72, 0.09), 0.04, rot=(-facing * 0.12, 0, 0), segs=1)
                     rbox(M["Headrest"], (xc, floor + 1.12, zr - facing * 0.21), (sw - 0.12, 0.16, 0.03), 0.01, rot=(-facing * 0.12, 0, 0), segs=1)
@@ -1114,6 +1116,7 @@ def make_car(cls, c, cab):
         "cab": [zf - cab_len, zf] if cab else None,
         "seats_z": [[a, b2] for a, b2 in seat_spans],
         "aisle_x": (xl0 + left * sw + xr0) / 2,
+        "seats": seat_list,
     }
 
 

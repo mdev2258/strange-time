@@ -29,6 +29,7 @@ var blackout_scale := 1.0         # Act 4: they come quicker
 
 const SKY_HEIGHT := 80.0
 const Audio := preload("res://scripts/audio.gd")
+const TrainService := preload("res://scripts/train_service.gd")
 
 var _blackout_timer := 0.0
 var _sky_cam: Camera3D
@@ -252,7 +253,9 @@ func _take_over(new_c, old_c) -> void:
     if new_c == old_c:
         return
     new_c.set_present(true)
-    if old_c.vehicle != null:
+    if old_c.riding != null and TrainService.me != null:
+        TrainService.me.hand_seat(old_c, new_c)
+    elif old_c.vehicle != null:
         var car = old_c.vehicle
         var s: String = old_c.seat
         old_c.leave_vehicle_quietly()

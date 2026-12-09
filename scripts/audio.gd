@@ -18,7 +18,7 @@ const SwitchManager := preload("res://scripts/switch_manager.gd")
 const Radio := preload("res://scripts/radio.gd")
 const DIR := "res://assets/audio/"
 ## name -> how many numbered variants (step -> step_1..step_4).
-const VARIANTS := {"step": 4, "hit": 3, "gull": 3}
+const VARIANTS := {"step": 4, "hit": 3, "gull": 3, "train_joint": 3}
 const POOL_3D := 16
 const POOL_2D := 6
 
@@ -33,6 +33,9 @@ const ENGINE_HIGH_RPM := 2700.0
 const IDLE_RPM := 850.0
 const REDLINE := 5600.0
 const GEARS := [0.0, 7.0, 13.0, 20.0, 28.0, 37.0, 1000.0]    # m/s at each change
+## The Desiro's song: as it pulls away the whine climbs, drops back, climbs again,
+## the inverter stepping through its modes. m/s at each step.
+const DESIRO_STEPS := [0.0, 2.5, 6.0, 10.5, 16.0, 40.0]
 
 static var me = null
 
@@ -61,6 +64,13 @@ var _duck := 0.0              # 0 normal .. 1 ducked for a blackout
 var _duck_tween: Tween
 var _muffle: AudioEffectLowPassFilter
 var _rng := RandomNumberGenerator.new()
+var _train_desiro: AudioStreamPlayer3D
+var _train_hum: AudioStreamPlayer3D
+var _train_roll: AudioStreamPlayer3D
+var _train_heard = null
+var _train_v := 0.0
+var _joint_run := 0.0
+var _arc_timer := 4.0
 
 
 # ---------------------------------------------------------------- static helpers
@@ -107,6 +117,12 @@ func setup(the_main) -> void:
     _engine_lo = _loop_3d("car_engine_low")
     _engine_hi = _loop_3d("car_engine_high")
     _skid = _loop_3d("car_skid")
+    _train_desiro = _loop_3d("train_desiro")
+    _train_hum = _loop_3d("train_hum")
+    _train_roll = _loop_3d("train_roll")
+    for p in [_train_desiro, _train_hum, _train_roll]:
+        p.max_distance = 260.0
+        p.unit_size = 14.0
 
     if main.story != null:
         main.story.money_changed.connect(_on_money)
@@ -251,6 +267,7 @@ func _process(delta: float) -> void:
     _wanted()
     _feet(active, delta)
     _car(active, delta)
+    _trains(active, delta)
 
 
 func _fade(sound: String, target: float, delta: float, rate := 1.5) -> void:
@@ -276,7 +293,7 @@ func _ambience(active, delta: float) -> void:
     _fade("amb_town", lerpf(0.35, 0.7, day), delta, 0.3)
 
     # Sat in a car: everything outside goes dull.
-    var inside: bool = active != null and active.vehicle != null
+    var inside: bool = active != null and (active.vehicle != null or active.riding != null)
     _muffle.cutoff_hz = move_toward(_muffle.cutoff_hz, 900.0 if inside else 20000.0, 60000.0 * delta)
 
     # Gulls, by day, unless it's chucking it down. It's Pompey.
@@ -414,3 +431,84 @@ func _car(active, delta: float) -> void:
         elif jolt > 75.0:
             _play("crash_small", pos, linear_to_db(clampf(jolt / 220.0, 0.3, 1.0)), _rng.randf_range(0.9, 1.1))
             _crash_cool = 0.35
+
+
+## The nearest train (or the one you're on): its motor, the roll of the wheels,
+## the rail joints going by and, on a wet night, the shoes arcing.
+func _trains(active, delta: float) -> void:
+    var ts = main.trains
+    var best = null
+    var at := Vector3.ZERO
+    var best_d := 260.0
+    var ear: Vector3 = get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else Vector3.ZERO
+    if ts != null:
+        if active != null and active.riding != null:
+            best = active.riding
+            at = active.global_position
+            best_d = 0.0
+        else:
+            for r in ts.runs:
+                if r.node == null or not r.shown:
+                    continue
+                var front: Vector3 = r.pos()
+                if front.distance_to(ear) > r.length + best_d:
+                    continue
+                for car: Node3D in r.node.get_children():
+                    var d := car.global_position.distance_to(ear)
+                    if d < best_d:
+                        best_d = d
+                        best = r
+                        at = car.global_position + Vector3.UP * 1.0
+    var players := [_train_desiro, _train_hum, _train_roll]
+    if best == null:
+        for p in players:
+            p.volume_db = move_toward(p.volume_db, -80.0, 80.0 * delta)
+            if p.volume_db <= -79.0 and p.playing:
+                p.stop()
+        _train_heard = null
+        return
+    if best != _train_heard:
+        _train_heard = best
+        _train_v = best.v
+    for p in players:
+        p.global_position = at
+        if not p.playing:
+            p.play()
+    var v: float = best.v
+    var accel := clampf((v - _train_v) / maxf(delta, 0.001), -1.5, 1.5)
+    _train_v = v
+    var aboard: bool = best_d == 0.0
+    var inside_db := -6.0 if aboard else 0.0
+    var effort := clampf(0.35 + absf(accel) * 0.9, 0.0, 1.0) * smoothstep(0.1, 1.5, v + absf(accel) * 2.0)
+    var desiro: bool = best.cls != "377"
+    var motor: AudioStreamPlayer3D = _train_desiro if desiro else _train_hum
+    var other: AudioStreamPlayer3D = _train_hum if desiro else _train_desiro
+    other.volume_db = -80.0
+    if desiro:
+        var g := 1
+        while g < DESIRO_STEPS.size() - 1 and v > DESIRO_STEPS[g]:
+            g += 1
+        var lo: float = DESIRO_STEPS[g - 1]
+        var hi: float = DESIRO_STEPS[g]
+        var frac := clampf((v - lo) / (hi - lo), 0.0, 1.0)
+        motor.pitch_scale = clampf(lerpf(0.55 + 0.06 * g, 0.95 + 0.1 * g, frac) if g < 5 else 0.9 + v / 40.0, 0.3, 2.5)
+    else:
+        motor.pitch_scale = clampf(0.45 + v / 22.0, 0.3, 2.2)
+    motor.volume_db = linear_to_db(maxf(effort * 0.9 + 0.05, 0.001)) - 3.0 + inside_db
+    _train_roll.pitch_scale = clampf(0.6 + v / 35.0, 0.5, 1.6)
+    _train_roll.volume_db = linear_to_db(maxf(smoothstep(0.5, 22.0, v), 0.001)) + 2.0 + inside_db
+
+    # Rail joints: da-dum every half a car length or so.
+    if v > 2.0:
+        _joint_run += v * delta
+        if _joint_run > 11.0:
+            _joint_run = 0.0
+            _play("train_joint", at + Vector3.DOWN * 0.8, -4.0 + inside_db + 6.0 * smoothstep(5.0, 25.0, v), clampf(0.8 + v / 60.0, 0.8, 1.3))
+    # Cold and wet at night: the shoes crackle off the conductor rail.
+    var wet: float = main.sky.wetness if main.sky != null else 0.0
+    var night: bool = main.sky != null and main.sky.sun_elevation < -2.0
+    _arc_timer -= delta
+    if _arc_timer <= 0.0:
+        _arc_timer = _rng.randf_range(2.0, 7.0)
+        if v > 4.0 and wet > 0.5 and night:
+            _play("train_arc", at + Vector3.DOWN * 0.9, -2.0 + inside_db, _rng.randf_range(0.85, 1.15))

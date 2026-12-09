@@ -59,6 +59,7 @@ static func consist(cls: String, units := 1) -> Node3D:
             car.set_meta("bogies", cm["bogies"])
             car.set_meta("doors", cm["doors"])
             car.set_meta("floor", float(cm["floor"]))
+            car.set_meta("seats", cm.get("seats", []))
             car.set_meta("reversed", kind == "cab_r")
             car.set_meta("cab", kind.begins_with("cab"))
             train.add_child(car)
@@ -118,9 +119,19 @@ static func lay_straight(train: Node3D, front: Vector3, dir: Vector3) -> void:
 ## its front `s_front` metres along it, heading towards increasing distance if
 ## forward is true. Each car sits with its two bogie centres on the line.
 static func lay_on_path(train: Node3D, pts: PackedVector3Array, s_front: float, forward := true) -> void:
+    lay_cum(train, pts, cumulative(pts), s_front, forward)
+
+
+## Running distance at each point of a polyline.
+static func cumulative(pts: PackedVector3Array) -> PackedFloat32Array:
     var cum := PackedFloat32Array([0.0])
     for i in range(1, pts.size()):
         cum.append(cum[i - 1] + pts[i].distance_to(pts[i - 1]))
+    return cum
+
+
+## lay_on_path with the distances worked out already (the timetable keeps them).
+static func lay_cum(train: Node3D, pts: PackedVector3Array, cum: PackedFloat32Array, s_front: float, forward := true) -> void:
     var offs := _offsets(train)
     var cars := train.get_children()
     var sg := 1.0 if forward else -1.0
@@ -132,8 +143,7 @@ static func lay_on_path(train: Node3D, pts: PackedVector3Array, s_front: float, 
         var pf := _at(pts, cum, sc + sg * absf(float(bog[1]))) + Vector3.UP * RAIL_HEAD
         var pr := _at(pts, cum, sc - sg * absf(float(bog[0]))) + Vector3.UP * RAIL_HEAD
         var fwd := (pf - pr).normalized()
-        var mid := (pf + pr) * 0.5
-        car.position = mid
+        car.position = (pf + pr) * 0.5
         car.basis = Basis.looking_at(-fwd, Vector3.UP)
 
 
@@ -157,149 +167,6 @@ static func _at(pts: PackedVector3Array, cum: PackedFloat32Array, s: float) -> V
     return pts[lo].lerp(pts[hi], t)
 
 
-# ================================================================ on the map
-
-## A continuous run of running line through track `ti` of rail.json, joined to
-## the tracks whose ends meet it (straightest way on at each join), about
-## `reach` metres each way.
-static func run_through(data: Dictionary, ti: int, reach := 500.0) -> PackedVector3Array:
-    var tracks: Array = data["tracks"]
-    var pts := _track_pts(tracks[ti])
-    var used := {ti: true}
-    for dir in [1, -1]:
-        var length := 0.0
-        while length < reach:
-            var end := pts[pts.size() - 1] if dir == 1 else pts[0]
-            var prev := pts[pts.size() - 2] if dir == 1 else pts[1]
-            var heading := (end - prev).normalized()
-            var best := -1
-            var best_dot := 0.9
-            var best_pts := PackedVector3Array()
-            for j in tracks.size():
-                if used.has(j) or tracks[j]["kind"] != "main":
-                    continue
-                var q := _track_pts(tracks[j])
-                if q.size() < 2:
-                    continue
-                for flip in [false, true]:
-                    var qq := q.duplicate()
-                    if flip:
-                        qq.reverse()
-                    if qq[0].distance_to(end) < 0.6:
-                        var dd := (qq[1] - qq[0]).normalized().dot(heading)
-                        if dd > best_dot:
-                            best_dot = dd
-                            best = j
-                            best_pts = qq
-            if best < 0:
-                break
-            used[best] = true
-            for k in range(1, best_pts.size()):
-                length += best_pts[k].distance_to(best_pts[k - 1])
-            if dir == 1:
-                for k in range(1, best_pts.size()):
-                    pts.append(best_pts[k])
-            else:
-                best_pts.reverse()
-                var joined := PackedVector3Array()
-                for k in range(best_pts.size() - 1):
-                    joined.append(best_pts[k])
-                joined.append_array(pts)
-                pts = joined
-    return pts
-
-
-static func _track_pts(t: Dictionary) -> PackedVector3Array:
-    var p: Array = t["p"]
-    var out := PackedVector3Array()
-    for i in range(0, p.size() - 2, 3):
-        out.append(Vector3(p[i], p[i + 1], p[i + 2]))
-    return out
-
-
-## The running line beside a platform's track-facing edge: [path, s at the
-## platform's middle, platform length]. Empty if there isn't one.
-static func beside_platform(data: Dictionary, plat: Dictionary, edge := 0) -> Array:
-    var edges: Array = plat["edges"]
-    if edges.size() <= edge:
-        return []
-    var e: Array = edges[edge]
-    var mid := Vector2(0, 0)
-    var n := 0
-    for i in range(0, e.size() - 1, 2):
-        mid += Vector2(e[i], e[i + 1])
-        n += 1
-    mid /= maxf(n, 1)
-    var best := -1
-    var best_d := 4.5
-    var tracks: Array = data["tracks"]
-    for j in tracks.size():
-        if tracks[j]["kind"] != "main":
-            continue
-        var q := _track_pts(tracks[j])
-        for k in range(q.size() - 1):
-            var c := Geometry2D.get_closest_point_to_segment(mid, Vector2(q[k].x, q[k].z), Vector2(q[k + 1].x, q[k + 1].z))
-            var d := c.distance_to(mid)
-            if d < best_d:
-                best_d = d
-                best = j
-    if best < 0:
-        return []
-    var path := run_through(data, best)
-    var cum := 0.0
-    var s_mid := 0.0
-    var dmin := INF
-    for k in range(path.size() - 1):
-        var a := Vector2(path[k].x, path[k].z)
-        var b := Vector2(path[k + 1].x, path[k + 1].z)
-        var c := Geometry2D.get_closest_point_to_segment(mid, a, b)
-        if c.distance_to(mid) < dmin:
-            dmin = c.distance_to(mid)
-            s_mid = cum + a.distance_to(c)
-        cum += a.distance_to(b)
-    return [path, s_mid, float(plat["axis"][3])]
-
-
-## Trains standing at platforms until the timetable runs them: a 444 at
-## Harbour, a 450 at Portsmouth & Southsea high level, a 377 at Fratton.
-static func park_static(parent: Node, data: Dictionary) -> Array:
-    var out := []
-    if not load_meta():
-        return out
-    var plan := [["harbour", "2;3", "444", 1, true], ["pns", "1;2", "450", 1, false], ["fratton", "2;3", "377", 1, true]]
-    for p in plan:
-        var plat: Dictionary = {}
-        for q in data["platforms"]:
-            if q["station"] == p[0] and q["ref"] == p[1]:
-                plat = q
-        if plat.is_empty():
-            continue
-        var b: Array = []
-        for e in range(plat["edges"].size()):
-            b = beside_platform(data, plat, e)
-            if not b.is_empty():
-                break
-        if b.is_empty():
-            continue
-        var t := consist(p[2], p[3])
-        if t == null:
-            continue
-        parent.add_child(t)
-        _distance_fade(t, 800.0)
-        var fwd: bool = p[4]
-        var half := length_of(t) * 0.5
-        # Centred on the platform, but never past the buffer stops at a terminus.
-        var path: PackedVector3Array = b[0]
-        var total := 0.0
-        for k in range(1, path.size()):
-            total += path[k].distance_to(path[k - 1])
-        var mid := clampf(float(b[1]), half + 3.0, total - half - 3.0)
-        lay_on_path(t, path, mid + (half if fwd else -half), fwd)
-        lights(t, true)
-        out.append(t)
-    return out
-
-
 ## Small things drop out with distance: seats and the inside first, then
 ## bogies and the underframe. The shell stays.
 const DETAIL_RANGE := {"Seats": 70.0, "Interior": 120.0, "Bogie0": 250.0, "Bogie1": 250.0,
@@ -311,12 +178,3 @@ static func _detail_ranges(n: Node) -> void:
         if c is GeometryInstance3D and DETAIL_RANGE.has(String(c.name)):
             (c as GeometryInstance3D).visibility_range_end = DETAIL_RANGE[String(c.name)]
         _detail_ranges(c)
-
-
-static func _distance_fade(n: Node, far: float) -> void:
-    for c in n.get_children():
-        if c is GeometryInstance3D:
-            var g := c as GeometryInstance3D
-            if g.visibility_range_end == 0.0 or g.visibility_range_end > far:
-                g.visibility_range_end = far
-        _distance_fade(c, far)

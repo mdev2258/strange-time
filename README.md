@@ -227,6 +227,22 @@ and Fratton. `tools/test/train_preview.gd` shows them on their own.
 
 ![Desiro and Electrostar fronts, a 450's side and inside, all three classes, a bogie](docs/trains.jpg)
 
+## Riding the trains
+
+The timetable comes from `data/routes.json`, made from the railway data by
+
+    python3 tools/rail/make_routes.py .
+
+and `scripts/train_service.gd` runs it in real seconds (the clock's at 60x, so a
+train every few minutes, not every few hours). Stand by an open door and press
+**E** to sit down; **E** again at a stop to get off; hold **Space** to skip to
+the next stop; **V** swaps between the orbit camera and the window seat. Don't
+stand on the line. `tools/test/train_sim.gd` runs an hour of the timetable
+headless and reports every stop and the closest two trains got;
+`tools/test/train_ride.gd` boards one at Fratton and rides it.
+
+![Waiting at Fratton, on board, the window seat, off at Portsmouth & Southsea](docs/riding.jpg)
+
 ## Rebuilding the people
 
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit

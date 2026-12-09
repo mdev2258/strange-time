@@ -22,6 +22,11 @@ const CAR_HEIGHT := 1.9
 const INDOOR_LENGTH := 2.6
 const INDOOR_HEIGHT := 1.5
 const TOO_CLOSE := 0.75
+const TRAIN_LENGTH := 15.0
+const TRAIN_HEIGHT := 3.4
+
+var window_view := false          # on a train: out of the window instead of orbiting
+var _train_yaw := 0.0             # the train's heading last frame, so we turn with it
 
 var indoors := false
 
@@ -46,6 +51,16 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("camera_view") and character != null and character.get("ride_body") != null:
+        window_view = not window_view
+        if window_view:
+            # Look out of the nearest window.
+            var b: Node3D = character.ride_body
+            var side: Vector3 = b.global_transform.basis.x * signf(character.ride_seat.origin.x if character.ride_seat.origin.x != 0.0 else 1.0)
+            yaw = atan2(-side.x, -side.z)
+            pitch = -0.05
+        else:
+            pitch = -0.25
     if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
         var motion := event as InputEventMouseMotion
         yaw -= motion.relative.x * mouse_sensitivity
@@ -56,6 +71,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func follow_target():
     if character == null:
         return null
+    if character.get("ride_body") != null:
+        return character.ride_body
     if character.vehicle != null:
         return character.vehicle
     return character
@@ -72,6 +89,9 @@ func _physics_process(delta: float) -> void:
         pitch = clampf(pitch - stick.y * 1.8 * delta, -1.2, 0.45)
         _last_look_time = _now()
 
+    if character.get("ride_body") != null:
+        _train_cam(target, delta)
+        return
     var in_car: bool = character.vehicle != null
     _roof_check -= delta
     if _roof_check <= 0.0:
@@ -94,6 +114,29 @@ func _physics_process(delta: float) -> void:
     _pitch_node.rotation.x = pitch
     _update_exclusions(target)
     _place_camera(_arm(in_car), delta)
+
+
+## On a train: turn with it, and either orbit the car or sit at the window.
+func _train_cam(body: Node3D, delta: float) -> void:
+    var f: Vector3 = body.global_transform.basis.z
+    var heading := atan2(-f.x, -f.z)
+    yaw += wrapf(heading - _train_yaw, -PI, PI)
+    _train_yaw = heading
+    if indoors:
+        _set_indoors(false)
+    if window_view:
+        global_position = character.global_position + Vector3.UP * 1.22
+        rotation = Vector3(0.0, yaw, 0.0)
+        _pitch_node.rotation.x = clampf(pitch, -0.6, 0.4)
+        camera.position = Vector3.ZERO
+        _dist = 0.0
+        _hide_character(true)
+        return
+    var goal := body.global_position + Vector3.UP * TRAIN_HEIGHT
+    global_position = global_position.lerp(goal, 1.0 - exp(-25.0 * delta))
+    rotation = Vector3(0.0, yaw, 0.0)
+    _pitch_node.rotation.x = pitch
+    _place_camera(TRAIN_LENGTH, delta)
 
 
 func _arm(in_car: bool) -> float:
@@ -139,6 +182,9 @@ func _excluded_rids() -> Array[RID]:
         out.append(character.get_rid())
         if character.vehicle != null:
             out.append(character.vehicle.get_rid())
+        var tr = character.get("riding")
+        if tr != null:
+            out.append_array(tr.rids)
     return out
 
 
@@ -182,6 +228,12 @@ func _set_layers(c, layers: int) -> void:
 func snap() -> void:
     var target = follow_target()
     if target == null:
+        return
+    if character.get("ride_body") != null:
+        var f: Vector3 = (target as Node3D).global_transform.basis.z
+        _train_yaw = atan2(-f.x, -f.z)
+        global_position = (target as Node3D).global_position + Vector3.UP * (1.22 if window_view else TRAIN_HEIGHT)
+        _dist = 0.0
         return
     var in_car: bool = character.vehicle != null
     if in_car:

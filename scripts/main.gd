@@ -18,6 +18,7 @@ const WantedManager := preload("res://scripts/wanted_manager.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
+const TrainService := preload("res://scripts/train_service.gd")
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 
@@ -39,6 +40,7 @@ var wanted = null
 var environment: Environment
 var sky = null
 var audio = null
+var trains = null
 var high_graphics := true
 var _ped_rng := RandomNumberGenerator.new()
 var _ped_timer := 0.0
@@ -113,6 +115,12 @@ func _ready() -> void:
     missions.name = "Missions"
     add_child(missions)
     missions.start(self, story)
+
+    # The railway timetable: needs the hud's clock and the switcher for riding.
+    trains = TrainService.new()
+    trains.name = "Trains"
+    add_child(trains)
+    trains.setup(self)
 
     audio = Audio.new()
     audio.name = "Audio"

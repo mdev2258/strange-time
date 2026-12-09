@@ -735,6 +735,148 @@ def blip():
     write("blip", trim(norm(out * np.minimum(1, t / 0.003), 0.5)))
 
 
+# ---------------------------------------------------------------- trains
+
+def train_motor(name, base, kind, seed):
+    """Traction, two seconds, looped; the game bends the pitch with speed.
+    desiro: the Siemens IGBT whine, a bright chord of inverter tones with a
+    whistling carrier (the game steps its pitch up through the gears, which is
+    what makes a 450 or 444 sing as it pulls away). hum: the Electrostar's
+    smoother, lower motor hum."""
+    r = rng(seed)
+    n = SR * 2
+    t = t_of(n)
+    v = np.zeros(n)
+    if kind == "desiro":
+        # Whole cycles in 2 s so it loops: round every frequency to 0.5 Hz.
+        for k, g in ((1, 1.0), (1.5, 0.55), (2, 0.6), (3, 0.3), (4, 0.18), (6, 0.08)):
+            f = round(base * k * 2) / 2
+            v += g * np.sin(2 * np.pi * f * t + r.uniform(0, 6.28))
+        carrier = round(base * 3.75 * 2) / 2
+        v += 0.35 * np.sin(2 * np.pi * carrier * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 6 * t))
+        v += band(r.standard_normal(n), base * 2.5, base * 6) * 0.12
+    else:
+        for k, g in ((1, 1.0), (2, 0.45), (3, 0.25), (5, 0.1), (6, 0.06)):
+            f = round(base * k * 2) / 2
+            v += g * np.sin(2 * np.pi * f * t + r.uniform(0, 6.28))
+        v *= 1 + 0.15 * np.sin(2 * np.pi * 50 * t)
+        v += band(r.standard_normal(n), base * 0.8, base * 4) * 0.2
+    write(name, norm(np.tanh(1.2 * norm(v, 1.0)), 0.8), wav=True)
+
+
+def train_roll():
+    """Steel wheels on steel rail: a rumble and a hiss, three seconds, looped."""
+    r = rng(71)
+    n = SR * 3
+    rumble = band(r.standard_normal(n), 40, 260) * 1.0
+    roar = band(r.standard_normal(n), 250, 1800) * 0.45
+    hiss = band(r.standard_normal(n), 2500, 7000) * 0.08
+    flange = peaks(r.standard_normal(n), [(2900, 0.3), (4100, 0.15)], 25) * (0.5 + 0.5 * smooth_random(n, 5, r)) * 0.25
+    v = rumble * (1 + 0.3 * smooth_random(n, 9, r)) + roar + hiss + flange
+    write("train_roll", norm(v, 0.8), wav=True)
+
+
+def train_joint(seed):
+    """A bogie over a rail joint: da-dum."""
+    r = rng(seed)
+    n = n_of(0.5)
+    t = t_of(n)
+    out = np.zeros(n)
+    for at, g in ((0.0, 1.0), (0.11, 0.8)):
+        tt = np.maximum(t - at, 0)
+        on = t >= at
+        out += np.sin(2 * np.pi * 85 * tt) * np.exp(-tt * 30) * g * on
+        out += band(r.standard_normal(n), 300, 3500) * np.exp(-tt * 60) * 0.5 * g * on
+    return trim(norm(out, 0.8))
+
+
+def train_arc():
+    """The shoe skipping on an icy, wet conductor rail: a crack and a fizz."""
+    r = rng(75)
+    n = n_of(0.8)
+    t = t_of(n)
+    crackle = r.standard_normal(n) * (r.random(n) < 0.06) * 3.0
+    crackle = band(crackle, 800, 9000)
+    out = crackle * np.exp(-t * 6) + band(r.standard_normal(n), 2000, 8000) * np.exp(-t * 9) * 0.4
+    out += np.sin(2 * np.pi * 100 * t) * np.exp(-t * 8) * 0.3
+    return trim(norm(out, 0.8))
+
+
+def train_doors(beep):
+    """beep: the warning before the doors close, then the thunk. Otherwise
+    the doors opening: a pneumatic sigh and the slide."""
+    r = rng(76 if beep else 77)
+    n = n_of(3.2 if beep else 1.4)
+    t = t_of(n)
+    out = np.zeros(n)
+    if beep:
+        for k in range(8):
+            at = k * 0.25
+            tt = np.maximum(t - at, 0)
+            on = (t >= at) & (t < at + 0.13)
+            out += np.sin(2 * np.pi * 2100 * tt) * on * 0.4 * np.minimum(1, tt / 0.004)
+        at = 2.3
+        tt = np.maximum(t - at, 0)
+        on = t >= at
+        out += band(r.standard_normal(n), 300, 3000) * np.exp(-tt * 3) * 0.25 * on * np.minimum(1, tt / 0.3)
+        out += np.sin(2 * np.pi * 75 * tt) * np.exp(-np.maximum(tt - 0.45, 0) * 25) * (tt > 0.45) * 1.0
+    else:
+        out += band(r.standard_normal(n), 900, 6000) * np.exp(-t * 4) * 0.5 * np.minimum(1, t / 0.02)
+        tt = np.maximum(t - 0.25, 0)
+        out += band(r.standard_normal(n), 150, 1500) * np.exp(-tt * 3) * 0.35 * (t > 0.25)
+        out += np.sin(2 * np.pi * 95 * tt) * np.exp(-np.maximum(tt - 0.7, 0) * 30) * (tt > 0.7) * 0.6
+        # Three bright pips as they open.
+        for k in range(3):
+            at = 0.05 + k * 0.18
+            tp = np.maximum(t - at, 0)
+            out += np.sin(2 * np.pi * 1750 * tp) * ((t >= at) & (t < at + 0.09)) * 0.25
+    return trim(norm(out, 0.8))
+
+
+def train_chime():
+    """The bing-bong before an announcement."""
+    n = n_of(2.5)
+    t = t_of(n)
+    out = np.zeros(n)
+    for at, m in ((0.0, 76), (0.42, 72)):
+        tt = np.maximum(t - at, 0)
+        on = t >= at
+        f = mtof(m)
+        for k, g in ((1, 1.0), (2, 0.3), (3, 0.12), (4.2, 0.05)):
+            out += np.sin(2 * np.pi * f * k * tt) * np.exp(-tt * (2.2 + k)) * g * on
+    return trim(norm(reverb(out, 1.2, 0.25, seed=78), 0.6))
+
+
+def train_horn():
+    """Two-tone horn, high then low."""
+    r = rng(79)
+    n = n_of(1.5)
+    t = t_of(n)
+    out = np.zeros(n)
+    for at, dur, f in ((0.0, 0.55, 370.0), (0.6, 0.8, 311.0)):
+        tt = t - at
+        on = (tt >= 0) & (tt < dur)
+        env = np.minimum(1, np.maximum(tt, 0) / 0.04) * np.minimum(1, np.maximum(dur - tt, 0) / 0.06)
+        tone = sum(np.sin(2 * np.pi * f * k * tt) / k ** 0.8 for k in range(1, 9))
+        out += tone * env * on
+    out = np.tanh(1.5 * norm(out, 1.0)) + band(r.standard_normal(n), 500, 4000) * 0.03
+    return trim(norm(out, 0.85))
+
+
+def make_trains():
+    print("trains")
+    train_motor("train_desiro", 420.0, "desiro", 70)
+    train_motor("train_hum", 300.0, "hum", 72)
+    train_roll()
+    for i in range(3):
+        write("train_joint_%d" % (i + 1), train_joint(73 + i))
+    write("train_arc", train_arc())
+    write("train_doors_beep", train_doors(True))
+    write("train_doors_open", train_doors(False))
+    write("train_chime", train_chime())
+    write("train_horn", train_horn())
+
+
 # ---------------------------------------------------------------- go
 
 def main():
@@ -742,6 +884,9 @@ def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     OUT = os.path.join(root, "assets", "audio")
     os.makedirs(OUT, exist_ok=True)
+    if len(sys.argv) > 2 and sys.argv[2] == "trains":
+        make_trains()      # python3 -I tools/audio/make_audio.py . trains: just these
+        return
     print("ambience")
     amb_rain_light()
     amb_rain_heavy()
@@ -772,6 +917,7 @@ def main():
     stings()
     cash()
     blip()
+    make_trains()
     print("music")
     music_neil()
     music_kane()

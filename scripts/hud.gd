@@ -384,7 +384,8 @@ func _make_help() -> PanelContainer:
     var rows := [["WASD", "move", "Shift", "run"], ["Mouse", "look", "Click", "punch"],
             ["E", "get in / out", "Space", "jump / handbrake"], ["Tab", "switch", "M", "map"],
             ["Esc", "free the mouse", "F3", "graphics"], ["F1", "this help", "E", "look at / pick up"],
-            ["F8", "skip mission (cheat)", "F7 (hold)", "restart story"], ["F4", "music on / off", "R", "radio: next track"]]
+            ["F8", "skip mission (cheat)", "F7 (hold)", "restart story"], ["F4", "music on / off", "R", "radio: next track"],
+            ["E", "train: on / off", "Space (hold)", "train: skip a stop"], ["V", "train: window seat", "", ""]]
     for row in rows:
         for i in row.size():
             var l := Label.new()

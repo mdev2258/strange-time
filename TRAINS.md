@@ -1,7 +1,7 @@
 # Trains
 
 Rideable trains on the real Portsea Island line, used as fast travel. This file
-records the design decisions. Nothing here is built yet.
+records the design decisions. Phases 1 to 3 are built; the story is next.
 
 ## What they do
 - Trains run the real line on a timetable. You can board at any station, ride in
@@ -90,5 +90,21 @@ are text on screen and on the boards, with no voice.
    to photos; no lettering or unit numbers yet.
 3. **Moving:** timetabled trains on the track, boarding, the seated ride and skip,
    track collisions, synth audio.
+   *Done:* `tools/rail/make_routes.py` finds the real paths (left-hand running,
+   no reversing at junctions) from the map edges to each terminus road and
+   lists the platforms on them; `scripts/train_service.gd` runs them. Patterns:
+   444 London Waterloo (Harbour, PNS, Fratton) and 450 London Waterloo and 377
+   Brighton (all stations) every 6 real minutes, 450 Southampton via Cosham and
+   450 Havant from PNS low level every 12. Trains appear in the fog at the east
+   (Havant) or west (Fareham) edge, call, turn round at Harbour or PNS low
+   level (taking a free platform road on the approach, held at a signal if
+   there isn't one), and leave again. Look-ahead signalling keeps them apart,
+   braking curves bring them in. E by an open door to sit (your mate sits
+   too), E at a stop to get off, hold Space to skip to the next stop, V for the
+   window seat. Through trains put you off at their last stop on the island.
+   Departure boards count down live. Synth sounds: the Desiro's stepped whine,
+   the Electrostar's hum, rolling, rail joints, shoe arcing on wet nights, door
+   beeps, the chime and the horn. Tested by `tools/test/train_sim.gd` (an hour
+   of timetable, headless) and `tools/test/train_ride.gd` (a ride in the game).
 4. **Story:** fares and the inspector, hints, the Matchday rework, train blackouts,
    the dodge-run job.
