@@ -14,7 +14,7 @@ the project half-ported.
 |---|---|
 | What "realism" means | Visual fidelity first. Living streets second (an empty street never looks real). |
 | Engine | **Move to Unreal Engine 5**, but only after a fidelity test passes. |
-| Hardware | Max's gaming PC (RTX 3060 class, 32 GB). |
+| Hardware | Max's PC: **RTX 2060 (6 GB)**, Ryzen 5 3600. (The grilling assumed a 3060; the M1 bench showed otherwise.) |
 | Performance target | **1080p 60 fps** on that PC (TSR upscaling allowed). Measured at every milestone, though it isn't a pass/fail gate. |
 | Godot build | **Frozen as v1.** Fix game-breakers only, tag it, package it for the portfolio. Its code becomes the gameplay spec for the port. |
 | Assets | **Fab / Megascans** photoscanned materials and props, placed procedurally from data. |
@@ -55,9 +55,15 @@ Everything lives in [unreal/](unreal/README.md); its README has the setup steps.
 - [x] Map data for PCG: `build_map.py` now also writes every building's outline, height,
       style and what each wall faces (`data/ue/buildings.json.gz`); `tools/ue/export_area.py`
       cuts an area out in Unreal's units (schema: `unreal/Data/README.md`). Walmer Road is exported.
-- [ ] **On Max's PC:** install UE 5.8 + Visual Studio 2026 + Diversion, run `check.ps1`, fix whatever
-      the first compile finds (nothing here has been compiled yet).
+- [x] **On Max's PC:** UE 5.8 + VS 2026 installed; `check.ps1` compiled first time, built the level
+      and benched it.
 - [ ] Claude Code running on the PC (or the PC's folder offered to cloud sessions).
+- [ ] Diversion set up for `unreal/Content`.
+
+**Baseline** (`unreal/Perf/m1-bench.json`): the empty greybox street at native 1080p runs at
+108 fps average, 66 fps 1% low, **8.8 ms GPU**. That's over half the 16.7 ms budget spent
+on sky, clouds, fog and Lumen alone, and the GPU is the bottleneck. M2 has to be planned
+around that (below).
 
 **Done when:** one command builds the project and writes a screenshot plus a perf log.
 
@@ -82,6 +88,13 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 
 **Check (not a gate):** record fps at 1080p while running and driving the street at night in
 rain. If it's well under 60 here, fix it now; it only gets worse with the whole island.
+
+**Budget for an RTX 2060 (6 GB):**
+- Render below 1080p and upscale (DLSS works on RTX 20-series; TSR otherwise). The biggest lever.
+- Lumen in software mode, or 5.8's lighter mode. No hardware ray tracing.
+- Overcast skies as the default (cheaper than volumetric clouds, and more like Pompey anyway).
+- Video memory is the tight one with Megascans, Nanite and MetaHumans: add VRAM use to the bench
+  report and watch it every time something goes in.
 
 **If it fails:** unfreeze Godot and bring the lessons back. Megascans textures, the better kit
 and the lighting work all carry over. No sunk-cost spiral.

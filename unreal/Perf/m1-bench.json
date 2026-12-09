@@ -1,0 +1,16 @@
+{
+  "milestone": "M1",
+  "date": "2026-12-09",
+  "scene": "Bench: empty greybox street, sky atmosphere, volumetric clouds, height fog, Lumen, VSM, TSR at native 1080p",
+  "map": "Bench",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "frames": 2154,
+  "avg_fps": 107.7,
+  "low_1pct_fps": 65.8,
+  "frame_ms": {"avg": 9.28, "p50": 9.04, "p99": 15.20, "max": 18.79},
+  "gpu_ms": {"avg": 8.78, "p50": 8.55, "p99": 12.97},
+  "pct_frames_at_60": 99.8
+}
