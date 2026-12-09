@@ -79,6 +79,18 @@ def main():
 
     make_materials()
 
+    # The level: emptied if it's there (deleting a map in use fails), else made.
+    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if unreal.EditorAssetLibrary.does_asset_exist(MAP):
+        if not levels.load_level(MAP):
+            unreal.log_error(f"make_area_level: couldn't open {MAP}")
+            return
+        actors.destroy_actors(actors.get_all_level_actors())
+    elif not levels.new_level(MAP):
+        unreal.log_error(f"make_area_level: couldn't create {MAP}")
+        return
+
     # The meshes: always rebuilt, so they match the data.
     if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
         unreal.EditorAssetLibrary.delete_directory(MESHES)
@@ -90,12 +102,6 @@ def main():
         unreal.EditorAssetLibrary.save_loaded_asset(m)
     log(f"{len(meshes)} meshes in {MESHES}")
 
-    levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    if unreal.EditorAssetLibrary.does_asset_exist(MAP):
-        unreal.EditorAssetLibrary.delete_asset(MAP)
-    if not levels.new_level(MAP):
-        unreal.log_error(f"make_area_level: couldn't create {MAP}")
-        return
 
     # Sky and light, as in make_bench_level.py.
     sun = spawn(unreal.DirectionalLight, (0, 0, 5000), (-SUN_ELEVATION, -90.0, 0.0), "Sun")

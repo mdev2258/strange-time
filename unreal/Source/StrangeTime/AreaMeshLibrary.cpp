@@ -105,6 +105,12 @@ TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, 
 		}
 
 		UPackage* Package = CreatePackage(*(PackageFolder / Name));
+		// A rebuild: the old mesh (deleted by the caller) can still be in memory under this name.
+		if (UStaticMesh* Old = FindObject<UStaticMesh>(Package, *Name))
+		{
+			Old->ClearFlags(RF_Public | RF_Standalone);
+			Old->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+		}
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(Package, FName(*Name), RF_Public | RF_Standalone);
 		Mesh->SetStaticMaterials(Materials);
 		FStaticMeshSourceModel& Source = Mesh->AddSourceModel();

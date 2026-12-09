@@ -9,9 +9,11 @@ $UE = Get-Engine $Engine
 python (Join-Path $ProjectDir "..\tools\ue\build_area.py") --area $Area
 if ($LASTEXITCODE -ne 0) { throw "build_area.py failed" }
 
+$started = Get-Date
 $script = (Join-Path $ProjectDir "Python\make_area_level.py") + " --area $Area"
 & "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$Project" "-ExecutePythonScript=`"$script`"" `
     -unattended -nosplash -nop4 -stdout -FullStdOutLogOutput | Select-String "make_area_level|Area:|Error" | ForEach-Object { $_.Line }
 $map = -join ($Area -split "_" | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) })
-if (-not (Test-Path (Join-Path $ProjectDir "Content\Maps\$map.umap"))) { throw "The $map level wasn't made." }
+$umap = Get-Item (Join-Path $ProjectDir "Content\Maps\$map.umap") -ErrorAction SilentlyContinue
+if (-not $umap -or $umap.LastWriteTime -lt $started) { throw "The $map level wasn't made (see Saved\Logs\StrangeTime.log)." }
 Write-Host "Level ready: /Game/Maps/$map" -ForegroundColor Green
