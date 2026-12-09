@@ -57,7 +57,7 @@ Tell him what you decided afterwards, in a line.
   of work, and keep PRs small: one milestone step each.
 - **Before every push, check the branch's PR is still open.** If it has merged, start a new
   branch from the latest default branch and open a new PR. (Pushing to a merged PR's branch
-  once lost a whole day's work from main.)
+  once left a day's work off main without anyone noticing.)
 - **Max merges.** Don't merge your own PRs. To keep his part to one tap, say in a line what each
   PR does and that it built and benched clean, with the link.
 - If you change `tools/pompey`, the rebuilt map must come out byte-identical to the committed
