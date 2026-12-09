@@ -44,10 +44,15 @@ PALETTE = [
     (0.05, 0.12, 0.3), (0.4, 0.05, 0.05), (0.05, 0.25, 0.12), (0.04, 0.04, 0.04), (0.45, 0.35, 0.05), (0.3, 0.08, 0.3),
     (0.8, 0.78, 0.7), (0.75, 0.75, 0.75), (0.68, 0.74, 0.7), (0.68, 0.71, 0.8), (0.8, 0.7, 0.67),
     (0.45, 0.3, 0.12), (0.2, 0.21, 0.23), (0.3, 0.2, 0.1),
+    (0.17, 0.17, 0.175), (0.34, 0.35, 0.37), (0.4, 0.37, 0.31), (0.3, 0.38, 0.29), (0.56, 0.4, 0.25),
 ]
 WOOD = 23
 CHARCOAL, BROWN = 24, 25
-BIN_COLS = [5, 5, 24, 24, 5]                 # black and grey wheelie bins
+# Black and grey wheelie bins: sun-faded plastic, never as black as the paint black,
+# or they vanish into the shade.
+BIN_BLACK, BIN_GREY = 26, 27
+FENCE_GREY, SHED_GREEN, FENCE_ORANGE = 28, 29, 30   # weathered softwood; a sage shed; fresh treated timber
+BIN_COLS = [BIN_BLACK, BIN_BLACK, BIN_GREY, BIN_GREY, BIN_BLACK]
 BIKE_COLS = [9, 10, 5, 11, 6, 24]
 GREEN_CAB, YELLOW = 14, 8
 # Front doors: the wall shader's DOORS, in the same order (maroon, navy, green, black,

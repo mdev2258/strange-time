@@ -38,6 +38,11 @@ const SHOTS := [
     ["gardens_copnor_back", 50.80270, -1.06385, 93.6, 1.7, 0.0, -0.08, "free"],
     ["gardens_copnor_up", 50.80270, -1.06385, 273.6, 5.0, -6.0, -0.4, "free"],
     ["gardens_close", 50.80270, -1.06385, 75.0, 1.7, 24.0, -0.1, "free"],
+    # East of the railway at Fratton: retail yards, back gardens and car parks.
+    ["air_fratton_yard", 50.7990, -1.0730, 120.0, 70.0, 0.0, -0.75, "free"],
+    ["air_fratton_back", 50.7975, -1.0675, 200.0, 45.0, 0.0, -0.7, "free"],
+    ["yard_fratton_low", 50.79688, -1.06837, 300.0, 1.7, 0.0, -0.12, "free"],
+    ["back_gardens_fratton", 50.80022, -1.07235, 90.0, 9.0, 0.0, -0.55, "free"],
     ["gardens_close2", 50.80270, -1.06385, 85.0, 1.7, 34.0, -0.15, "free"],
 ]
 

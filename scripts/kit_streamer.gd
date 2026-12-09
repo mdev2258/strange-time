@@ -37,12 +37,15 @@ const RANGES := {
     "st_caddy": [50.0, 0.0], "st_bag": [60.0, 0.0], "st_bag2": [60.0, 0.0], "st_pot": [60.0, 0.0],
     "st_bike": [30.0, 70.0], "st_cabinet": [40.0, 150.0], "st_bollard": [100.0, 0.0], "st_litter": [40.0, 140.0],
     "st_bench": [40.0, 140.0], "st_aboard": [80.0, 0.0], "st_grit": [110.0, 0.0], "st_cone": [80.0, 0.0],
+    # Back gardens.
+    "st_fence": [40.0, 130.0], "st_yardwall": [140.0, 0.0], "st_shed": [50.0, 150.0],
 }
 const DEFAULT_RANGE := [55.0, 240.0]
 ## Parts whose L1 still casts a shadow (it shows on the street at a distance).
 const L1_SHADOWS := ["chimney2", "chimney3", "bay_cap", "balcony_rail", "balcony_panel", "porch_gable",
                      "door_canopy", "pk_sash", "pk_sash2", "pk_upvc", "pk_door_vic", "pk_door_upvc", "pk_door_comp",
-                     "st_hedge", "st_hedge2", "st_bin", "st_bin_green", "st_cabinet", "st_bench"]
+                     "st_hedge", "st_hedge2", "st_bin", "st_bin_green", "st_cabinet", "st_bench",
+                     "st_fence", "st_shed"]
 
 ## Instance colours: the same list as PALETTE in tools/pompey/kit_place.py.
 const PALETTE := [
@@ -53,6 +56,7 @@ const PALETTE := [
     Color(0.45, 0.35, 0.05), Color(0.3, 0.08, 0.3),
     Color(0.8, 0.78, 0.7), Color(0.75, 0.75, 0.75), Color(0.68, 0.74, 0.7), Color(0.68, 0.71, 0.8),
     Color(0.8, 0.7, 0.67), Color(0.45, 0.3, 0.12), Color(0.2, 0.21, 0.23), Color(0.3, 0.2, 0.1),
+    Color(0.17, 0.17, 0.175), Color(0.34, 0.35, 0.37), Color(0.4, 0.37, 0.31), Color(0.3, 0.38, 0.29), Color(0.56, 0.4, 0.25),
 ]
 
 var _meshes := {}             # "sill_L0" -> Mesh

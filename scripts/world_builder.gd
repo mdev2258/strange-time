@@ -138,7 +138,7 @@ func _map() -> void:
     root.add_child(streamer)
     var map_mats := _map_materials()
     streamer.setup(PompeyMap.data.get("tiles", {}), map_mats,
-        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier"], _kit_materials())
+        ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "scrub", "paint", "steel"], _kit_materials())
     locations["streamer"] = streamer
     locations["map_materials"] = map_mats
     # No pockets to fill them: don't cut the holes, keep the painted windows.
@@ -196,7 +196,13 @@ func _map_materials() -> Dictionary:
         "kerb": kerb,
         "grass": grass,
         "water": water,
-        "rail": _mat(Color(0.2, 0.18, 0.16), false, 1.6, 0.95),
+        # Ballast: the pebble texture, darker and browner than the beach's.
+        "rail": _tex_mat(TEX_SHINGLE, Color(0.42, 0.38, 0.34), 1.0),
+        "steel": _mat(Color(0.36, 0.34, 0.32), false, 1.6, 0.45),
+        # Waste ground and the gardens nobody's touched: long, yellowing grass.
+        "scrub": _tex_mat(TEX_GRASS, Color(0.62, 0.62, 0.36), 1.0),
+        # Car park bay lines, worn.
+        "paint": _mat(Color(0.62, 0.61, 0.56), false, 1.6, 0.8),
         "beach": shingle,
         "pier": planks,
         "seawall": _weathered(Color(0.55, 0.55, 0.53), TEX_RENDER, 1.0, 1.0),

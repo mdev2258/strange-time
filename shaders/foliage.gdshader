@@ -58,6 +58,11 @@ vec2 leaves_v(vec3 p, vec3 n) {
 
 void fragment() {
     vec2 lv = leaves_v(wpos, wn);
+    // Past ~12 m the leaves are smaller than a pixel: their edges and shades only
+    // shimmer and average to a dark blotch, so fade them to an even, lighter green
+    // and soften the gaps, or a hedge looks like a row of dark bricks from up the road.
+    float far = smoothstep(10.0, 35.0, length(VERTEX));
+    lv = mix(lv, vec2(0.9, 0.55), far);
     float l = lv.y;
     // Clumps of leaves with deep shady gaps between them.
     float clump = g_fbm(wpos.xz * 3.0 + wpos.y * 3.0 + tint * 5.0);
@@ -73,13 +78,13 @@ void fragment() {
     c = mix(c, vec3(0.22, 0.17, 0.08) * (0.7 + 0.6 * l), dead * 0.7);
     // Deep gaps between clumps, and the shady bottom.
     float gap = smoothstep(0.42, 0.25, clump);
-    c *= mix(1.0, 0.45, gap);
+    c *= mix(1.0, mix(0.45, 0.75, far), gap);
     c *= mix(0.55, 1.0, smoothstep(0.0, 0.5, wpos.y));
     // Grime settles on hedges in the grim streets too.
     vec3 gm = grime_at(wpos);
     c *= 1.0 - 0.25 * gm.r;
     // Each leaf tilts its own way.
-    vec3 tilt = (vec3(f_hash2(vec2(l * 91.0, 3.1)), fract(l * 47.0)) - 0.5) * 0.9 * lv.x;
+    vec3 tilt = (vec3(f_hash2(vec2(l * 91.0, 3.1)), fract(l * 47.0)) - 0.5) * 0.9 * lv.x * (1.0 - far);
     NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tilt, 0.0)).xyz);
     ALBEDO = c * mix(1.0, 0.8, wetness);
     ROUGHNESS = mix(0.85, 0.5, wetness);

@@ -20,6 +20,7 @@ each instance, so one door case can be cream on one house and white on the
 next, and alarm boxes come in their four colours.
 """
 import math
+import random
 import os
 import sys
 
@@ -722,7 +723,7 @@ def door_comp(lo):
 # ---- street clutter: the stuff on and by the pavement that makes it lived on.
 # Same axes as the rest of the kit (x along, y out towards the street, z up).
 
-def lumpy(p, size, cuts, amp, freq, seed, mat, flat_bottom=True, dome=0.0):
+def lumpy(p, size, cuts, amp, freq, seed, mat, flat_bottom=True, dome=0.0, round_=0.04):
     """A box size (x, y, z) from z = 0, subdivided and pushed in and out by noise:
     hedges, shrubs, bin bags."""
     bm = bmesh.new()
@@ -737,6 +738,11 @@ def lumpy(p, size, cuts, amp, freq, seed, mat, flat_bottom=True, dome=0.0):
         # Round the corners a bit, then lumps.
         r = Vector((q.x * size[0], q.y * size[1], (q.z + 0.5) * size[2]))
         r += Vector((n.x * 0.04, n.y * 0.04, 0.0)) * (1.0 - abs(d.x) * abs(d.y))
+        # Round over the long top edges (never quite clipped square). Not the ends:
+        # hedges stand end to end, and dips at every join read as a row of blocks.
+        edge = abs(d.y) ** 4 * max(0.0, d.z) ** 2 * round_
+        r.y -= math.copysign(edge, d.y) if d.y else 0.0
+        r.z -= edge
         k = noise.noise(Vector((r.x * freq, r.y * freq, r.z * freq)) + off)
         k += 0.5 * noise.noise(Vector((r.x * freq * 2.3, r.y * freq * 2.3, r.z * freq * 2.3)) + off * 2.0)
         bottom = flat_bottom and q.z < -0.49
@@ -826,11 +832,75 @@ def bin_bag(seed):
 
 def hedge(seed):
     def build(lo):
-        """1.25 m of clipped privet, 0.6 deep, 1 m tall (scaled). Origin: bottom centre."""
+        """1.25 m of clipped privet, 0.6 deep, 1 m tall (scaled). Origin: bottom centre.
+        Never quite clipped square: big soft bulges, a rounded top, and (close up)
+        a few sprigs that have got away from the shears."""
         p = Part()
-        lumpy(p, (1.25, 0.62, 1.0), 2 if lo else 5, 0.05 if lo else 0.07, 2.6, seed, "foliage", dome=0.05)
+        lumpy(p, (1.25, 0.62, 1.0), 3 if lo else 7, 0.07 if lo else 0.1, 1.9, seed, "foliage", dome=0.09,
+              round_=0.12)
+        if not lo:
+            rnd = random.Random(seed)
+            for k in range(3):
+                x = -0.45 + 0.45 * k + 0.2 * (rnd.random() - 0.5)
+                y = 0.08 * (k - 1) + 0.1 * (rnd.random() - 0.5)
+                i0 = len(p.v)
+                lumpy(p, (0.28, 0.24, 0.22), 2, 0.05, 6.0, seed * 3 + k, "foliage", round_=0.06)
+                for i in range(i0, len(p.v)):
+                    v = p.v[i]
+                    p.v[i] = Vector((v.x + x, v.y + y, v.z * 0.8 + 0.84))
         return p
     return build
+
+
+def fence(lo):
+    """Close-board fence: one 1.8 m bay along x, 1.8 m tall, boards on the +y face,
+    with its post at the -x end (the next bay brings the other). Stretched to fit.
+    Origin: ground, centre."""
+    p = Part()
+    if lo:
+        p.box(-0.9, 0.9, -0.02, 0.02, 0.0, 1.8, "paint")
+        p.box(-0.95, -0.85, -0.05, 0.05, 0.0, 1.85, "paint")
+        return p
+    p.box(-0.95, -0.85, -0.05, 0.05, 0.0, 1.82, "paint")                 # post
+    p.box(-0.9, -0.85, -0.06, 0.06, 1.82, 1.86, "paint")                 # post cap
+    p.box(-0.85, 0.9, 0.0, 0.03, 0.0, 0.15, "paint")                     # gravel board
+    for z in (0.35, 1.5):                                                # arris rails behind
+        p.prism([(-0.035, z - 0.04), (0.0, z - 0.04), (0.0, z + 0.04)], "x", -0.85, 0.9, "paint")
+    # Feather-edge boards: a sawtooth, each board overlapping the last.
+    n = 16
+    w = 1.75 / n
+    prof = []
+    for i in range(n):
+        x = -0.85 + i * w
+        prof += [(x, 0.012), (x + w, 0.028)]
+    prof += [(0.9, 0.0), (-0.85, 0.0)]
+    p.prism([(x, y) for x, y in prof], "z", 0.15, 1.78, "paint")
+    p.box(-0.85, 0.9, -0.005, 0.035, 1.78, 1.81, "paint")                # capping rail
+    return p
+
+
+def yard_wall(lo):
+    """Back yard wall: 1 m of half-brick wall 1.75 m tall with a brick-on-edge
+    coping (stretched). Origin: ground, on its centre line."""
+    p = Part()
+    p.box(-0.5, 0.5, -0.055, 0.055, 0.0, 1.7, "brick")
+    p.box(-0.5, 0.5, -0.06, 0.06, 1.7, 1.79, "brick")
+    return p
+
+
+def shed(lo):
+    """Garden shed, 2.1 m by 1.5 m, apex roof, door and window on the +y front.
+    Origin: ground, centre."""
+    p = Part()
+    p.box(-1.05, 1.05, -0.75, 0.75, 0.0, 1.85, "paint")
+    p.prism([(-0.86, 1.82), (0.86, 1.82), (0.86, 1.87), (0.0, 2.22), (-0.86, 1.87)], "x", -1.12, 1.12, "slate")
+    if lo:
+        return p
+    p.box(-0.3, 0.35, 0.75, 0.78, 0.05, 1.75, "wood")                   # door
+    p.box(0.5, 0.95, 0.75, 0.76, 1.0, 1.55, "glass")                    # window
+    p.box(0.47, 0.98, 0.75, 0.79, 0.97, 1.0, "wood")
+    p.box(-1.08, 1.08, -0.78, 0.78, 0.0, 0.08, "wood")                  # bearers
+    return p
 
 
 def garden_wall(lo):
@@ -1000,6 +1070,7 @@ PARTS = {
     "st_pot": (plant_pot, False), "st_cabinet": (bt_cabinet, True), "st_bollard": (bollard, False),
     "st_litter": (litter_bin, True), "st_bench": (bench, True), "st_aboard": (a_board, False),
     "st_grit": (grit_bin, False), "st_cone": (cone, False),
+    "st_fence": (fence, True), "st_yardwall": (yard_wall, False), "st_shed": (shed, True),
 }
 BEVEL = {"st_bin": 0.01, "st_bin_green": 0.01, "st_pier": 0.01, "st_cabinet": 0.015, "st_grit": 0.01, "sill": 0.008, "lintel": 0.008, "door_case": 0.006, "step": 0.01, "chimney2": 0.012,
          "chimney3": 0.012, "alarm_box": 0.012, "meter_box": 0.02, "shop_pilaster": 0.008}

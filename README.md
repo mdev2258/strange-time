@@ -179,12 +179,29 @@ the odd chained bike out front, on the side away from the door.
 `kit_place.garden_wall()` lines front gardens with clipped hedges
 (`shaders/foliage.gdshader`), or low brick walls with copings, piers and
 sometimes railings. The map builder spaces green BT cabinets, grit bins, cones
-and bollards along the kerbs, and puts benches and litter bins where OSM has
-them. The pavement shader (`shaders/ground.gdshader`) adds utility covers,
+and bollards along the kerbs, puts litter bins and benches along the main roads,
+and adds more benches beside the park paths, along the prom and down the
+pedestrian precincts. The pavement shader (`shaders/ground.gdshader`) adds utility covers,
 hairline cracks, weeds in the joints, drifts of leaves, fag ends, gum and
 litter, more of it where the grime map says so.
 
 ![Front gardens and bins out on Napier Road](docs/street.jpg)
+
+### The land between the buildings
+
+Whatever's inside a block that OSM leaves blank (no building, park or car park)
+is shared out by `share_open_land()` in `tools/pompey/build_map.py`. Each house
+gets the bit nearest it (Voronoi cells round a seed per house; a terrace that
+OSM maps as one long building gets a seed every 5 m). In front, that's a front
+garden with a low wall or hedge. Behind, it's a back garden: lawn, a paved
+yard, a patio and lawn, or let go to scrub. Close-board fences or brick yard
+walls (`st_fence`, `st_yardwall`) run between the gardens, tall walls where the
+gardens meet a street (these get collision), and there's sometimes a shed
+(`st_shed`). Retail parks, schools, hospitals and works get tarmac yards.
+Railway land off the tracks, building sites and brownfield go to scrub. Car
+parks get painted bays. Tracks get ballast, concrete sleepers and rails.
+`add_flat()` checks every earcut triangulation against the polygon's area and
+redoes any that don't add up (they used to throw spiky shards across the ground).
 
 ## Rebuilding the people
 

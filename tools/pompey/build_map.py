@@ -65,6 +65,16 @@ NO_FILL = {
                 "grave_yard", "bus_station", "kindergarten", "community_centre", "library"},
     "natural": {"water", "beach", "scrub", "wood", "grassland"},
 }
+# Open land (no building on it) that's a yard: tarmac, not a back garden.
+YARD = {
+    "landuse": {"industrial", "commercial", "retail", "garages", "military", "depot"},
+    "amenity": {"school", "college", "hospital", "university", "fuel", "bus_station", "kindergarten",
+                "community_centre", "library", "police", "fire_station", "car_wash", "marketplace"},
+    "leisure": {"stadium", "sports_centre", "marina"},
+}
+# ...and land left to go wild: railway land off the tracks, building sites, brownfield.
+SCRUB = {"landuse": {"railway", "brownfield", "construction"}}
+GARDEN_REACH = 26.0  # a house's back garden goes no further than this from the house
 FILL_FRONT = 4.8    # made-up terraced house frontage (m)
 FILL_DEPTH = 8.5
 DEBUG_FILL = [] if os.environ.get("DEBUG_FILL") else None
@@ -184,6 +194,9 @@ def fix_winding(pos, idx, nrm):
     return t.reshape(-1)
 
 
+FLAT_STATS = {"fixed": 0}
+
+
 def add_flat(mesh, material, poly, y, uv_scale=1.0):
     """Triangulate a polygon (with holes) lying flat at height y."""
     poly = shapely.geometry.polygon.orient(poly, 1.0)
@@ -197,6 +210,22 @@ def add_flat(mesh, material, poly, y, uv_scale=1.0):
     idx = earcut.triangulate_float64(verts, ends).astype(np.int64)
     if len(idx) == 0:
         return
+    # Earcut can go wrong on rings that touch themselves or a hole (shapely is fine
+    # with those): long thin triangles spike out across the ground. If the triangles
+    # don't add up to the polygon, triangulate it the careful way instead.
+    t = verts[idx.reshape(-1, 3)]
+    tri_area = 0.5 * np.abs((t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 1] - t[:, 0, 1])
+                            - (t[:, 2, 0] - t[:, 0, 0]) * (t[:, 1, 1] - t[:, 0, 1])).sum()
+    if abs(tri_area - poly.area) > max(0.05, 0.002 * poly.area):
+        FLAT_STATS["fixed"] += 1
+        try:
+            tris = [q for q in shapely.constrained_delaunay_triangles(poly.buffer(0)).geoms if q.area > 1e-6]
+        except shapely.errors.GEOSException:
+            tris = []
+        if not tris:
+            return
+        verts = np.asarray([c for q in tris for c in q.exterior.coords[:3]], np.float64)
+        idx = np.arange(len(verts), dtype=np.int64)
     pos = np.column_stack([verts[:, 0], np.full(len(verts), y), verts[:, 1]])
     nrm = np.tile([0.0, 1.0, 0.0], (len(verts), 1))
     idx = fix_winding(pos, idx, nrm)
@@ -274,6 +303,309 @@ def draw_minimap(path, bounds, layers, land_colour):
                     d.polygon(px(r.coords), fill=hole if hole is not None else land_colour)
     img = img.resize((w // ss, h // ss), Image.LANCZOS)
     img.quantize(64, method=Image.Quantize.MEDIANCUT).save(path, optimize=True)  # ~1.8 MB not 5
+
+
+# ---------------------------------------------------------------- the land between
+
+def tagged_polys(ways, areas, table):
+    """Every closed way or multipolygon tagged with one of table's key -> values."""
+    out = []
+    for w in ways:
+        if w["closed"] and any(w["tags"].get(k) in v for k, v in table.items()):
+            p = to_poly(proj_all(w["coords"]))
+            if p is not None:
+                out.append(p)
+    for a in areas:
+        if any(a["tags"].get(k) in v for k, v in table.items()):
+            out += [p for p in (to_poly(proj_all(r)) for r in a["rings"]) if p is not None]
+    return out
+
+
+class Local:
+    """A big geometry in pieces, to ask quickly what of it is round here."""
+
+    def __init__(self, geoms):
+        self.parts = [q for g in geoms for q in polys_of(g)]
+        self.tree = shapely.STRtree(self.parts) if self.parts else None
+
+    def near(self, region, pad=3.0):
+        """What of it lies within region's bounding box (plus pad)."""
+        if self.tree is None:
+            return Polygon()
+        x0, z0, x1, z1 = region.bounds
+        x0, z0, x1, z1 = x0 - pad, z0 - pad, x1 + pad, z1 + pad
+        idx = self.tree.query(box(x0, z0, x1, z1))
+        if not len(idx):
+            return Polygon()
+        # Clipped: the corridor, say, is one polygon the size of the island.
+        bits = []
+        for i in idx:
+            q = self.parts[int(i)]
+            try:
+                q = shapely.clip_by_rect(q, x0, z0, x1, z1)
+            except shapely.errors.GEOSException:
+                q = q.intersection(box(x0, z0, x1, z1))
+            if not q.is_valid:
+                q = q.buffer(0)
+            bits += polys_of(q)
+        try:
+            return unary_union(bits)
+        except shapely.errors.GEOSException:
+            return unary_union([b.buffer(0) for b in bits])
+
+
+def _gated(line, walls, k, hedge):
+    """Low front garden walls along a line, with a gap for the gate in the longest run."""
+    coords = list(line.simplify(0.3).coords)
+    segs = [(a, b) for a, b in zip(coords, coords[1:]) if math.dist(a, b) > 0.6]
+    if not segs:
+        return
+    longest = max(range(len(segs)), key=lambda i: math.dist(*segs[i]))
+    for i, (a, b) in enumerate(segs):
+        L = math.dist(a, b)
+        ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        runs = [(0.0, L)]
+        if i == longest and L > 2.2:
+            g = L * (0.25 if h01("og", k) < 0.5 else 0.75)
+            runs = [(0.0, g - 0.45), (g + 0.45, L)]
+        for g0, g1 in runs:
+            if g1 - g0 > 0.3:
+                m = (g0 + g1) / 2
+                walls.append([round(a[0] + ux * m, 2), round(a[1] + uz * m, 2), round(math.atan2(ux, uz), 3),
+                              round(g1 - g0, 2), hedge])
+
+
+def share_open_land(ways, areas, blocks, buildings, beds, corridor, roads, road_tree, zcfg, out):
+    """Share out the land inside each block that nothing else has claimed. Each
+    house (anything small and house-like) gets the bit nearest it, cut up with
+    Voronoi cells: in front, a front garden with a low wall; behind, a back garden
+    (lawn, paved yard, patio and lawn, or let go) fenced from its neighbours,
+    sometimes with a shed. Railway land and building sites go to scrub, retail
+    parks, schools and works to tarmac yards. Whatever's left is paving near a
+    building and grass verge further off. Returns the area shared out (m2)."""
+    lawns, patios, yards, scrub, verges, fence_lines, yard_wall_lines, sheds, front_walls = out
+    house_kinds = HOUSEISH | {"terrace"}
+    # One seed per house: OSM often maps a whole terrace as one long building, so
+    # those get a seed every 5 m along the row.
+    seeds, owner = [], []
+    for t, p, _ in buildings:
+        if t.get("building", "yes") not in house_kinds:
+            continue
+        if p.area <= 260.0:
+            seeds.append(p.representative_point())
+            owner.append(p)
+            continue
+        mrr = p.minimum_rotated_rectangle
+        if p.area > 4000.0 or not isinstance(mrr, Polygon):
+            continue
+        c = list(mrr.exterior.coords)
+        e = sorted([(c[0], c[1]), (c[1], c[2])], key=lambda ab: math.dist(*ab))
+        (a, b), short = e[1], e[0]
+        if math.dist(*short) > 16.0:
+            continue                                  # a block of flats, not a row
+        L = math.dist(a, b)
+        ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+        # Along the row's centre line: the long edge, shifted to the middle.
+        ox = (c[0][0] + c[2][0]) / 2 - (a[0] + b[0]) / 2
+        oz = (c[0][1] + c[2][1]) / 2 - (a[1] + b[1]) / 2
+        n = max(1, round(L / 5.0))
+        for i in range(n):
+            d = L * (i + 0.5) / n
+            seeds.append(Point(a[0] + ux * d + ox, a[1] + uz * d + oz))
+            owner.append(p)
+    house_tree = shapely.STRtree(seeds)
+    bpolys = [p for _, p, _ in buildings]
+    all_tree = shapely.STRtree(bpolys)
+    bed = Local(beds)
+    zone_yard, zone_paved = [], []
+    for z, g in zone_shapes(zcfg, ways):
+        polys = [Polygon([(x, -y) for x, y in q.exterior.coords]) for q in polys_of(g)]
+        if z["style"] == "industrial":
+            zone_yard += polys
+        elif z["style"] in ("naval", "gunwharf", "city_centre", "civic"):
+            zone_paved += polys
+    yard_z = Local(tagged_polys(ways, areas, YARD) + zone_yard)
+    scrub_z = Local(tagged_polys(ways, areas, SCRUB))
+    paved_z = Local(zone_paved)
+    corr = Local([corridor])
+
+    def to_road(pt):
+        r = roads[int(road_tree.nearest(pt))]
+        return r["line"].distance(pt) - r["w"] / 2
+
+    total = 0.0
+    for bi, blk in enumerate(polys_of(blocks)):
+        if blk.area < 20.0:
+            continue
+        near_b = [bpolys[int(i)] for i in all_tree.query(blk)]
+        blds = unary_union(near_b) if near_b else Polygon()
+        open_ = blk.difference(blds).difference(bed.near(blk))
+        open_ = unary_union([q for q in polys_of(open_) if q.area > 1.0])
+        if open_.is_empty:
+            continue
+        total += open_.area
+        sz, yz, pz = scrub_z.near(blk), yard_z.near(blk), paved_z.near(blk)
+        nonres = unary_union([sz, yz, pz])
+        res = open_.difference(nonres) if not nonres.is_empty else open_
+        claimed = []
+        h_idx = [int(i) for i in house_tree.query(blk, predicate="intersects")]
+        if h_idx and not res.is_empty:
+            pts = [seeds[i] for i in h_idx]
+            if len(pts) == 1:
+                cells = [blk.envelope.buffer(GARDEN_REACH)]
+            else:
+                vor = shapely.voronoi_polygons(shapely.MultiPoint(pts), extend_to=blk.envelope.buffer(60.0),
+                                               ordered=True)
+                cells = list(vor.geoms)
+            cb = corr.near(blk.buffer(2.0))
+            cb7, cb9 = cb.buffer(0.7), cb.buffer(0.9)
+            cb_prep = shapely.prepared.prep(cb7) if not cb.is_empty else None
+            runs = []
+            for hi, cell in zip(h_idx, cells):
+                hp, seed = owner[hi], seeds[hi]
+                k = (round(seed.x), round(seed.y))
+                g = cell.intersection(res).intersection(hp.buffer(GARDEN_REACH, quad_segs=2))
+                for j, piece in enumerate(polys_of(g)):
+                    if piece.area < 2.0:
+                        continue
+                    claimed.append(piece)
+                    r = h01("gd", *k, j)
+                    if piece.buffer(-0.5).is_empty:
+                        patios.append(piece)         # a sliver: no room for a wall, let alone a lawn
+                        continue
+                    street = cb_prep is not None and cb_prep.intersects(piece)
+                    front = street and to_road(piece.centroid) < to_road(seed) - 0.5
+                    if front:
+                        (lawns if r < 0.5 else patios).append(piece)
+                        line = piece.exterior.intersection(cb7)
+                        for ln in lines_of(linemerge(line) if line.geom_type == "MultiLineString" else line):
+                            if ln.length > 0.8:
+                                _gated(ln, front_walls, (k, j), 1 if h01("oh", *k) < 0.3 else 0)
+                        continue
+                    if piece.area < 25.0:
+                        (patios if r < 0.75 else lawns).append(piece)
+                    elif r < 0.5:
+                        lawns.append(piece)
+                    elif r < 0.72:
+                        patios.append(piece)
+                    elif r < 0.88:
+                        pat = piece.intersection(hp.buffer(3.0, quad_segs=2))
+                        patios += polys_of(pat)
+                        lawns += polys_of(piece.difference(pat))
+                    else:
+                        scrub.append(piece)          # let go
+                    runs.append(piece.exterior)
+                    # A shed at the far end of the bigger ones.
+                    if piece.area > 35.0 and h01("sh", *k, j) < 0.35:
+                        far = piece.difference(hp.buffer(5.0)).buffer(-1.25)
+                        if not far.is_empty:
+                            c = far.representative_point()
+                            dx, dz = seed.x - c.x, seed.y - c.y
+                            dl = math.hypot(dx, dz) or 1.0
+                            sheds.append((c.x, c.y, dx / dl, dz / dl, h01("sc", *k)))
+            if runs:
+                # Fences between the gardens: each shared edge once, none along a house.
+                lines = unary_union(runs).difference(blds.buffer(0.4))
+                for ln in lines_of(linemerge(lines) if lines.geom_type == "MultiLineString" else lines):
+                    if ln.length < 0.8:
+                        continue
+                    if cb_prep is not None:
+                        on_street = ln.intersection(cb9)
+                        rest = ln.difference(cb9)
+                        yard_wall_lines += [q for q in lines_of(linemerge(on_street) if on_street.geom_type ==
+                                            "MultiLineString" else on_street) if q.length > 0.8]
+                        ln_parts = lines_of(linemerge(rest) if rest.geom_type == "MultiLineString" else rest)
+                    else:
+                        ln_parts = [ln]
+                    for q in ln_parts:
+                        if q.length > 0.8:
+                            m = q.interpolate(0.5, normalized=True)
+                            fence_lines.append((q, "fence" if h01("fw", round(m.x), round(m.y)) < 0.55 else "wall"))
+        rest = open_.difference(unary_union(claimed)) if claimed else open_
+        if rest.is_empty:
+            continue
+        if not sz.is_empty:
+            scrub += polys_of(rest.intersection(sz))
+            rest = rest.difference(sz)
+        if not yz.is_empty:
+            yards += polys_of(rest.intersection(yz))
+            rest = rest.difference(yz)
+        if not pz.is_empty:
+            rest = rest.difference(pz)                 # stays paving
+        if not rest.is_empty:
+            verges += polys_of(rest.difference(blds.buffer(2.5)))
+    return total
+
+
+def bay_lines(p):
+    """White lines for a surface car park: back-to-back rows of 2.4 x 4.8 m bays
+    with 6 m aisles, square to its longest side."""
+    if p.area < 150.0:
+        return Polygon()
+    mrr = p.minimum_rotated_rectangle
+    if not isinstance(mrr, Polygon):
+        return Polygon()
+    c = list(mrr.exterior.coords)
+    e1 = (c[1][0] - c[0][0], c[1][1] - c[0][1])
+    e2 = (c[2][0] - c[1][0], c[2][1] - c[1][1])
+    u = e1 if math.hypot(*e1) >= math.hypot(*e2) else e2
+    ul = math.hypot(*u)
+    u = (u[0] / ul, u[1] / ul)
+    v = (-u[1], u[0])
+    o = c[0]
+    pu = [(x - o[0]) * u[0] + (z - o[1]) * u[1] for x, z in p.exterior.coords]
+    pv = [(x - o[0]) * v[0] + (z - o[1]) * v[1] for x, z in p.exterior.coords]
+    u0, u1, v0, v1 = min(pu), max(pu), min(pv), max(pv)
+
+    def rect(a0, b0, a1, b1):
+        return Polygon([(o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b)
+                        for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))])
+
+    lines = []
+    s_ = v0 + 0.8
+    while s_ + 4.8 <= v1 - 0.6:
+        depth = 9.6 if s_ + 9.6 <= v1 - 0.6 else 4.8
+        t = u0 + 1.0
+        while t <= u1 - 1.0:
+            lines.append(rect(t - 0.05, s_, t + 0.05, s_ + depth))
+            t += 2.4
+        if depth > 5.0:
+            lines.append(rect(u0 + 1.0, s_ + 4.75, u1 - 1.0, s_ + 4.85))
+        s_ += depth + 6.0
+    if not lines:
+        return Polygon()
+    return unary_union(lines).intersection(p.buffer(-0.6))
+
+
+def track_parts(tracks, ballast):
+    """Concrete sleepers every 0.7 m and the two rails, standard gauge, wherever
+    there's ballast to lay them on."""
+    sleepers, rails = [], []
+    for ln in tracks:
+        ln = ln.simplify(0.1)
+        if ln.length < 2.0:
+            continue
+        for side in (-0.75, 0.75):
+            off = ln.offset_curve(side)
+            for q in lines_of(off):
+                rails.append(q.buffer(0.036, cap_style="flat"))
+        d = 0.35
+        while d < ln.length:
+            p = ln.interpolate(d)
+            q = ln.interpolate(min(d + 0.5, ln.length))
+            r = ln.interpolate(max(d - 0.5, 0.0))
+            tx, tz = q.x - r.x, q.y - r.y
+            tl = math.hypot(tx, tz) or 1.0
+            tx, tz = tx / tl, tz / tl
+            nx, nz = -tz * 1.3, tx * 1.3
+            tx, tz = tx * 0.13, tz * 0.13
+            sleepers.append(Polygon([(p.x - nx - tx, p.y - nz - tz), (p.x + nx - tx, p.y + nz - tz),
+                                     (p.x + nx + tx, p.y + nz + tz), (p.x - nx + tx, p.y - nz + tz)]))
+            d += 0.7
+    keep = shapely.prepared.prep(ballast)
+    sleepers = [q for q in sleepers if keep.contains(q.centroid)]
+    rails = unary_union(rails).intersection(ballast) if rails else Polygon()
+    return MultiPolygon(sleepers) if sleepers else Polygon(), rails
 
 
 # ---------------------------------------------------------------- the build
@@ -633,18 +965,39 @@ def main():
             if p is not None:
                 water.append(p)
     water = unary_union(water).intersection(land).difference(road_surface) if water else Polygon()
-    rail = []
+    # Ballast under the tracks (the rest of the railway's land is scrub, below).
+    rail, tracks = [], []
     for w in ways:
         t = w["tags"]
         if t.get("railway") in ("rail", "light_rail") and t.get("tunnel") != "yes" and t.get("bridge") != "yes":
-            rail.append(LineString(proj_all(w["coords"])).buffer(1.7, cap_style="flat"))
-        if t.get("landuse") == "railway" and w["closed"]:
-            p = to_poly(proj_all(w["coords"]))
-            if p is not None:
-                rail.append(p)
+            ln = LineString(proj_all(w["coords"]))
+            tracks.append(ln)
+            rail.append(ln.buffer(1.7, cap_style="flat"))
     rail = unary_union(rail).intersection(pave).difference(green) if rail else Polygon()
     green = green.difference(water)
     print(f"ground polygons {time.time() - t0:.0f} s")
+
+    # ---- the land behind and between the buildings. It used to be paving slabs
+    # wall to wall: every terrace's back gardens, retail parks, the goods yard.
+    t0 = time.time()
+    lawns, patios, yards, scrub, verges = [], [], [], [], []
+    fence_lines, yard_wall_lines, sheds = [], [], []
+    open_land = share_open_land(
+        ways, areas, blocks=blocks, buildings=buildings, beds=[green, water, rail, beach_land,
+        garden_grass, garden_paved, clear_geom], corridor=corridor, roads=roads, road_tree=road_tree,
+        zcfg=json.load(open(ZONES_PATH)),
+        out=(lawns, patios, yards, scrub, verges, fence_lines, yard_wall_lines, sheds, garden_walls))
+    lawns = unary_union(lawns) if lawns else Polygon()
+    patios = unary_union(patios) if patios else Polygon()
+    yards = unary_union(yards) if yards else Polygon()
+    scrub = unary_union(scrub) if scrub else Polygon()
+    verges = unary_union(verges) if verges else Polygon()
+    print(f"open land: {open_land / 1e6:.2f} km2 shared out; {len(fence_lines)} fence runs, "
+          f"{len(yard_wall_lines)} yard walls, {len(sheds)} sheds ({time.time() - t0:.0f} s)")
+
+    # Car parks: painted bays. Railway: sleepers and rails.
+    bays = unary_union([bay_lines(p) for p in parking]) if parking else Polygon()
+    sleepers, rails = track_parts(tracks, rail)
 
     # ---- chunked meshes
     nx_ = int(math.ceil((x1 - x0) / CHUNK))
@@ -664,7 +1017,10 @@ def main():
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
               ("beach", beach, BEACH_Y), ("beach", beach_land.difference(road_surface), PAVE_H),
-              ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H)]
+              ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H),
+              ("grass", lawns, PAVE_H + 0.03), ("pave", patios, PAVE_H + 0.02), ("road", yards, PAVE_H + 0.02),
+              ("scrub", scrub, PAVE_H + 0.025), ("grass", verges, PAVE_H + 0.025), ("paint", bays, 0.012),
+              ("kerb", sleepers, PAVE_H + 0.06), ("steel", rails, PAVE_H + 0.17)]
     t0 = time.time()
     for ix in range(nx_):
         for iz in range(nz_):
@@ -676,7 +1032,16 @@ def main():
                     if p.area > 0.05:
                         add_flat(get(ground, (ix, iz)), mat, p, y)
 
-    print(f"ground layers {time.time() - t0:.0f} s")
+    print(f"ground layers {time.time() - t0:.0f} s ({FLAT_STATS['fixed']} polygons re-triangulated)")
+    # The rails' sides (their tops are a ground layer).
+    for p in polys_of(rails):
+        p = shapely.geometry.polygon.orient(p, 1.0)
+        for a, b in ring_segments(p.exterior):
+            dx, dz = b[0] - a[0], b[1] - a[1]
+            L = math.hypot(dx, dz)
+            if L > 1e-3:
+                mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                add_wall_strip(get(ground, chunk_of(*mid)), "steel", a, b, PAVE_H + 0.04, PAVE_H + 0.17, (dz / L, -dx / L))
     # Kerbs: the edge of the road surface, facing into the road.
     land_near = shapely.prepared.prep(land_all.buffer(0.5))
     for p in polys_of(road_surface):
@@ -831,7 +1196,8 @@ def main():
     # Gunwharf's waterfront, for the boardwalk railings.
     gw_edge = []
     if gw_prep is not None:
-        for ln in lines_of(linemerge(land.boundary.intersection(gw_zone.buffer(10.0)))):
+        gw_line = land.boundary.intersection(gw_zone.buffer(10.0))
+        for ln in lines_of(linemerge(gw_line) if gw_line.geom_type == "MultiLineString" else gw_line):
             if ln.length > 4.0:
                 gw_edge.append([round(v, 2) for xy in ln.simplify(0.5).coords for v in xy])
     extras["gw_edge"] = gw_edge
@@ -921,6 +1287,39 @@ def main():
     # Front garden walls and hedges, as kit parts (props.gd gives them collision).
     for k, (gx, gz, ang, glen, hedge) in enumerate(garden_walls):
         kit.garden_wall(chunk_of(gx, gz), gx, gz, ang, glen, hedge, k)
+
+    # Back gardens: close-board fences and brick yard walls between them, tall
+    # walls where they meet the street (with collision), and the odd shed.
+    n_fence = 0
+    for ln, kind in fence_lines + [(q, "street") for q in yard_wall_lines]:
+        coords = list(ln.simplify(0.25).coords)
+        k = h01("fc", round(coords[0][0]), round(coords[0][1]))
+        colour = [kit_place.FENCE_ORANGE, kit_place.WOOD, kit_place.FENCE_GREY][int(k * 3)]
+        for a, b in zip(coords, coords[1:]):
+            L = math.dist(a, b)
+            if L < 0.3:
+                continue
+            ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+            n = (uz, -ux)
+            mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+            # Fence bays are 1.8 m; walls go in lengths of up to 8 m (the kit's
+            # scales are int16 thousandths).
+            part, bay = ("st_fence", 1.8) if kind == "fence" else ("st_yardwall", 8.0)
+            nb = max(1, math.ceil(L / bay))
+            step = L / nb
+            for i in range(nb):
+                fx, fz = a[0] + ux * step * (i + 0.5), a[1] + uz * step * (i + 0.5)
+                if kind == "fence":
+                    kit.street(chunk_of(fx, fz), part, fx, fz, n, colour=colour, sx=step / 1.8)
+                else:
+                    kit.street(chunk_of(fx, fz), part, fx, fz, n, sx=step + 0.08)
+            n_fence += 1
+            if kind == "street":
+                garden_walls.append([round(mx, 2), round(mz, 2), round(math.atan2(ux, uz), 3), round(L, 2), 2])
+    for shx, shz, shnx, shnz, hc in sheds:      # (not nx_/nz_: chunk_of needs those)
+        kit.street(chunk_of(shx, shz), "st_shed", shx, shz, (shnx, shnz),
+                   colour=[kit_place.WOOD, kit_place.FENCE_GREY, kit_place.SHED_GREEN, kit_place.BROWN][int(hc * 4)])
+    print(f"{n_fence} fence and wall runs, {len(sheds)} sheds")
 
     def party_wall(a, b, n, me):
         pt = Point((a[0] + b[0]) / 2 + n[0] * 0.35, (a[1] + b[1]) / 2 + n[1] * 0.35)
@@ -1152,7 +1551,7 @@ def main():
     os.makedirs(tile_dir, exist_ok=True)
     for old_tile in glob.glob(os.path.join(tile_dir, "*.tile")):
         os.remove(old_tile)
-    materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "seawall", "walls", "roof",
+    materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "scrub", "paint", "steel", "seawall", "walls", "roof",
                  "roof_flat", "modern", "floor"]
     tile_list, total = [], 0
     for key in sorted(set(ground) | set(walls) | set(roofs)):
@@ -1420,7 +1819,58 @@ def main():
                 furniture.append([kind, round(fx, 2), round(fz, 2), round(math.atan2(-nx2, -nz2), 3)])
                 kit.street(chunk_of(fx, fz), "st_bench" if seafront else "st_litter", fx, fz, (-nx2, -nz2))
             s_ += 55.0 if not near_coast.contains(pt) else 22.0
-    print(f"{len(furniture)} bits of street furniture")
+    # Benches beyond the main roads: along the paths in the parks and the Common,
+    # along the prom facing the sea, and down the pedestrian precincts.
+    n_bench = 0
+    green_prep = shapely.prepared.prep(green)
+    beach_prep = shapely.prepared.prep(beach_land)
+
+    def bench_at(x, z, face):
+        nonlocal n_bench
+        fp = Point(x, z)
+        if not land_p.contains(fp) or road_prep.contains(fp) or bld_tree.query(fp.buffer(1.0), predicate="intersects").size:
+            return False
+        furniture.append(["bench", round(x, 2), round(z, 2), round(math.atan2(face[0], face[1]), 3)])
+        kit.street(chunk_of(x, z), "st_bench", x, z, face)
+        n_bench += 1
+        return True
+
+    for wi, w in enumerate(walks):
+        if "line" not in w or w["line"].length < 20.0:
+            continue
+        line = w["line"]
+        precinct = w["t"] == "pedestrian"
+        gap = 35.0 if precinct else 45.0
+        s_ = h01("bo", wi) * gap
+        while s_ < line.length - 3.0:
+            pt = line.interpolate(s_)
+            if precinct or green_prep.contains(pt):
+                q = line.interpolate(min(s_ + 1.0, line.length))
+                r = line.interpolate(max(s_ - 1.0, 0.0))
+                tl = math.hypot(q.x - r.x, q.y - r.y) or 1.0
+                sd = 1.0 if h01("bs", wi, round(s_)) < 0.5 else -1.0
+                nx2, nz2 = -(q.y - r.y) / tl * sd, (q.x - r.x) / tl * sd
+                off = w["w"] / 2 + 0.7
+                bx, bz = pt.x + nx2 * off, pt.y + nz2 * off
+                if precinct or green_prep.contains(Point(bx, bz)):
+                    bench_at(bx, bz, (-nx2, -nz2))
+            s_ += gap
+    for pi, flat in enumerate(prom):
+        ln = LineString(list(zip(flat[0::2], flat[1::2])))
+        s_ = 8.0 + h01("po", pi) * 10.0
+        while s_ < ln.length - 4.0:
+            pt = ln.interpolate(s_)
+            q = ln.interpolate(min(s_ + 1.0, ln.length))
+            r = ln.interpolate(max(s_ - 1.0, 0.0))
+            tl = math.hypot(q.x - r.x, q.y - r.y) or 1.0
+            nx2, nz2 = -(q.y - r.y) / tl, (q.x - r.x) / tl
+            for sd in (1.0, -1.0):                       # whichever side is the prom
+                bx, bz = pt.x + nx2 * sd * 2.4, pt.y + nz2 * sd * 2.4
+                if land_p.contains(Point(bx, bz)) and not beach_prep.contains(Point(bx, bz)):
+                    bench_at(bx, bz, (-nx2 * sd, -nz2 * sd))
+                    break
+            s_ += 28.0
+    print(f"{len(furniture)} bits of street furniture ({n_bench} benches in parks, on the prom and in precincts)")
 
     # ---- the rest of what's on the pavement: phone cabinets, grit bins, cones,
     # bollards at the corners. Along every street, at the kerb.

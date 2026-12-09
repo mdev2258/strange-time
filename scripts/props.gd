@@ -444,8 +444,9 @@ func _chimneys(list: Array, brick: Material) -> void:
 # ================================================================ front gardens
 
 ## Collision for the low brick walls and privet hedges along the front of the
-## terraces (each with a gap for the gate). They're drawn by the house kit
-## (st_wall, st_coping, st_pier, st_railing, st_hedge).
+## terraces (each with a gap for the gate), and the tall back yard walls and
+## fences where gardens meet a street. They're drawn by the house kit
+## (st_wall, st_coping, st_pier, st_railing, st_hedge, st_yardwall, st_fence).
 func _garden_walls(list: Array, _brick: Material) -> void:
     var bodies := {}
     for i in range(list.size()):
@@ -453,7 +454,9 @@ func _garden_walls(list: Array, _brick: Material) -> void:
         var b := Basis(Vector3.UP, float(w[2]))
         var length: float = w[3]
         var p := Vector3(w[0], _pave, w[1])
-        var size := Vector3(0.6, 1.0, length) if int(w[4]) == 1 else Vector3(0.3, 0.8, length)
+        # 0 a dwarf wall, 1 a hedge, 2 a back yard wall or fence along the street.
+        var kind := int(w[4])
+        var size := Vector3(0.6, 1.0, length) if kind == 1 else (Vector3(0.25, 1.9, length) if kind == 2 else Vector3(0.3, 0.8, length))
         var cs := CollisionShape3D.new()
         var shape := BoxShape3D.new()
         shape.size = size

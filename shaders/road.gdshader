@@ -60,14 +60,17 @@ void fragment() {
     vec3 gm = grime_at(world_pos);
     float grime = clamp(gm.r + (gm.b - 0.5) * 0.6, 0.0, 1.0);
 
-    vec3 base = texture(asphalt_albedo, uv).rgb;
+    // The Poly Haven asphalt is a fresh, pale grey; worn British tarmac in full sun is
+    // darker than that, or the road glares brighter than the pavement.
+    vec3 base = texture(asphalt_albedo, uv).rgb * 0.8;
     float rough = texture(asphalt_rough, uv).r;
     vec3 nrm = texture(asphalt_normal, uv).rgb;
 
     // Repairs.
     vec2 pt = patches(xz, 0.08 + 0.35 * grime);
     if (pt.x > 0.5) {
-        float shade = 0.55 + 0.35 * g_hash(floor(xz / 6.0) + 11.0);   // newer is darker
+        // Newer is darker: never paler than the worn road round it.
+        float shade = 0.4 + 0.3 * g_hash(floor(xz / 6.0) + 11.0);
         base = texture(patch_albedo, xz / patch_size).rgb * shade;
         nrm = texture(patch_normal, xz / patch_size).rgb;
         rough = 0.75;
