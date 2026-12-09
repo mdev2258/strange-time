@@ -1,0 +1,142 @@
+# Roadmap: strange-time at GTA-level visual fidelity
+
+The goal is **visual fidelity**: screenshots of Portsmouth that a mate can't instantly tell
+from Street View. It does not mean matching GTA V's scope. GTA V was ~1,000 people over five
+years; this is Max + Claude, so the plan spends effort where the eye notices it most.
+
+Hours will vary a lot (A-levels, instructing, sailing), so this is planned in **milestones,
+not dates**. Each one leaves something playable or showable, so a dead month never leaves
+the project half-ported.
+
+## Decisions (from the grilling, December 2026)
+
+| Topic | Decision |
+|---|---|
+| What "realism" means | Visual fidelity first. Living streets second (an empty street never looks real). |
+| Engine | **Move to Unreal Engine 5**, but only after a fidelity test passes. |
+| Hardware | Max's gaming PC (RTX 3060 class, 32 GB). |
+| Performance target | **1080p 60 fps** on that PC (TSR upscaling allowed). Measured at every milestone, though it isn't a pass/fail gate. |
+| Godot build | **Frozen as v1.** Fix game-breakers only, tag it, package it for the portfolio. Its code becomes the gameplay spec for the port. |
+| Assets | **Fab / Megascans** photoscanned materials and props, placed procedurally from data. |
+| Characters | **MetaHumans** (Neil and Kane share one face; clothes and posture differ) + Epic's **Game Animation Sample** (motion matching). |
+| Map | Python keeps turning OSM into data (footprints, roads, zones, heights as JSON). **UE5 PCG** builds the geometry; **World Partition** + HLODs stream it. |
+| Streets | **Mass** traffic and crowds on the OSM road graph. |
+| Release | **Personal / portfolio.** |
+| Repos | **Code public, assets private.** Fab and MetaHuman source files can't be redistributed, so Unreal `Content/` lives in **Perforce or Diversion**; C++, config and Python tools stay on public GitHub. |
+| Workflow | **Claude Code runs on Max's PC.** Claude writes C++ and Unreal Python, builds, and runs headless tests and screenshot scripts through `UnrealEditor-Cmd`. Max judges the visuals and does editor-only work. |
+| Port order | Playable core in Southsea, then the whole island, then the story. |
+| Dialogue | Parked until the story milestone; voice and **facial capture** (MetaHuman Animator from phone video) then. |
+| Audio | **Library sounds** (Fab / free SFX packs, licensed music). See the score risk below. |
+
+## Milestones
+
+### M0: Freeze Godot v1
+- [ ] Fix anything that stops a full playthrough (`tools/test/playthrough.gd` passes).
+- [ ] Tag `v1.0`, package a Windows build, attach it to a GitHub release.
+- [ ] Record two or three minutes of footage (portfolio, and the "before" for comparison).
+- [ ] README: say Godot is frozen and point at this roadmap.
+
+**Done when:** someone else can download v1 and play it start to finish.
+
+### M1: Unreal setup
+- [ ] UE5 C++ project (latest stable 5.x) on Max's PC; Claude Code running there.
+- [ ] Repo split: `Source/`, `Config/`, `tools/` on public GitHub; `Content/` in Perforce/Diversion.
+      A `.gitignore` that keeps every `.uasset`/`.umap` out of GitHub.
+- [ ] Headless loop that Claude can drive: build, run an Unreal Python script, take a screenshot,
+      log `stat unit` / `stat gpu` to a file.
+- [ ] Port `tools/pompey` output to a UE-friendly JSON (it's already JSON; this is mostly
+      deciding the schema PCG reads).
+
+**Done when:** one command builds the project and writes a screenshot plus a perf log.
+
+### M2: Fidelity test on Walmer Road (the go / no-go gate)
+A few hundred metres of Walmer Road and its side streets, day and night, dry and wet.
+- [ ] PCG graph: OSM footprints → terraced houses from a modular Nanite kit (bays, sills,
+      lintels, doors, chimneys, gutters, the clutter: dishes, alarm boxes, wheelie bins).
+      Housing style from `data/housing_zones.json`.
+- [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
+- [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
+- [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
+      rain, puddles, wet reflections.
+- [ ] Parked unbranded cars from Fab.
+- [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
+      whether people sit right in the scene).
+
+**Gate (both must pass):**
+1. **Street View match:** frames side by side with Google Street View of the same spot;
+   Todd/Soren can't tell at a glance which one is the game (daytime, overcast).
+2. **Pipeline proven:** nothing on the street is hand-placed; delete it and PCG rebuilds it
+   from the JSON.
+
+**Check (not a gate):** record fps at 1080p while running and driving the street at night in
+rain. If it's well under 60 here, fix it now; it only gets worse with the whole island.
+
+**If it fails:** unfreeze Godot and bring the lessons back. Megascans textures, the better kit
+and the lighting work all carry over. No sunk-cost spiral.
+
+### M3: Playable core in Southsea and Fratton
+Port the moment-to-moment game, using the Godot scripts as the spec.
+- [ ] Character controller and camera (Game Animation Sample as the base).
+- [ ] Neil and Kane as data assets (`personalities.gd` stats): speed, punch, Neil's 30 mph limiter.
+- [ ] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`).
+- [ ] Chaos Vehicles car with handling tuned against `car.gd`; nicking parked cars; tyre FX.
+- [ ] Melee; heat 0 to 3 belonging to the body; bobbies on foot; arrests (`wanted_manager.gd`, `police.gd`).
+- [ ] Day/night with the real December sun, the weather states, lamps on at dusk, windows lit at teatime (`sky_cycle.gd`).
+- [ ] Minimap, big map, GPS along the road graph.
+- [ ] PCG + World Partition over Southsea and Fratton, the Acts 1–2 area.
+
+**Done when:** you can walk out of Flat 2B, nick a car, get chased, switch, and black out,
+all in Unreal, at 60 fps.
+
+### M4: Living streets
+- [ ] Generate ZoneGraph lanes from the `pompey.json` road graph (junctions, give-ways, roundabouts).
+- [ ] Mass traffic: hundreds of cheap cars, promoted to full Chaos vehicles near the player.
+- [ ] Mass crowds on the pavements, denser on Commercial Road and Albert Road, emptier at 3 am and in rain.
+- [ ] **Police cars that chase you**, which the Godot version never had.
+- [ ] Reactions: people flee, film you, call it in.
+
+**Done when:** a screenshot of Albert Road on a Friday night looks busy, and fps holds.
+
+### M5: The whole island
+- [ ] Roll PCG out over every housing zone, then the special cases:
+  - the seafront (`data/seafront.json`): Common, prom, sea wall, balustrades, huts, the big blocks;
+  - industrial estates (`sheds.py` logic ported to PCG);
+  - the M275 decks and ramps (spline meshes from the `decks` list);
+  - stations and trains (`TRAINS.md`), landmarks, the Spinnaker as a hand-finished hero model.
+- [ ] HLODs for distance; the Spinnaker and tower blocks visible from everywhere.
+- [ ] Perf check: driving the M275 flat out while tiles stream.
+
+**Done when:** you can drive from Eastney to the M27 without a hitch, and nothing looks greyboxed.
+
+### M6: The story
+- [ ] Mission framework in C++ (start, pass, fail, chain; the go/drive/beat/inspect helpers from `mission.gd`).
+- [ ] Port the 25 missions and five odd jobs from `scripts/missions/`; port the save system.
+- [ ] The environmental hints: identical flats, the custody sergeant using the wrong name, overlapping missions.
+- [ ] Voice recording and MetaHuman Animator facial capture for the scenes that need faces.
+- [ ] Audio: library SFX and ambience; the score (see the risk below).
+
+**Done when:** the full story plays through in Unreal, both endings.
+
+### M7: Portfolio
+- [ ] Packaged build, trailer, and a write-up of the OSM → PCG pipeline (the impressive bit for uni and jobs).
+- [ ] Before/after: Godot v1 vs Unreal, same street, same time of day.
+
+## Risks and pushback
+
+- **The score is a story mechanic, not just audio.** Neil's piano and Kane's distortion are the
+  same melody, crossfaded on a switch, and in Act 4 one never quite fades out. Library music only
+  keeps that if the track comes as **stems in one key and tempo**. If you can't find one, keep
+  the synthesised score (or commission one) and use library sounds for everything else.
+- **60 fps isn't a gate.** Performance is far cheaper to design in than to claw back. If M2's
+  check is bad, treat it like a failed gate.
+- **Blueprints are binary.** Claude can't read or edit them. Keep logic in C++ and Unreal
+  Python; use Blueprints only for thin glue that Max owns.
+- **Unreal's learning curve is the real schedule risk.** Expect M1–M2 to take longer than
+  everything after them.
+- **Licensing:** no Fab/MetaHuman source files in public GitHub, ever. Unbranded cars. Real
+  Portsmouth street names are fine; for a portfolio, real pub and shop names are a grey area,
+  so swap them if it ever goes public as a game.
+- **Exam seasons:** don't start a milestone in the run-up to summer exams. Finish or park the
+  current one cleanly first.
+- **Uncanny valley:** photoreal streets with stiff people look worse than stylised everything.
+  If MetaHumans plus motion matching still look off in M2, fix that before M3.
