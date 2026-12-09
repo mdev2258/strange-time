@@ -74,6 +74,12 @@ class Seafront:
     def in_x(self, x, rng):
         return self.x_of(rng[0]) <= x <= self.x_of(rng[1])
 
+    def x_band(self, key):
+        """The lon ranges under key as one tall box per range."""
+        boxes = [Polygon([(a, -1e5), (b, -1e5), (b, 1e5), (a, 1e5)])
+                 for a, b in (sorted((self.x_of(r[0]), self.x_of(r[1]))) for r in self.cfg.get(key, []))]
+        return unary_union(boxes) if boxes else Polygon()
+
     def in_any(self, x, key):
         return any(self.in_x(x, r) for r in self.cfg.get(key, []))
 
@@ -108,13 +114,16 @@ class Seafront:
         # The pavement on the sea side of the road goes with the prom.
         sea_side = seaward.buffer(2.4).intersection(land).difference(road_surface)
         sea_side = sea_side.difference(green).difference(water).difference(osm_beach).difference(osm_b)
+        glacis = self.x_band("glacis")
+        if not glacis.is_empty:
+            g = sea_side.intersection(glacis)
+            walk = coast.buffer(GLACIS_PROM).union(corridor.buffer(1.0))
+            prom.append(g.intersection(walk))      # the castle's grass bank, prom along its top
+            grass.append(g.difference(walk))
+            sea_side = sea_side.difference(glacis)
         for p in _polys(sea_side):
             x = p.centroid.x
-            if self.in_any(x, "glacis"):
-                walk = coast.buffer(GLACIS_PROM).union(corridor.buffer(1.0))
-                prom.append(p.intersection(walk))  # the castle's grass bank, prom along its top
-                grass.append(p.difference(walk))
-            elif x < self.red_x:
+            if x < self.red_x:
                 prom.append(p)                     # Clarence Esplanade: prom right to the sea wall
             elif self.in_any(x, "parapet"):
                 kerb = corridor.buffer(0.6)        # by the pitch and putt the sea wall's at the kerb
