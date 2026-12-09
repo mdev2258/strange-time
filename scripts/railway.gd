@@ -8,14 +8,14 @@ extends RefCounted
 ##    (third rail: no wires anywhere on this line);
 ##  - the brick viaduct from Portsmouth & Southsea to Harbour, with plate-girder
 ##    spans where roads go under it;
-##  - road bridges over the line. The map is flat, so the road is lifted over the
-##    track on ramps, the way Fratton Bridge and Copnor Bridge hump over it;
+##  - (the road bridges over it, Fratton Bridge, Copnor Bridge and the rest, are
+##    built with the map: tools/pompey/heights.py, decks.tile);
 ##  - footbridges, the palisade fence along the line, Cosham level crossing.
 ## The stations themselves are scripts/stations.gd.
 ##
 ## Also answers questions about the line for everyone else: is this spot on the
 ## conductor rail (a knockout), is this a fence (Kane can climb it), and which
-## props to keep off the track and the bridges (scrub()).
+## props to keep off the track (scrub()).
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 const UP := Vector3.UP
@@ -71,12 +71,6 @@ func scrub(map: Dictionary) -> void:
         var p: Array = t["p"]
         for i in range(0, p.size() - 3, 3):
             _keep(Vector2(p[i], p[i + 2]), Vector2(p[i + 3], p[i + 5]), 2.6)
-    for b in data["bridges"]:
-        var p: Array = b["p"]
-        var r: float = b["width"] * 0.5 + 0.8
-        for i in range(0, p.size() - 3, 3):
-            if float(p[i + 1]) > 0.15 or float(p[i + 4]) > 0.15:
-                _keep(Vector2(p[i], p[i + 2]), Vector2(p[i + 3], p[i + 5]), r)
     # Station halls and platforms (stations.gd has built them by now).
     var Stations = load("res://scripts/stations.gd")
     for h in Stations.halls:
@@ -143,8 +137,6 @@ func build() -> void:
     _materials()
     for t in data["tracks"]:
         _track(t)
-    for b in data["bridges"]:
-        _road_bridge(b)
     for fb in data["footbridges"]:
         if fb.get("station") == null or not fb["station"] in ["fratton", "hilsea", "cosham"]:
             footbridge(_pts2(fb["p"]), float(fb["top"]), 2.4, false)
@@ -157,7 +149,6 @@ func build() -> void:
 
 func _materials() -> void:
     mats["ballast"] = wb._weathered(Color(0.9, 0.84, 0.78), "dry_river_pebbles", 0.95, 1.2)
-    mats["cess"] = wb._weathered(Color(0.42, 0.4, 0.37), "dry_river_pebbles", 1.0, 1.2)
     mats["sleeper"] = wb._weathered(Color(0.62, 0.61, 0.58), "concrete_pavement", 0.9, 1.0)
     mats["rail"] = _std(Color(0.3, 0.2, 0.15), 0.75, 0.35)
     mats["rail_head"] = _std(Color(0.78, 0.78, 0.8), 0.22, 0.95)
@@ -646,102 +637,6 @@ func _viaduct(path: Array, flags: Array) -> void:
                     box_at("coping", Vector3(face.x, top - 0.9, face.z) - r * (s * 0.08), Vector3(0.45, 0.25, 1.0), yaw, 600.0)
                 bay_next += 9.0
         acc += L
-
-
-# ================================================================ road bridges
-
-## A road lifted over the line: ramps either side, a deck over the track,
-## brick parapets. Data from build_rail.py: path [x, y, z, ...] (y = road surface),
-## width (road plus pavements), span [s0, s1] along the path (the bit over the line).
-func _road_bridge(b: Dictionary) -> void:
-    var p: Array = b["p"]
-    var w: float = b["width"]
-    var hw := w * 0.5
-    var s0: float = b["span"][0]
-    var s1: float = b["span"][1]
-    var path: Array = []
-    for i in range(0, p.size(), 3):
-        path.append(Vector3(p[i], maxf(float(p[i + 1]), 0.0), p[i + 2]))
-    var acc := [0.0]
-    for i in range(1, path.size()):
-        acc.append(acc[i - 1] + Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length())
-    var gy := 0.0
-    var road_hw := hw - 2.0
-    for i in range(path.size() - 1):
-        var a: Vector3 = path[i]
-        var c: Vector3 = path[i + 1]
-        if a.y < 0.02 and c.y < 0.02:
-            continue
-        var d := Vector3(c.x - a.x, 0.0, c.z - a.z)
-        if d.length() < 0.01:
-            continue
-        var r := d.normalized().cross(UP)
-        var ya := a.y + 0.03
-        var yc := c.y + 0.03
-        var over := float(acc[i]) >= s0 - 0.5 and float(acc[i + 1]) <= s1 + 0.5
-        # Road and pavements on top.
-        var A := Vector3(a.x, ya, a.z)
-        var C := Vector3(c.x, yc, c.z)
-        quad("road", A - r * road_hw, A + r * road_hw, C + r * road_hw, C - r * road_hw, true, 800.0)
-        for s: float in [-1.0, 1.0]:
-            var i0 := A + r * (s * road_hw)
-            var i1 := C + r * (s * road_hw)
-            var o0 := A + r * (s * (hw - 0.3))
-            var o1 := C + r * (s * (hw - 0.3))
-            var k := UP * 0.12
-            if s > 0.0:
-                quad("pave", i0 + k, o0 + k, o1 + k, i1 + k, true, 800.0)
-                quad("coping", i1, i0, i0 + k, i1 + k, true, 400.0)
-            else:
-                quad("pave", o0 + k, i0 + k, i1 + k, o1 + k, true, 800.0)
-                quad("coping", i0, i1, i1 + k, i0 + k, true, 400.0)
-            # Side wall down to the ground (or the deck edge over the line), and a parapet.
-            var e0 := Vector3(a.x, 0, a.z) + r * (s * hw)
-            var e1 := Vector3(c.x, 0, c.z) + r * (s * hw)
-            var low0 := ya - 1.0 if over else gy
-            var low1 := yc - 1.0 if over else gy
-            var top0 := ya + 1.25
-            var top1 := yc + 1.25
-            var m := "brick"
-            if s > 0.0:
-                quad(m, Vector3(e0.x, low0, e0.z), Vector3(e1.x, low1, e1.z), Vector3(e1.x, top1, e1.z), Vector3(e0.x, top0, e0.z), true, 1200.0)
-            else:
-                quad(m, Vector3(e1.x, low1, e1.z), Vector3(e0.x, low0, e0.z), Vector3(e0.x, top0, e0.z), Vector3(e1.x, top1, e1.z), true, 1200.0)
-            var n0 := e0 - r * (s * 0.3)
-            var n1 := e1 - r * (s * 0.3)
-            if s > 0.0:
-                quad(m, Vector3(n1.x, yc + 0.12, n1.z), Vector3(n0.x, ya + 0.12, n0.z), Vector3(n0.x, top0, n0.z), Vector3(n1.x, top1, n1.z), true, 700.0)
-            else:
-                quad(m, Vector3(n0.x, ya + 0.12, n0.z), Vector3(n1.x, yc + 0.12, n1.z), Vector3(n1.x, top1, n1.z), Vector3(n0.x, top0, n0.z), true, 700.0)
-            var cc0 := (e0 + n0) * 0.5
-            var cc1 := (e1 + n1) * 0.5
-            box_between("coping", Vector3(cc0.x, top0, cc0.z), Vector3(cc1.x, top1, cc1.z), 0.42, 0.1, 600.0)
-        if over:
-            var L0 := Vector3(a.x, ya - 1.0, a.z)
-            var L1 := Vector3(c.x, yc - 1.0, c.z)
-            quad("concrete", L0 - r * hw, L1 - r * hw, L1 + r * hw, L0 + r * hw, false, 800.0)
-            # The cess under the bridge (hides the old road surface crossing the line).
-            quad("cess", Vector3(a.x, 0.085, a.z) - r * hw, Vector3(a.x, 0.085, a.z) + r * hw, Vector3(c.x, 0.085, c.z) + r * hw, Vector3(c.x, 0.085, c.z) - r * hw, false, 500.0)
-        # Abutments at either end of the span.
-        var was_over := i > 0 and float(acc[i - 1]) >= s0 - 0.5 and float(acc[i]) <= s1 + 0.5
-        if over != was_over and i > 0:
-            var e := Vector3(a.x, 0, a.z)
-            if over:
-                quad("brick", e + r * hw, e - r * hw, e - r * hw + UP * (ya - 1.0), e + r * hw + UP * (ya - 1.0), true, 1200.0)
-            else:
-                quad("brick", e - r * hw, e + r * hw, e + r * hw + UP * (ya - 1.0), e - r * hw + UP * (ya - 1.0), true, 1200.0)
-    # A couple of lamp posts on the deck.
-    var mid := (s0 + s1) * 0.5
-    for i in range(path.size() - 1):
-        if float(acc[i]) <= mid and float(acc[i + 1]) > mid:
-            var a: Vector3 = path[i]
-            var c: Vector3 = path[i + 1]
-            var r := Vector3(c.x - a.x, 0, c.z - a.z).normalized().cross(UP)
-            for s: float in [-1.0, 1.0]:
-                var q := a + r * (s * (hw - 0.6)) + UP * 0.15
-                cyl_at("steel", q + UP * 3.5, 0.08, 7.0, 500.0)
-                box_at("white", q + UP * 7.0 - r * (s * 0.5), Vector3(0.25, 0.12, 0.6), atan2(r.x, r.z), 500.0)
-            break
 
 
 # ================================================================ footbridges

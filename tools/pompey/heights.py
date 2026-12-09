@@ -1,21 +1,27 @@
 """Road heights: flyovers, bridges and the ramps up to them.
 
-The rest of the map is flat. This lifts the motorway (the M275 and the bit of the M27
-on the map) and anything that bridges over it onto decks, from OSM's tags alone:
+The rest of the map is flat. This lifts every road bridge in OSM onto a deck: the
+motorway's flyovers (the M275 and the bit of the M27 on the map), the streets humped
+over the railway (Copnor Bridge, Fratton Bridge...) and the bridges over the water
+(the Eastern Road over Langstone Harbour, Whale Island Way). Footbridges only when
+they cross the motorway: the railway builds its own (tools/rail/build_rail.py).
 
-* A bridge (bridge=yes, layer=1...) that is a motorway, or that crosses over one,
-  gets a deck height from what it crosses: a road or railway needs real headroom,
-  a footpath a bit less, water or nothing much less again. A bridge over another
-  bridge goes up a level.
+* A bridge gets a deck height from what it crosses: a road needs real headroom, a
+  footpath a bit less, the railway its own (less where the line is down in a cutting,
+  data/roads.json), water a low span, nothing much a hump. A bridge over another
+  bridge goes up a level. data/roads.json can set a deck height outright.
 * Its approaches ramp down to the ground at a sensible gradient. Heights spread out
   along the road network from every deck (the highest wins), so slip roads that
-  leave a ramp half way up leave at the right height, and a short dip between two
-  close bridges gets filled in.
-* Each elevated stretch becomes a deck in decks.tile: road surface, concrete
-  parapets, retaining walls down to the ground on the ramps, and a slab on piers
-  where it's a bridge. The game loads it whole, with collision, like the floor.
+  leave a ramp half way up leave at the right height, side streets that join a
+  bridge's ramp slope up to meet it, and a short dip between two close bridges gets
+  filled in. Away from the bridges, ordinary streets stay on the ground with their houses.
+* Each elevated stretch becomes a deck in decks.tile: road surface (with pavements on
+  the streets' bridges), parapets (concrete on the big roads, brick on the streets),
+  retaining walls down to the ground on the ramps, and a slab on piers where it's a
+  bridge. The game loads it whole, with collision, like the floor.
 
-OSM has no heights for any of this, so the numbers are made up, but plausibly.
+OSM has no heights for any of this, so the numbers are made up, but plausibly, and
+checked against Street View (road_survey.py).
 """
 import heapq
 import math
@@ -27,11 +33,19 @@ from shapely.ops import unary_union
 
 MOTORWAY = {"motorway", "motorway_link"}
 LIFT = MOTORWAY | {"trunk", "trunk_link", "primary", "primary_link"}
+BIG = MOTORWAY | {"trunk", "trunk_link"}
 FOOT = {"footway", "path", "steps", "cycleway", "pedestrian", "bridleway"}
+MINOR = {"residential", "unclassified", "tertiary", "tertiary_link", "service", "living_street", "road"}
 # Deck top above whatever's underneath: headroom plus the deck itself.
-CLEAR_ROAD = 6.6       # 5.3 m headroom over a road or railway, 1.3 m of deck
+CLEAR_ROAD = 6.6       # 5.3 m headroom over a road, 1.3 m of deck
 CLEAR_FOOT = 4.2
-CLEAR_LOW = 3.2        # over water, or over nothing in particular
+RAIL_CLEAR = 5.25       # road surface over the top of the sleepers (5.55 over a line on the ground)
+CLEAR_LOW = 3.2        # the motorway over water, or over nothing in particular
+CLEAR_WATER = 2.4      # anything else over water: a low span
+CLEAR_HUMP = 1.2       # over a ditch, a dock, nothing much
+CULVERT = 12.0         # a bridge shorter than this over nothing much isn't lifted at all
+REACH = 25.0           # side streets this far past a ramp's foot may be lifted to meet it
+RAMP_REACH = 90.0      # how far a street's bridge ramps run out (5.6 m at 1 in 16)
 # Steepest the ramps get, by what kind of way it is.
 GRADE = {"motorway": 0.045, "motorway_link": 0.05, "trunk": 0.05, "primary": 0.055, "steps": 0.55}
 GRADE_ROAD = 0.065
@@ -43,6 +57,7 @@ STEP = 3.0             # deck sample spacing (m)
 SLAB = 1.3             # bridge deck depth
 PARAPET_H = 0.95
 PARAPET_W = 0.35
+PAVE_UP = 0.12         # a deck's pavements, up a kerb from its road
 PIER_EVERY = 26.0
 
 
@@ -103,9 +118,12 @@ class Heights:
         return self.zone is not None and self.zone.contains(Point(p))
 
 
-def solve(net, proj_ref, rail_lines=(), log=print):
-    """net: [{"refs", "t", "w", "tags"}] every road and path that isn't in a tunnel.
-    proj_ref: OSM node ref -> (x, z). rail_lines: railways (LineStrings) a bridge might cross."""
+def solve(net, proj_ref, rail_lines=(), log=print, roads=None, over_water=None):
+    """net: [{"refs", "t", "w", "tags", "sw"?}] every road and path that isn't in a tunnel
+    (sw: pavement widths left and right, for the streets' bridges).
+    proj_ref: OSM node ref -> (x, z). rail_lines: railways (LineStrings) a bridge might cross.
+    roads: roads_cfg.Roads (railway cuttings, deck heights set by hand).
+    over_water: LineString -> 2 if this bridge is over the sea, 1 over a lake or dock, else 0."""
     rails = shapely.STRtree(list(rail_lines)) if len(rail_lines) else None
     H = Heights()
     pos = {}
@@ -138,28 +156,50 @@ def solve(net, proj_ref, rail_lines=(), log=print):
                 out.append(o)
         return out
 
+    def rail_crossings(b):
+        out = []
+        for r in rails.query(b["line"]) if rails is not None else ():
+            x = b["line"].intersection(rail_lines[int(r)])
+            if not x.is_empty:
+                out.append(x.representative_point())
+        return out
+
     seeds = []
     for b in ways:
         if not b["bridge"]:
             continue
         under = crossed(b)
-        if b["t"] in MOTORWAY or any(o["t"] in MOTORWAY for o in under):
-            seeds.append((b, under))
-    log(f"heights: {len(seeds)} bridges on or over the motorway")
+        motorway = b["t"] in MOTORWAY or any(o["t"] in MOTORWAY for o in under)
+        if b["t"] in ("track", "bridleway"):
+            continue
+        b["rail_x"] = rail_crossings(b)
+        b["water"] = over_water(b["line"]) if over_water else 0     # 2: the sea, 1: a lake or dock
+        if b["t"] in FOOT and not motorway and (b["rail_x"] or not b["water"]):
+            continue          # footbridges over the railway are built by railway.gd
+        if not (motorway or under or b["rail_x"] or b["water"]) and b["line"].length < CULVERT:
+            continue          # a culvert: the road just carries on
+        seeds.append((b, under))
+    log(f"heights: {len(seeds)} bridges "
+        f"({sum(1 for b, _ in seeds if b['rail_x'])} over the railway, {sum(1 for b, _ in seeds if b['water'])} over water)")
 
     # Which ways may leave the ground: the motorway and the main roads it runs into,
-    # the bridges themselves, and the ways that run straight on from a bridge (its
-    # approaches). Ordinary streets stay on the ground with their houses, so a node
-    # any of them passes through is pinned there.
+    # the bridges themselves, the ways that run straight on from a bridge (its
+    # approaches), and near a street's bridge, whatever's within reach of its ramps.
+    # Ordinary streets elsewhere stay on the ground with their houses, so a node any
+    # of them passes through is pinned there.
     seed_ids = {id(b) for b, _ in seeds}
     ends = {}
+    near = []
     for b, _ in seeds:
         if b["t"] not in MOTORWAY:
             for r in (b["refs"][0], b["refs"][-1]):
                 ends[r] = True
+            near.append(b["line"].buffer(RAMP_REACH + REACH))
+    near_zone = shapely.prepared.prep(unary_union(near)) if near else None
     liftable = set()
     for w in ways:
-        if w["t"] in LIFT or id(w) in seed_ids or (ends and (w["refs"][0] in ends or w["refs"][-1] in ends)):
+        if w["t"] in LIFT or id(w) in seed_ids or (ends and (w["refs"][0] in ends or w["refs"][-1] in ends)) \
+                or (near_zone is not None and near_zone.intersects(w["line"])):
             liftable.add(id(w))
     pinned = set()
     for w in ways:
@@ -213,15 +253,27 @@ def solve(net, proj_ref, rail_lines=(), log=print):
     for it in range(3):
         start = {}
         for b, under in seeds:
-            top = CLEAR_LOW
+            if b["t"] in MOTORWAY or any(o["t"] in MOTORWAY for o in under):
+                top = CLEAR_LOW
+            elif b["water"] == 2:
+                top = CLEAR_WATER
+            elif b["water"]:
+                top = CLEAR_HUMP
+            else:
+                top = CLEAR_HUMP
             for o in under:
                 x = b["line"].intersection(o["line"])
                 p = x.representative_point() if not x.is_empty else b["line"].interpolate(0.5, normalized=True)
                 clear = CLEAR_FOOT if o["t"] in FOOT else CLEAR_ROAD
                 top = max(top, under_h(o, (p.x, p.y)) + clear)
-            for r in rails.query(b["line"]) if rails is not None else ():
-                if b["line"].crosses(rail_lines[int(r)]):
-                    top = max(top, CLEAR_ROAD)
+            for p in b["rail_x"]:
+                # Over the railway: its own headroom, less where the line's down in a cutting.
+                rt = roads.rail_top((p.x, p.y)) if roads is not None else 0.3
+                top = max(top, rt + RAIL_CLEAR)
+            if roads is not None:
+                fix = roads.bridge(b["line"].interpolate(0.5, normalized=True).coords[0])
+                if fix is not None and "deck" in fix:
+                    top = float(fix["deck"])
             deck_h[id(b)] = top
             for r in b["refs"]:
                 start[r] = max(start.get(r, 0.0), top)
@@ -261,10 +313,13 @@ def solve(net, proj_ref, rail_lines=(), log=print):
             run = [(float(xs[k]), float(zs[k]), float(hs[k])) for k in range(a, b + 1)]
             if len(run) >= 2:
                 isb = id(w) in bridge_refs
-                H.decks.append({"pts": run, "w": w["w"], "t": w["t"], "n": w.get("n", ""),
+                # The streets' bridges carry their pavements across, between brick parapets.
+                sw = max(w.get("sw") or (0.0, 0.0)) if w["t"] not in BIG and w["t"] not in FOOT else 0.0
+                H.decks.append({"pts": run, "w": w["w"] + 2 * sw, "cw": w["w"], "sw": sw, "t": w["t"],
+                                "n": w.get("n", ""), "parapet": "brick" if w["t"] in MINOR else "concrete",
                                 "bridge": [isb and p[2] > SLAB + 0.8 for p in run]})
                 ln = LineString([(p[0], p[1]) for p in run])
-                foot.append(ln.buffer(w["w"] / 2 + PARAPET_W, cap_style="flat"))
+                foot.append(ln.buffer(w["w"] / 2 + sw + PARAPET_W, cap_style="flat"))
             i = j + 1
     H.footprint = unary_union(foot) if foot else Polygon()
     H.zone = shapely.prepared.prep(H.footprint.buffer(3.0)) if foot else None
@@ -375,8 +430,19 @@ def build_decks(H, mesh, ground_roads=None, log=print):
             y = np.broadcast_to(np.asarray(y, float), (len(P),))
             return [(P[i][0] + N[i][0] * off, y[i], P[i][1] + N[i][1] * off) for i in range(a, b)]
 
-        # Road surface, a hair above the ground road it starts from.
-        _strip(mesh, "pave" if foot else "road", row(hw, h + 0.005), row(-hw, h + 0.005), UP)
+        # Road surface, a hair above the ground road it starts from; on a street's
+        # bridge, a pavement each side up a kerb.
+        sw = d.get("sw", 0.0)
+        chw = hw - sw
+        wall = d.get("parapet", "concrete")
+        _strip(mesh, "pave" if foot else "road", row(chw, h + 0.005), row(-chw, h + 0.005), UP)
+        foot_y = h + 0.005
+        if sw > 0.0:
+            foot_y = h + PAVE_UP
+            for side in (1.0, -1.0):
+                _strip(mesh, "pave", row(side * chw, foot_y), row(side * hw, foot_y), UP)
+                kerb_face = [(-N[i][0] * side, 0.0, -N[i][1] * side) for i in range(len(P) - 1)]
+                _strip(mesh, "kerb", row(side * chw, h), row(side * chw, foot_y), kerb_face, wall=True)
 
         for side in (1.0, -1.0):
             inner, outer = side * hw, side * (hw + PARAPET_W)
@@ -387,9 +453,9 @@ def build_decks(H, mesh, ground_roads=None, log=print):
                 b += 2                                   # quads a..b-1 -> points a..b
                 out = [(N[i][0] * side, 0.0, N[i][1] * side) for i in range(a, b - 1)]
                 inw = [(-x, 0.0, -z) for x, _, z in out]
-                _strip(mesh, "concrete", row(inner, h, a, b), row(inner, h + ph, a, b), inw, wall=True)
-                _strip(mesh, "concrete", row(inner, h + ph, a, b), row(outer, h + ph, a, b), UP)
-                _strip(mesh, "concrete", row(outer, base, a, b), row(outer, h + ph, a, b), out, wall=True)
+                _strip(mesh, wall, row(inner, foot_y, a, b), row(inner, h + ph, a, b), inw, wall=True)
+                _strip(mesh, wall, row(inner, h + ph, a, b), row(outer, h + ph, a, b), UP)
+                _strip(mesh, wall, row(outer, base, a, b), row(outer, h + ph, a, b), out, wall=True)
         # Under the spans: the slab's underside.
         for a, b in _runs(brg):
             if b > a:

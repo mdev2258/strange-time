@@ -1,0 +1,47 @@
+{
+ "_about": [
+  "What the roads are really like where OpenStreetMap doesn't say. Read by tools/pompey/roads_cfg.py",
+  "for build_map.py, heights.py and tools/rail/build_rail.py. Checked against Street View in",
+  "December 2026 (tools/pompey/road_survey.py: 106 looks at the bridges, 506 every ~150 m along the",
+  "motorways, trunk, A and B roads, 100 at random streets).",
+  "",
+  "Per road: sidewalk (both/left/right/no/separate; OSM's own sidewalk tags win), verge (m of rough",
+  "grass beside a road with no pavement), barrier (edge: steel crash barrier along the verge;",
+  "median: along the central reservation of a dual carriageway; both), strip (m of hard strip each",
+  "side, part of the carriageway), lane_w (m per lane, when OSM gives lanes but no width)."
+ ],
+ "defaults": {
+  "motorway":       {"sidewalk": "no", "verge": 7.0, "barrier": "both", "strip": 1.0, "lane_w": 3.65},
+  "motorway_link":  {"sidewalk": "no", "verge": 4.0, "barrier": "both", "strip": 0.6, "lane_w": 3.65},
+  "trunk":          {"sidewalk": "no", "verge": 6.0, "barrier": "both", "strip": 1.0, "lane_w": 3.65},
+  "trunk_link":     {"sidewalk": "no", "verge": 4.0, "barrier": "edge", "strip": 0.6, "lane_w": 3.5},
+  "primary":        {"sidewalk": "both", "lane_w": 3.25},
+  "primary_link":   {"sidewalk": "no", "verge": 3.0, "lane_w": 3.5},
+  "secondary":      {"sidewalk": "both", "lane_w": 3.1},
+  "secondary_link": {"sidewalk": "both", "lane_w": 3.1},
+  "tertiary":       {"sidewalk": "both", "lane_w": 3.0},
+  "tertiary_link":  {"sidewalk": "both", "lane_w": 3.0},
+  "unclassified":   {"sidewalk": "both", "lane_w": 3.0},
+  "residential":    {"sidewalk": "both", "lane_w": 3.0},
+  "living_street":  {"sidewalk": "both", "lane_w": 2.8},
+  "road":           {"sidewalk": "both", "lane_w": 3.0},
+  "service":        {"sidewalk": "no"}
+ },
+ "overrides": [
+  {"_note": "Eastern Road from Milton to Farlington: dual carriageway between grass verges, the footway and cycleway set back behind them, steel barrier down the middle north of Great Salterns",
+   "match": {"ref": "A2030", "name": "Eastern Road"}, "set": {"sidewalk": "separate", "verge": 3.0, "barrier": "median"}},
+  {"_note": "Mile End Road into town off the M275: wide grass verges, footways behind them",
+   "match": {"ref": "A3", "name": "Mile End Road"}, "set": {"sidewalk": "separate", "verge": 4.0}},
+  {"_note": "Cosham: Southampton Road and Western Road are dual carriageways with verges and footways set back",
+   "match": {"name": "Western Road"}, "near": [50.8385, -1.0735], "radius": 700, "set": {"sidewalk": "separate", "verge": 3.0}},
+  {"match": {"ref": "A27", "name": "Southampton Road"}, "set": {"sidewalk": "separate", "verge": 2.5}},
+  {"match": {"ref": "A3", "name": "Southampton Road"}, "set": {"sidewalk": "separate", "verge": 2.5}},
+  {"_note": "Portsbridge: verges and barriers round the roundabout over Ports Creek",
+   "match": {"name": "Portsbridge Roundabout"}, "set": {"sidewalk": "separate", "verge": 3.0, "barrier": "edge"}}
+ ],
+ "rail_cuttings": [
+  {"_note": "Fratton: the line runs below the streets from west of Holbrook Road to just past Fratton Bridge, so Fratton Road and Holbrook Road only hump a little to cross it (Street View: the tracks below from the bridges; Fratton Road nearly level). Eases back up at 1 in 30 before Fratton's platforms.",
+   "from": [50.79728, -1.08125], "to": [50.79627, -1.07665], "depth": 3.0, "half_width": 30.0}
+ ],
+ "bridges": []
+}

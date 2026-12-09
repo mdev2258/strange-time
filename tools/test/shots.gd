@@ -109,7 +109,11 @@ func _run() -> void:
         var yaw := deg_to_rad(-float(s[3]))
         if s.size() > 5:
             p += Basis.from_euler(Vector3(0.0, yaw, 0.0)) * Vector3(0, 0, -float(s[5]))
-        cam.global_position = p + Vector3(0, s[4], 0)
+        # Low shots stand on whatever's underfoot: up on a bridge or a ramp if there is one.
+        var foot := 0.0
+        if s[4] < 10.0 and not (s.size() > 7 and s[7] == "free"):
+            foot = main.PompeyMap.ground_y(Vector2(p.x, p.z), 50.0)
+        cam.global_position = p + Vector3(0, s[4] + foot, 0)
         var pitch: float = (-0.06 if s[4] < 10.0 else -0.55) if s.size() < 7 else float(s[6])
         cam.global_basis = Basis.from_euler(Vector3(pitch, yaw, 0.0))
         if streamer.kit != null:

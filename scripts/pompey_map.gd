@@ -78,6 +78,14 @@ static func bounds() -> Rect2:
     return Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
 
 
+## The railway cuttings' boxes: the line runs below sea level in them.
+static func cuttings() -> Array[Rect2]:
+    var out: Array[Rect2] = []
+    for c in load_data().get("cuttings", []):
+        out.append(Rect2(c[0], c[1], c[2] - c[0], c[3] - c[1]))
+    return out
+
+
 static func pave_h() -> float:
     return float(load_data().get("pave_h", 0.12))
 

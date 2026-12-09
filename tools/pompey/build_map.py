@@ -26,7 +26,7 @@ import mapbox_earcut as earcut
 import numpy as np
 import shapely
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Point, Polygon, box
-from shapely.ops import linemerge, polygonize, unary_union
+from shapely.ops import linemerge, polygonize, substring, unary_union
 
 sys.path.insert(0, os.path.dirname(__file__))
 from glb import Mesh, write_glb  # noqa: E402
@@ -36,6 +36,7 @@ import kit_place  # noqa: E402
 from seafront import Seafront, SEA_ROADS  # noqa: E402
 import seafront  # noqa: E402
 import heights  # noqa: E402
+from roads_cfg import RAIL_GRADE, Roads, parse_width  # noqa: E402
 import sheds  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
@@ -55,11 +56,19 @@ BEACH_GRADE = 1.0 / 8.0
 BEACH_BOTTOM = -3.8
 BEACH_CELL = 4.0       # grid the sloped part's cut into
 
+# Carriageway widths (kerb to kerb) when nothing better is known: OSM's width tag, or
+# its lanes at data/roads.json's lane width, or for the streets the gap between the
+# houses either side (gap_width below).
 ROAD_W = {
     "motorway": 10.0, "trunk": 9.0, "primary": 8.5, "secondary": 7.5, "tertiary": 7.0,
     "motorway_link": 6.0, "trunk_link": 6.0, "primary_link": 6.0, "secondary_link": 6.0, "tertiary_link": 6.0,
     "unclassified": 6.0, "residential": 6.0, "living_street": 5.0, "service": 4.0, "road": 6.0,
 }
+GAP_ROADS = {"residential", "unclassified", "living_street", "tertiary"}
+GAP_K = 0.46           # carriageway / building line to building line, on a terraced street
+GAP_MIN, GAP_MAX = 5.0, 8.0
+SIDEWALK_W = 2.0       # a pavement, kerb to back (only matters on bridges, and to tell sides apart)
+BARRIER_OFF = 0.7      # crash barrier this far out from the carriageway's edge
 WALK_W = {"pedestrian": 5.0, "footway": 2.0, "path": 2.0, "steps": 2.0, "cycleway": 2.5}
 GREEN = {
     "leisure": {"park", "garden", "common", "recreation_ground", "pitch", "playground", "golf_course",
@@ -111,6 +120,24 @@ LANDMARKS = {   # lat, lon fallbacks; refined from OSM names where possible
 }
 
 COS0 = math.cos(math.radians(LAT0))
+RC = Roads()
+
+
+def sidewalks(t, spec):
+    """Pavement width (left, right of the way's direction): OSM's sidewalk tags if it has
+    them, else data/roads.json's default for the road. "separate" (drawn as its own
+    footway) and "no" both mean none alongside."""
+    def yes(v):
+        return v in ("yes", "both")
+    v = t.get("sidewalk")
+    if v is None and "sidewalk:both" in t:
+        v = "both" if yes(t["sidewalk:both"]) else "no"
+    if v is None and ("sidewalk:left" in t or "sidewalk:right" in t):
+        return (SIDEWALK_W if yes(t.get("sidewalk:left")) else 0.0, SIDEWALK_W if yes(t.get("sidewalk:right")) else 0.0)
+    if v is None:
+        v = spec.get("sidewalk", "both")
+    return {"both": (SIDEWALK_W, SIDEWALK_W), "left": (SIDEWALK_W, 0.0), "right": (0.0, SIDEWALK_W),
+            "yes": (SIDEWALK_W, SIDEWALK_W)}.get(v, (0.0, 0.0))
 
 
 OLD_SQUASH = 0.6     # a few spots below were measured on the old 60% map
@@ -214,6 +241,54 @@ def add_flat(mesh, material, poly, y, uv_scale=1.0):
     nrm = np.tile([0.0, 1.0, 0.0], (len(verts), 1))
     idx = fix_winding(pos, idx, nrm)
     mesh.add(material, pos, nrm, verts * uv_scale, idx)
+
+
+def add_flat_h(mesh, material, poly, yfun, step=3.0):
+    """Like add_flat, but each vertex at its own height yfun((x, z)): a sloping floor.
+    The outline is cut into `step` m pieces first so the slope follows it."""
+    poly = shapely.geometry.polygon.orient(shapely.segmentize(poly, step), 1.0)
+    rings = [np.asarray(poly.exterior.coords[:-1], np.float64)]
+    rings += [np.asarray(r.coords[:-1], np.float64) for r in poly.interiors]
+    rings = [r for r in rings if len(r) >= 3]
+    if not rings:
+        return
+    verts = np.concatenate(rings)
+    ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+    idx = earcut.triangulate_float64(verts, ends).astype(np.int64)
+    if len(idx) == 0:
+        return
+    pos = np.column_stack([verts[:, 0], [yfun((x, z)) for x, z in verts], verts[:, 1]])
+    nrm = np.tile([0.0, 1.0, 0.0], (len(verts), 1))
+    idx = fix_winding(pos, idx, nrm)
+    mesh.add(material, pos, nrm, verts.copy(), idx)
+
+
+def add_wall_quad(mesh, material, a, b, ya, yb, y1, normal):
+    """Vertical quad from a to b (2D points), its foot at ya..yb and its top at y1."""
+    L = math.dist(a, b)
+    if L < 1e-3:
+        return
+    pos = np.array([[a[0], ya, a[1]], [b[0], yb, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]])
+    n3 = np.tile([normal[0], 0.0, normal[1]], (4, 1))
+    uv0 = np.array([[0, ya], [L, yb], [L, y1], [0, y1]])
+    idx = fix_winding(pos, np.array([0, 1, 2, 0, 2, 3]), n3)
+    mesh.add(material, pos, n3, uv0, idx)
+
+
+def add_barrier(mesh, line, step=3.2):
+    """A steel crash barrier along `line`: a W-beam rail 0.45-0.75 m up (solid both
+    ways) on slim posts every `step` m."""
+    for seg in lines_of(line):
+        pts = list(shapely.segmentize(seg, step).coords)
+        for a, b in zip(pts, pts[1:]):
+            L = math.dist(a, b)
+            if L < 0.05:
+                continue
+            n = (-(b[1] - a[1]) / L, (b[0] - a[0]) / L)
+            add_wall_strip(mesh, "barrier", a, b, 0.45, 0.75, n)
+            add_wall_strip(mesh, "barrier", b, a, 0.45, 0.75, (-n[0], -n[1]))
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            add_box(mesh, "barrier", a[0], a[1], u, 0.04, 0.05, PAVE_H, 0.7, top="barrier")
 
 
 def add_bank(mesh, sf, corridor, cell=3.0):
@@ -537,12 +612,21 @@ def main():
         if hw in ROAD_W:
             if hw == "service" and t.get("service") in ("parking_aisle", "drive-through"):
                 continue
-            width = ROAD_W[hw]
+            spec = RC.spec(hw, t, line)
+            width, src = ROAD_W[hw], "type"
             try:
-                width = max(width, float(t.get("lanes", 0)) * 3.1)
+                lanes = float(t.get("lanes", 0))
             except ValueError:
-                pass
-            roads.append({"line": line, "w": width, "t": hw, "n": t.get("name", ""), "refs": w.get("refs")})
+                lanes = 0.0
+            tagged = parse_width(t.get("width"))
+            if tagged and 2.5 < tagged < 30.0:
+                width, src = tagged, "width"
+            elif lanes > 0:
+                width, src = lanes * spec.get("lane_w", 3.1) + 2 * spec.get("strip", 0.0), "lanes"
+            roads.append({"line": line, "w": width, "t": hw, "n": t.get("name", ""), "refs": w.get("refs"),
+                          "src": src, "oneway": t.get("oneway") in ("yes", "1", "-1") or t.get("junction") == "roundabout",
+                          "sw": sidewalks(t, spec), "verge": float(spec.get("verge", 0.0)),
+                          "barrier": spec.get("barrier", "none")})
         elif hw in WALK_W and t.get("footway") != "sidewalk":
             walks.append({"line": line, "w": WALK_W[hw], "t": hw, "n": t.get("name", ""), "refs": w.get("refs")})
     for w in ways:
@@ -553,7 +637,40 @@ def main():
                 parking.append(p)
     print(f"{len(roads)} roads, {len(walks)} walks, {len(parking)} car parks")
 
-    # ---- heights: the motorway's flyovers and bridges, and their ramps (heights.py)
+    # ---- streets OSM gives no width or lanes for: as wide as the gap between the
+    # houses either side says (a Southsea terrace is ~16 m front to front, ~7 m of it road)
+    bld_polys = [p for _, p in raw_buildings]
+    bld_tree0 = shapely.STRtree(bld_polys)
+    gap_ws = []
+    for r in roads:
+        if r["src"] != "type" or r["t"] not in GAP_ROADS or r["line"].length < 30.0:
+            continue
+        line, gaps, s_ = r["line"], [], 5.0
+        while s_ < line.length - 5.0:
+            p = line.interpolate(s_)
+            q = line.interpolate(min(s_ + 1.0, line.length))
+            tl = math.hypot(q.x - p.x, q.y - p.y) or 1.0
+            nx, nz = -(q.y - p.y) / tl, (q.x - p.x) / tl
+            ds = []
+            for sd in (1.0, -1.0):
+                ray = LineString([(p.x + nx * sd * 2.5, p.y + nz * sd * 2.5), (p.x + nx * sd * 16.0, p.y + nz * sd * 16.0)])
+                hits = bld_tree0.query(ray, predicate="intersects")
+                if len(hits) == 0:
+                    break
+                ds.append(min(p.distance(bld_polys[int(i)].intersection(ray)) for i in hits))
+            if len(ds) == 2:
+                gaps.append(ds[0] + ds[1])
+            s_ += 10.0
+        if len(gaps) >= 3:
+            r["w"] = min(max(GAP_K * float(np.median(gaps)), GAP_MIN), GAP_MAX)
+            r["src"] = "gap"
+            gap_ws.append(r["w"])
+    if gap_ws:
+        print(f"widths from the gap between the houses: {len(gap_ws)} streets, "
+              f"{np.percentile(gap_ws, 10):.1f} / {np.median(gap_ws):.1f} / {np.percentile(gap_ws, 90):.1f} m (10th / median / 90th)")
+    print("width sources:", {k: sum(1 for r in roads if r["src"] == k) for k in ("width", "lanes", "gap", "type")})
+
+    # ---- heights: the flyovers and bridges, and their ramps (heights.py)
     node_ll = {}
     for w in ways:
         for ref, ll in zip(w.get("refs") or [], w["coords"]):
@@ -561,9 +678,39 @@ def main():
     rail_lines = [LineString(proj_all(w["coords"])) for w in ways
                   if w["tags"].get("railway") in ("rail", "light_rail") and w["tags"].get("tunnel") != "yes"]
     tags_of = {tuple(w["refs"]): w["tags"] for w in ways if w.get("refs")}
-    H = heights.solve([{"refs": x["refs"], "t": x["t"], "w": x["w"], "tags": tags_of.get(tuple(x["refs"]), {}), "n": x["n"]}
+
+    # ---- railway cuttings (data/roads.json): the line runs below the streets, between
+    # brick retaining walls where the lineside fence stands. Nothing's built in them.
+    CUT_EDGE = 3.4         # as build_rail.py's FENCE_OFF: the fence stands on the lip
+    cut_geom = Polygon()
+    if RC.cuttings and rail_lines:
+        rl = unary_union(rail_lines)
+        parts = []
+        for a, b, depth, half in RC.cuttings:
+            L = math.dist(a, b)
+            ux, uz = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+            ext = depth / RAIL_GRADE * 0.9      # where the cutting's < ~10 cm deep
+            band = LineString([(a[0] - ux * ext, a[1] - uz * ext), (b[0] + ux * ext, b[1] + uz * ext)]).buffer(
+                half, cap_style="flat")
+            parts.append(rl.intersection(band).buffer(CUT_EDGE, cap_style="flat").intersection(band))
+        cut_geom = unary_union(parts).buffer(0)
+        print(f"railway cuttings: {cut_geom.area:.0f} m2")
+    land_prep0 = shapely.prepared.prep(land)
+
+    def over_water(line):
+        # 2: a bridge over the sea (cut out of the land), 1: over a lake or a dock, 0: neither.
+        off = line.difference(land).length if not land_prep0.contains(line) else 0.0
+        if off > 0.25 * line.length:
+            return 2
+        return 1 if any(wp.intersects(line) for wp in water_polys) else 0
+    water_polys = [q for q in (to_poly(proj_all(w["coords"])) for w in ways
+                               if w["closed"] and (w["tags"].get("natural") == "water" or w["tags"].get("waterway") == "dock"))
+                   if q is not None]
+    H = heights.solve([{"refs": x["refs"], "t": x["t"], "w": x["w"], "tags": tags_of.get(tuple(x["refs"]), {}), "n": x["n"],
+                        "sw": x.get("sw")}
                        for x in roads + walks if "line" in x and x.get("refs")],
-                      lambda ref: proj(*node_ll[ref]) if ref in node_ll else None, rail_lines)
+                      lambda ref: proj(*node_ll[ref]) if ref in node_ll else None, rail_lines,
+                      roads=RC, over_water=over_water)
 
     def on_ground(x):
         """The bits of road x that are on the ground (all of it, unless it's on a deck)."""
@@ -581,7 +728,6 @@ def main():
                 a = None
         if a is not None:
             parts.append((a, pr.d[-1]))
-        from shapely.ops import substring
         return MultiLineString([substring(pr.line, a, b) for a, b in parts if b - a > 0.5]) if parts else LineString()
 
     road_surface = unary_union([on_ground(r).buffer(r["w"] / 2, quad_segs=4) for r in roads] + parking)
@@ -665,7 +811,7 @@ def main():
     print("plots:", {k: (v["road"], v["x"], v["z"]) for k, v in plots.items()})
 
     # ---- buildings: trim to land, keep clear of roads, pavements and our plots
-    blocked = corridor.union(clear_geom)
+    blocked = corridor.union(clear_geom).union(cut_geom)
     blocked_tree = shapely.prepared.prep(blocked)
     landmarks = {k: proj(lon, lat) for k, (lat, lon) in LANDMARKS.items()}
     buildings = []
@@ -733,7 +879,7 @@ def main():
     nofill_tree = shapely.STRtree(nofill_list)
     osm_tree = shapely.STRtree([p for _, p, _ in buildings])
     osm_polys = [p for _, p, _ in buildings]
-    blocks = land.difference(corridor).difference(clear_geom)
+    blocks = land.difference(corridor).difference(clear_geom).difference(cut_geom)
     # The seafront: anything between the last road and the sea. Never houses;
     # if OSM hasn't put anything there either, it's shingle.
     coast_geom = land.boundary.difference(bounds.exterior.buffer(1.0))
@@ -849,6 +995,32 @@ def main():
     beach_all = beach.union(beach_on_land).buffer(0)
     solid = land_all.difference(beach_on_land).buffer(0)
     pave = land.difference(road_surface).difference(beach_land).difference(sf_prom)
+
+    # Verges: rough grass beside the roads with no pavement (the motorway, the trunk
+    # road, the slip roads; data/roads.json), and the land locked inside their junctions.
+    vz = []
+    for r in roads:
+        if r["verge"] <= 0.0:
+            continue
+        g = on_ground(r)
+        if g.is_empty:
+            continue
+        for side, swv in ((1.0, r["sw"][0]), (-1.0, r["sw"][1])):
+            if swv <= 0.0:
+                vz.append(g.buffer(side * (r["w"] / 2 + r["verge"]), single_sided=True))
+    big_lines = [r["line"] for r in roads if r["verge"] > 0.0]
+    minor_tree = shapely.STRtree([r["line"] for r in roads if r["verge"] <= 0.0] or [Point(0, 0)])
+    n_locked = 0
+    for f in polygonize(unary_union(big_lines)) if big_lines else []:
+        if f.area > 60000.0 or len(bld_tree0.query(f, predicate="intersects")) or len(minor_tree.query(f, predicate="intersects")):
+            continue
+        vz.append(f)
+        n_locked += 1
+    walk_surf = unary_union([x["line"].buffer(x["w"] / 2) for x in walks if "line" in x]
+                            + [x["poly"] for x in walks if "poly" in x])
+    verge = unary_union(vz).intersection(pave).difference(walk_surf).buffer(0) if vz else Polygon()
+    pave = pave.difference(verge)
+    print(f"verges {verge.area / 1e4:.1f} ha ({n_locked} pieces of land locked inside junctions)")
     green = []
     for w in ways:
         t = w["tags"]
@@ -896,7 +1068,12 @@ def main():
             d[key] = Mesh()
         return d[key]
 
+    # Nothing on the ground over the railway cutting: it has its own floor and walls (below).
+    if not cut_geom.is_empty:
+        pave, green, water, rail, verge = (g.difference(cut_geom) for g in (pave, green, water, rail, verge))
+        garden_grass, garden_paved = garden_grass.difference(cut_geom), garden_paved.difference(cut_geom)
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
+              ("verge", verge, PAVE_H + 0.01),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
               ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H),
               ("prom", sf_prom, PAVE_H)]
@@ -930,6 +1107,76 @@ def main():
                 if not land_near.contains(Point(mid)):
                     continue
                 add_wall_strip(get(ground, chunk_of(*mid)), "kerb", a, b, -0.05, PAVE_H, (-dz / L, dx / L))
+
+    # The railway cutting: a ballast-and-cinders floor sloping down to the line's depth
+    # and back, and brick retaining walls up to the lip, facing in.
+    def cut_y(q):
+        return -RC.rail_depth(q)
+    if not cut_geom.is_empty:
+        (ca, cc), (cb_, cd) = chunk_of(*cut_geom.bounds[:2]), chunk_of(*cut_geom.bounds[2:])
+        for ix in range(ca, cb_ + 1):
+            for iz in range(cc, cd + 1):
+                cb = box(x0 + ix * CHUNK, z0 + iz * CHUNK, x0 + (ix + 1) * CHUNK, z0 + (iz + 1) * CHUNK)
+                for part in polys_of(clip(cut_geom, cb)):
+                    if part.area > 0.05:
+                        add_flat_h(get(ground, (ix, iz)), "cess", part, cut_y)
+        for p in polys_of(cut_geom):
+            p = shapely.geometry.polygon.orient(shapely.segmentize(p, 3.0), 1.0)
+            for ring in [p.exterior] + list(p.interiors):
+                for a, b in ring_segments(ring):
+                    ya, yb = cut_y(a), cut_y(b)
+                    if ya > -0.03 and yb > -0.03:
+                        continue
+                    L = math.dist(a, b)
+                    if L < 1e-3:
+                        continue
+                    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                    add_wall_quad(get(ground, chunk_of(*mid)), "brick", a, b, ya, yb, PAVE_H,
+                                  (-(b[1] - a[1]) / L, (b[0] - a[0]) / L))
+
+    # Crash barriers (data/roads.json): along the verge, and down the middle of a dual
+    # carriageway. They drive on the left, so a one-way carriageway's verge is on its
+    # left and the central reservation on its right. Broken at junctions and slip roads.
+    ref_count = {}
+    for r in roads:
+        for ref in r["refs"] or []:
+            ref_count[ref] = ref_count.get(ref, 0) + 1
+    jzone = unary_union([Point(proj(*node_ll[ref])).buffer(14.0) for ref, c in ref_count.items()
+                         if c >= 2 and ref in node_ll])
+    no_barrier = shapely.prepared.prep(road_surface.buffer(0.25).union(jzone).union(H.footprint).union(cut_geom))
+    no_barrier_g = road_surface.buffer(0.25).union(jzone).union(H.footprint).union(cut_geom)
+    barrier_m = 0.0
+    for r in roads:
+        b = r["barrier"]
+        if b not in ("edge", "median", "both"):
+            continue
+        g = on_ground(r)
+        if g.is_empty:
+            continue
+        flip = -1.0 if tags_of.get(tuple(r["refs"] or ()), {}).get("oneway") == "-1" else 1.0
+        if r["oneway"]:
+            sides = ([1.0] if b in ("edge", "both") else []) + ([-1.0] if b in ("median", "both") else [])
+        else:
+            sides = [1.0, -1.0] if b in ("edge", "both") else []
+        for sd in sides:
+            for seg in lines_of(g):
+                off = seg.offset_curve(sd * flip * (r["w"] / 2 + BARRIER_OFF))
+                if off.is_empty:
+                    continue
+                if no_barrier.intersects(off):
+                    off = off.difference(no_barrier_g)
+                for piece in lines_of(off) if off.geom_type != "MultiLineString" else list(off.geoms):
+                    if piece.length < 8.0:
+                        continue
+                    k = 0.0
+                    while k < piece.length:       # ~50 m bits, so each sits in its own tile
+                        bit = substring(piece, k, min(k + 50.0, piece.length))
+                        if bit.length > 0.5:
+                            m = bit.interpolate(0.5, normalized=True)
+                            add_barrier(get(walls, chunk_of(m.x, m.y)), bit)
+                        k += 50.0
+                    barrier_m += piece.length
+    print(f"crash barriers: {barrier_m / 1000:.1f} km")
 
     # Sea wall round the land, facing the water (skip the map's cut edges).
     edge = bounds.exterior.buffer(0.5)
@@ -1422,7 +1669,7 @@ def main():
     for old_tile in glob.glob(os.path.join(tile_dir, "*.tile")):
         os.remove(old_tile)
     materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom", "seawall", "walls", "roof",
-                 "roof_flat", "modern", "floor", "concrete", "shed", "shed_roof"]
+                 "roof_flat", "modern", "floor", "concrete", "brick", "verge", "barrier", "cess", "shed", "shed_roof"]
     tile_list, total = [], 0
     for key in sorted(set(ground) | set(walls) | set(roofs)):
         ix, iz = key
@@ -1444,14 +1691,16 @@ def main():
     # you (a parked car, the other character) need something to stand on while their
     # tile isn't. Flat at road level.
     floor = Mesh()
-    for q in polys_of(solid.simplify(1.5).buffer(0)):
+    for q in polys_of(solid.simplify(1.5).buffer(0).difference(cut_geom)):
         if q.area > 20.0:
             add_flat(floor, "floor", q, -0.01)
+    for q in polys_of(cut_geom):
+        add_flat_h(floor, "floor", q, lambda p: cut_y(p) - 0.01)
     write_glb(os.path.join(tile_dir, "floor.tile"), {"floor-colonly": floor}, materials)
     gzip_in_place(os.path.join(tile_dir, "floor.tile"))
     # The flyovers, bridges and ramps in one piece, always loaded and solid, like the floor.
     decks = Mesh()
-    heights.build_decks(H, decks, shapely.prepared.prep(road_surface))
+    heights.build_decks(H, decks, shapely.prepared.prep(road_surface.union(unary_union(rail_lines).buffer(3.0))))
     add_bank(decks, sf, corridor)
     if not decks.empty():
         write_glb(os.path.join(tile_dir, "decks.tile"), {"decks-col": decks}, materials)
@@ -1463,6 +1712,7 @@ def main():
         ((34, 52, 64), land_all, (34, 52, 64)),
         ((150, 150, 152), road_surface.union(H.footprint), (66, 68, 70)),
         ((50, 74, 48), green, None),
+        ((62, 80, 52), verge, None),
         ((40, 64, 82), water, None),
         ((58, 54, 50), rail, None),
         ((112, 102, 82), beach.union(beach_land.difference(road_surface)), None),
@@ -1539,8 +1789,9 @@ def main():
             nx2, nz2 = -tz / tl * side, tx / tl * side
             hy = pr.at((p.x, p.y)) if pr is not None else 0.0
             if hy > 0.4:
-                # Up on a deck: the post stands on the parapet.
-                off = r["w"] / 2 + heights.PARAPET_W / 2
+                # Up on a deck: the post stands on the parapet (beyond the pavement, on a street's bridge).
+                deck_sw = max(r["sw"]) if r["t"] not in heights.BIG else 0.0
+                off = r["w"] / 2 + deck_sw + heights.PARAPET_W / 2
                 lx, lz = p.x + nx2 * off, p.y + nz2 * off
                 cell = (int(lx // 10), int(lz // 10))
                 if not any(math.dist((lx, lz), o) < 14 for dx in (-1, 0, 1) for dz in (-1, 0, 1) for o in grid.get((cell[0] + dx, cell[1] + dz), [])):
@@ -1840,6 +2091,9 @@ def main():
         # Everything off the ground: [width, x, z, y, x, z, y...] along each deck's middle.
         "decks": [[d["w"] + 2 * heights.PARAPET_W] + [round(v, 2) for p in d["pts"] for v in p] for d in H.decks]
         + sf.bank_walk(),
+        # The railway cuttings' boxes [x0, z0, x1, z1]: they dip below the sea, so the
+        # game leaves the Solent and its seabed out of them.
+        "cuttings": [[round(v, 1) for v in q.buffer(2.0).bounds] for q in polys_of(cut_geom)],
         "lamps": lamps,
         "parked": parked,
         "trees": trees,
