@@ -31,10 +31,16 @@ the project half-ported.
 ## Milestones
 
 ### M0: Freeze Godot v1
-- [ ] Fix anything that stops a full playthrough (`tools/test/playthrough.gd` passes).
-- [ ] Tag `v1.0`, package a Windows build, attach it to a GitHub release.
+- [x] Fix anything that stops a full playthrough. On Godot 4.7: smoke, flyover and the full
+      25-mission playthrough all pass (0 stuck). Fixed two broken texture paths on the fallback
+      characters and stopped Godot importing `docs/`.
+- [x] Export presets that pack what the game reads off disk (tiles, kit, JSON). Windows and
+      Linux builds exported; the Linux one was run and loads.
+- [ ] Tag `v1.0` and publish the GitHub release (a draft with both zips is waiting).
+- [ ] **Play the Windows build on your own PC** before publishing. It hasn't been run on Windows yet.
 - [ ] Record two or three minutes of footage (portfolio, and the "before" for comparison).
-- [ ] README: say Godot is frozen and point at this roadmap.
+      Needs a real GPU: OBS on Max's PC, night and rain, a drive down Albert Road, a switch, a blackout.
+- [x] README: say Godot is frozen and point at this roadmap.
 
 **Done when:** someone else can download v1 and play it start to finish.
 
