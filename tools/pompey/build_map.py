@@ -830,6 +830,11 @@ def main():
 
     # ---- ground layers
     land_all = land.union(piers)
+    # OSM's coastline runs part way down the beach, so some of the shingle is "land". It all
+    # slopes down from the real sea wall as one beach; solid is the land that isn't beach.
+    beach_on_land = beach_land.difference(road_surface).buffer(0)
+    beach_all = beach.union(beach_on_land).buffer(0)
+    solid = land_all.difference(beach_on_land).buffer(0)
     pave = land.difference(road_surface).difference(beach_land).difference(sf_prom)
     green = []
     for w in ways:
@@ -880,7 +885,6 @@ def main():
 
     layers = [("road", road_surface, 0.0), ("pave", pave, PAVE_H), ("grass", green, PAVE_H + 0.02),
               ("water", water, PAVE_H + 0.03), ("rail", rail, PAVE_H + 0.02),
-              ("beach", beach_land.difference(road_surface), PAVE_H),
               ("grass", garden_grass, PAVE_H + 0.03), ("pave", garden_paved, PAVE_H + 0.02), ("pier", piers.difference(road_surface), PAVE_H),
               ("prom", sf_prom, PAVE_H)]
     t0 = time.time()
@@ -893,10 +897,10 @@ def main():
                 for p in polys_of(clip(geom, cb)):
                     if p.area > 0.05:
                         add_flat(get(ground, (ix, iz)), mat, p, y)
-            if not beach.is_empty:
-                bb = clip(beach, cb)
+            if not beach_all.is_empty:
+                bb = clip(beach_all, cb)
                 if not bb.is_empty:
-                    walls_here = land_all.boundary.intersection(cb.buffer(BEACH_SLOPE_D + 5.0))
+                    walls_here = solid.boundary.intersection(cb.buffer(BEACH_SLOPE_D + 5.0))
                     add_beach(get(ground, (ix, iz)), bb, walls_here)
 
     print(f"ground layers {time.time() - t0:.0f} s")
@@ -916,7 +920,7 @@ def main():
 
     # Sea wall round the land, facing the water (skip the map's cut edges).
     edge = bounds.exterior.buffer(0.5)
-    for p in polys_of(land_all):
+    for p in polys_of(solid):
         p = shapely.geometry.polygon.orient(p, 1.0)
         for ring in [p.exterior] + list(p.interiors):
             for a, b in ring_segments(ring):
@@ -1416,7 +1420,7 @@ def main():
     # you (a parked car, the other character) need something to stand on while their
     # tile isn't. Flat at road level.
     floor = Mesh()
-    for q in polys_of(land_all.simplify(1.5).buffer(0)):
+    for q in polys_of(solid.simplify(1.5).buffer(0)):
         if q.area > 20.0:
             add_flat(floor, "floor", q, -0.01)
     write_glb(os.path.join(tile_dir, "floor.tile"), {"floor-colonly": floor}, materials)
@@ -1487,7 +1491,7 @@ def main():
     # ---- street lamps
     lamps, grid = [], {}
     sf_sea_prep = shapely.prepared.prep(sf.seaward.buffer(4.0).union(sf_prom))
-    land_p = shapely.prepared.prep(land)
+    land_p = shapely.prepared.prep(solid)    # not the shingle
     bld_tree = shapely.STRtree([p for _, p, _ in buildings] + special_polys)
     road_prep = shapely.prepared.prep(road_surface)
     for r in roads:
@@ -1646,10 +1650,14 @@ def main():
                         while d < 45.0 and beach_prep.contains(Point(pt.x + nx2 * d, pt.y + nz2 * d)):
                             d += 2.0
                         if d > 10.0:
-                            # [4], [5]: the top at the wall end and the sea end, standing proud of the shingle
-                            groynes.append([round(pt.x, 2), round(pt.y, 2), round(pt.x + nx2 * (d + 6.0), 2),
-                                            round(pt.y + nz2 * (d + 6.0), 2), round(float(beach_y(0.0)) + 0.9, 2),
-                                            round(max(float(beach_y(d + 6.0)), SEA_LEVEL - 0.6) + 0.5, 2)])
+                            # From the sea wall (OSM's coastline can be part way down the beach)
+                            # out past the water's edge. [4], [5]: the top at each end.
+                            back = min(solid.distance(pt), 40.0)
+                            run = back + d + 6.0
+                            groynes.append([round(pt.x - nx2 * back, 2), round(pt.y - nz2 * back, 2),
+                                            round(pt.x + nx2 * (d + 6.0), 2), round(pt.y + nz2 * (d + 6.0), 2),
+                                            round(float(beach_y(0.0)) + 0.9, 2),
+                                            round(max(float(beach_y(run)), SEA_LEVEL - 0.6) + 0.5, 2)])
                         break
                 s_ += 70.0
     print(f"{len(groynes)} groynes")
