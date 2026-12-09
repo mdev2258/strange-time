@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read-only access to data/pompey.json (made by tools/pompey/build_map.py):
-## roads, the walkable road graph, lamps, story plots and landmarks.
+## roads, the walkable road graph, lamps, story plots and landmarks, and the decks
+## (flyovers, bridges and their ramps: tools/pompey/heights.py) that are off the ground.
 ## Loaded once and shared, so pedestrians and police can all ask it questions.
 ##
 ## Coordinates: x = east, z = south, metres, squashed to 60% horizontally.
@@ -9,7 +10,10 @@ const PATH := "res://data/pompey.json"
 
 static var data: Dictionary = {}
 static var nodes: PackedVector2Array = PackedVector2Array()
-static var edges: Array = []            # [a, b, road_width, type, PackedVector2Array]
+static var edges: Array = []            # [a, b, road_width, type, PackedVector2Array, heights]
+                                        # heights: PackedFloat32Array per point, empty on the ground
+static var decks: Array = []            # [half width, PackedVector3Array] along each deck's middle
+static var _deck_grid: Dictionary = {}  # Vector2i cell -> Array of deck indices
 static var adjacency: Array = []        # node index -> Array of edge indices
 static var _grid: Dictionary = {}       # Vector2i cell -> Array of edge indices
 const CELL := 50.0
@@ -44,7 +48,8 @@ static func load_data() -> Dictionary:
         for i in range(0, flat.size(), 2):
             pts.append(Vector2(flat[i], flat[i + 1]))
         var idx := edges.size()
-        edges.append([int(e[0]), int(e[1]), float(e[2]), String(e[3]), pts])
+        var ys := PackedFloat32Array(e[5]) if e.size() > 5 else PackedFloat32Array()
+        edges.append([int(e[0]), int(e[1]), float(e[2]), String(e[3]), pts, ys])
         adjacency[int(e[0])].append(idx)
         adjacency[int(e[1])].append(idx)
         for p in pts:
@@ -53,6 +58,18 @@ static func load_data() -> Dictionary:
                 _grid[c] = []
             if not (_grid[c] as Array).has(idx):
                 _grid[c].append(idx)
+    for d in data.get("decks", []):
+        var line := PackedVector3Array()
+        for i in range(1, d.size() - 2, 3):
+            line.append(Vector3(d[i], d[i + 2], d[i + 1]))
+        var k := decks.size()
+        decks.append([float(d[0]) * 0.5, line])
+        for p in line:
+            var c := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+            if not _deck_grid.has(c):
+                _deck_grid[c] = []
+            if not (_deck_grid[c] as Array).has(k):
+                _deck_grid[c].append(k)
     return data
 
 
@@ -103,7 +120,7 @@ static func random_road_spot(p: Vector2, min_d: float, max_d: float, rng: Random
     for attempt in range(30):
         var idx: int = cands[rng.randi() % cands.size()]
         var e: Array = edges[idx]
-        if walkable_only and String(e[3]) in ["trunk", "motorway", "primary"]:
+        if walkable_only and (String(e[3]) in ["trunk", "motorway", "primary"] or is_raised(idx)):
             continue
         var pts: PackedVector2Array = e[4]
         var seg := rng.randi() % (pts.size() - 1)
@@ -112,6 +129,58 @@ static func random_road_spot(p: Vector2, min_d: float, max_d: float, rng: Random
         if d >= min_d and d <= max_d:
             return [q, idx, seg]
     return []
+
+
+## Is any of edge `idx` up on a deck?
+static func is_raised(idx: int) -> bool:
+    return not (edges[idx][5] as PackedFloat32Array).is_empty()
+
+
+## Height of the road at a random_road_spot() result (0 on the ground).
+static func spot_y(spot: Array) -> float:
+    var e: Array = edges[spot[1]]
+    var ys: PackedFloat32Array = e[5]
+    if ys.is_empty():
+        return 0.0
+    var pts: PackedVector2Array = e[4]
+    var i: int = spot[2]
+    var seg := pts[i + 1] - pts[i]
+    var t := clampf((spot[0] - pts[i]).dot(seg) / maxf(seg.length_squared(), 1e-6), 0.0, 1.0)
+    return lerpf(ys[i], ys[i + 1], t)
+
+
+## Height of whatever you'd stand on at p: a deck if p is on one, else the ground.
+## Under a flyover there are two answers; you get the one nearest `near_y`.
+static func ground_y(p: Vector2, near_y := 0.0) -> float:
+    load_data()
+    var best := 0.0
+    var c := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+    var seen := {}
+    for dx in range(-1, 2):
+        for dz in range(-1, 2):
+            for k in _deck_grid.get(c + Vector2i(dx, dz), []):
+                if seen.has(k):
+                    continue
+                seen[k] = true
+                var hw: float = decks[k][0]
+                var line: PackedVector3Array = decks[k][1]
+                for i in range(line.size() - 1):
+                    var a := Vector2(line[i].x, line[i].z)
+                    var b := Vector2(line[i + 1].x, line[i + 1].z)
+                    var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+                    if q.distance_to(p) > hw:
+                        continue
+                    var t := clampf(a.distance_to(q) / maxf(a.distance_to(b), 1e-6), 0.0, 1.0)
+                    var y := lerpf(line[i].y, line[i + 1].y, t)
+                    if absf(y - near_y) < absf(best - near_y):
+                        best = y
+    return best
+
+
+## nearest_road_point() with a height, on whichever level is nearest p's.
+static func nearest_road_point3(p: Vector3) -> Vector3:
+    var q := nearest_road_point(Vector2(p.x, p.z))
+    return Vector3(q.x, ground_y(q, p.y), q.y)
 
 
 ## The far end node of edge `idx` when arriving from `from_node`.

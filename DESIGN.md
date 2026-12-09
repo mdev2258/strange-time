@@ -20,6 +20,8 @@ The name is a Fight Club reference. The game is not about time.
 - **Actually Portsmouth.** The whole of Portsea Island from OpenStreetMap at real
   scale, bridges off the island included, streamed in 400 m tiles around you. Each
   street's housing style comes from data/housing_zones.json, checked on Street View.
+  Flat, except the motorway: the M275 is up on its flyovers and ramps (Rudmore,
+  Tipner, the M27 junction), so there's somewhere to drive that isn't a terrace.
   Terraces, the Spinnaker on the skyline, the seafront, near-constant drizzle.
 - **Day, night and weather.** The clock runs a minute a second and the sun sits where
   it really does over Portsmouth in December: up about eight, never above 16 degrees,

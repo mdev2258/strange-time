@@ -59,14 +59,14 @@ shaders/                  # building (brick/render, windows, doors, shopfronts),
                           #   window + reveal (the kit's real window and door openings)
                           # (all read the grime map + wetness in grime.gdshaderinc), clothes
 assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
+                          #   plus floor.tile (flat collision) and decks.tile (the flyovers and ramps)
                           #   plus X_Z.kit: where the house kit goes on that tile
 assets/kit/house_kit.glb  # the house kit: sills, lintels, door cases, bays, chimneys... (generated)
 tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
-tools/test/               # headless smoke test, story playthrough and screenshot script
-tools/test/               # headless smoke test and screenshot script
+tools/test/               # headless smoke test, story playthrough, flyover test and screenshot script
 assets/audio/             # every sound and the music (generated)
 tools/audio/make_audio.py # synthesises them (see below)
 assets/people/            # the cast: MakeHuman people as glTF (generated)
@@ -125,10 +125,38 @@ roads, new story plots). Needs Python 3 with `shapely numpy mapbox_earcut`.
    `data/housing_zones.json`; `python3 tools/pompey/zones.py path/to/osm docs/housing_zones.jpg`
    redraws the zone map so you can check them.
 3. Check the streaming and the flats' doors still work:
-   `godot --headless --path . --script res://tools/test/smoke.gd`
+   `godot --headless --path . --script res://tools/test/smoke.gd`,
+   and that the flyovers hold you up:
+   `godot --headless --path . --script res://tools/test/decks.gd`
 4. Cheat through every story mission to see none of them get stuck:
    `godot --headless --path . --script res://tools/test/playthrough.gd` (about 10 minutes;
    `-- from=N` starts at mission N + 1).
+
+## Flyovers and ramps
+
+The island is flat, apart from the motorway. `tools/pompey/heights.py` lifts the
+M275 (and the corner of the M27 on the map) onto decks, working from OSM's tags
+alone, since OSM has no heights:
+
+- Every bridge that is a motorway, or crosses over one, gets a deck height from what
+  it crosses: 6.6 m over a road or railway, 4.2 m over a footpath, 3.2 m over water.
+  A bridge over another bridge goes up a level.
+- The approaches ramp down at a motorway gradient (4.5%), spreading along the roads
+  from every deck, so a slip road that leaves a ramp half way up leaves at the right
+  height. Ordinary streets stay on the ground with their houses.
+- Each raised stretch becomes a deck in `decks.tile`: road surface, concrete
+  parapets with the lamps on them, retaining walls down to the ground on the ramps,
+  and a slab on piers over the gaps (kept off the roads underneath). The game loads
+  it whole with collision, like the floor.
+
+You can drive over the Rudmore Flyover, across the Tipner roundabout and through
+the M27 junction. `pompey.json` has a `decks` list (centrelines with heights) and
+raised graph edges carry a height per point, so `PompeyMap.ground_y()` knows
+whether a spot is up on a deck or underneath it. Police spawn at the right height
+and pedestrians keep off the decks. To lift more (the railway viaducts, say), widen
+`MOTORWAY` / `LIFT` and the scope test in `solve()`.
+
+![The M275 up on its deck by Stamshaw, and the M27 junction](docs/flyovers.jpg)
 
 ## Grime and textures
 
