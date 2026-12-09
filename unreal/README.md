@@ -45,7 +45,7 @@ Content/                   # PRIVATE: not in this repo, it's in Diversion (see b
    ```
 
    If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
-   once. If Unreal isn't in `C:\Program Files\Epic Games\UE_5.8`, add `-Engine 'D:\wherever\UE_5.8'`
+   once. The scripts find Unreal through the Epic launcher; if that fails, add `-Engine 'X:\wherever\UE_5.8'`
    or set `UE_ROOT`.
 
    That compiles the C++, builds the bench level, runs it for 20 seconds at 1080p and prints
