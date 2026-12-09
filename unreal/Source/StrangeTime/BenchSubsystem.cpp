@@ -103,6 +103,11 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 	if (!bShotRequested)
 	{
 		bShotRequested = true;
+		// One frame's GPU time per render pass, into the log (Scripts/bench.ps1 copies it out).
+		if (GEngine && GetGameInstance())
+		{
+			GEngine->Exec(GetGameInstance()->GetWorld(), TEXT("ProfileGPU"));
+		}
 		FScreenshotRequest::RequestScreenshot(OutDir / TEXT("shot.png"), false, false);
 		return true;
 	}

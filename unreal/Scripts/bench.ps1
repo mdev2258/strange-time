@@ -13,6 +13,10 @@ $name = ($Map -split "/")[-1]
 $out = Join-Path $ProjectDir ("Bench\{0}-{1}" -f $name, (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Force $out | Out-Null
 
+# The game saves its quality settings on exit, so one run's -Exec would leak into the next:
+# start from the project's defaults (Config/DefaultGameUserSettings.ini) every time.
+Remove-Item (Join-Path $ProjectDir "Saved\Config\WindowsEditor\GameUserSettings.ini") -ErrorAction SilentlyContinue
+
 # No vsync or frame cap, so the numbers are what the PC can actually do.
 $argList = @("`"$Project`"", $Map, "-game", "-windowed", "-ResX=$w", "-ResY=$h",
           "-BenchSeconds=$Seconds", "-BenchWarmup=$Warmup", "-BenchOut=`"$out`"",
@@ -22,4 +26,6 @@ $p = Start-Process -FilePath "$UE\Engine\Binaries\Win64\UnrealEditor.exe" -Argum
 $report = Join-Path $out "report.json"
 if (-not (Test-Path $report)) { throw "No report: the game exited ($($p.ExitCode)) before the bench finished." }
 Get-Content $report
+python (Join-Path $PSScriptRoot "gpu_profile.py") (Join-Path $ProjectDir "Saved\Logs\StrangeTime.log") > (Join-Path $out "gpu.txt")
+Write-Host "Per-pass GPU times: $(Join-Path $out 'gpu.txt')"
 Write-Host "Screenshot: $(Join-Path $out 'shot.png')"

@@ -71,6 +71,13 @@ and Walmer Road's greybox 12.4 ms: three quarters of the budget before any conte
 at 67% only saves 1 ms and dropping volumetric clouds 1.6 ms, so the cost is mostly passes that
 don't scale with resolution. Finding out which comes before anything heavy goes into M2.
 
+**Found and fixed** (`unreal/Perf/m2-scalability.json`): the bench now logs every render pass's
+GPU time (`gpu.txt`). At Epic quality, TSR upscaling cost 4.0 ms, Lumen's indirect light 3.5 ms
+and volumetric clouds 1.4 ms; geometry, shadows and the sun under 1.5 ms between them. The project
+now starts at High for anti-aliasing, global illumination and reflections
+(`Config/DefaultGameUserSettings.ini`; no visible difference at street level) and the area levels
+have no volumetric clouds: Walmer Road is **7.6 ms GPU**, leaving 9 ms for content.
+
 **Done when:** one command builds the project and writes a screenshot plus a perf log.
 
 ### M2: Fidelity test on Walmer Road (the go / no-go gate)
@@ -103,7 +110,8 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 rain. If it's well under 60 here, fix it now; it only gets worse with the whole island.
 
 **Budget for an RTX 2060 (6 GB):**
-- Render below 1080p and upscale (DLSS works on RTX 20-series; TSR otherwise). The biggest lever.
+- Render below 1080p and upscale (DLSS works on RTX 20-series; TSR otherwise). Already upscaling
+  from 1400x788 with TSR at High (2.6 ms); DLSS would likely halve that if the budget gets tight.
 - Lumen in software mode, or 5.8's lighter mode. No hardware ray tracing.
 - Overcast skies as the default (cheaper than volumetric clouds, and more like Pompey anyway).
 - Video memory is the tight one with Megascans, Nanite and MetaHumans: add VRAM use to the bench

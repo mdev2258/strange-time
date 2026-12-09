@@ -1,0 +1,18 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-09",
+  "scene": "WalmerRoad greybox (terraces cut into houses), SM6 with virtual shadow maps, no volumetric clouds, the project's default quality (Config/DefaultGameUserSettings.ini: High for anti-aliasing, global illumination and reflections, Epic for the rest), TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "frames": 2223,
+  "avg_fps": 111.1,
+  "low_1pct_fps": 90.8,
+  "frame_ms": {"avg": 9.00, "p50": 8.91, "p99": 11.01, "max": 14.26},
+  "gpu_ms": {"avg": 7.61, "p50": 7.49, "p99": 8.62},
+  "pct_frames_at_60": 100.0,
+  "gpu_passes_ms": {"tsr": 2.63, "lumen_diffuse_indirect": 1.91, "sun": 0.42, "shadow_depths": 0.60, "nanite_visbuffer": 0.34},
+  "before_ms": {"all_epic_with_clouds": 12.38, "tsr_epic": 3.96, "lumen_diffuse_indirect_epic": 3.48, "volumetric_clouds": 1.41}
+}
