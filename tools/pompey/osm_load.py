@@ -8,7 +8,7 @@
 import json
 
 INTERESTING_WAY_KEYS = ("highway", "building", "railway", "natural", "leisure", "landuse",
-                        "man_made", "amenity", "historic", "tourism", "waterway")
+                        "man_made", "amenity", "historic", "tourism", "waterway", "barrier")
 INTERESTING_NODE = {"amenity", "tourism", "shop", "historic", "railway", "man_made", "name"}
 
 

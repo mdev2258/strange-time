@@ -24,6 +24,8 @@ const Railway := preload("res://scripts/railway.gd")
 const Stations := preload("res://scripts/stations.gd")
 const Trains := preload("res://scripts/trains.gd")
 const ModernShader := preload("res://shaders/modern.gdshader")
+const ShedShader := preload("res://shaders/shed.gdshader")
+const ShedRoofShader := preload("res://shaders/shed_roof.gdshader")
 const MapStreamer := preload("res://scripts/map_streamer.gd")
 
 ## CC0 textures from Poly Haven (see CREDITS.md): folder name -> real-world size in metres.
@@ -197,6 +199,12 @@ func _map_materials() -> Dictionary:
     var modern := ShaderMaterial.new()
     modern.shader = ModernShader
     modern.set_shader_parameter("ground", _pave_h)
+    # The industrial estates' sheds (tools/pompey/sheds.py).
+    var shed := ShaderMaterial.new()
+    shed.shader = ShedShader
+    shed.set_shader_parameter("ground", _pave_h)
+    var shed_roof := ShaderMaterial.new()
+    shed_roof.shader = ShedRoofShader
 
     var grass := _tex_mat(TEX_GRASS, Color(0.6, 0.85, 0.5), 1.0)
     var water := _mat(Color(0.04, 0.06, 0.07), false, 1.6, 0.05)
@@ -216,6 +224,8 @@ func _map_materials() -> Dictionary:
         "concrete": _weathered(Color(0.6, 0.6, 0.58), TEX_RENDER, 0.95, 1.0),     # flyovers and their ramps
         "walls": walls,
         "modern": modern,
+        "shed": shed,
+        "shed_roof": shed_roof,
         "roof": roof,
         "roof_flat": _weathered(Color(0.14, 0.14, 0.15), "", 0.85, 0.6),
     }

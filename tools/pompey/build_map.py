@@ -35,6 +35,7 @@ from zones import ZONES as ZONES_PATH, classify_loaded, zone_shapes
 import kit_place  # noqa: E402
 from seafront import Seafront, SEA_ROADS  # noqa: E402
 import heights  # noqa: E402
+import sheds  # noqa: E402
 
 BOX = (50.7745, -1.1165, 50.8480, -1.0215)   # south, west, north, east: Portsea Island
 LAT0, LON0 = 50.791, -1.084
@@ -545,10 +546,22 @@ def main():
             nofill += [p for p in (to_poly(proj_all(r)) for r in a["rings"]) if p is not None]
     # ...nor inside the zones that aren't housing: the Dockyard, the industrial estates, the city centre.
     zcfg = json.load(open(ZONES_PATH))
+    ind_land = []     # the industrial estates, for the palisade fencing (sheds.py)
     for z, g in zone_shapes(zcfg, ways):
         if z["style"] in ("naval", "industrial", "gunwharf", "city_centre", "civic"):
             for q in polys_of(g):
                 nofill.append(Polygon([(x, -y) for x, y in q.exterior.coords]))
+                if z["style"] == "industrial":
+                    ind_land.append(nofill[-1])
+    for w in ways:
+        if w["closed"] and w["tags"].get("landuse") in ("industrial", "port"):
+            q = to_poly(proj_all(w["coords"]))
+            if q is not None:
+                ind_land.append(q)
+    for a in areas:
+        if a["tags"].get("landuse") in ("industrial", "port"):
+            ind_land += [q for q in (to_poly(proj_all(r)) for r in a["rings"]) if q is not None]
+    ind_land = unary_union(ind_land).buffer(0) if ind_land else Polygon()
     # ...nor on the seafront: the Common, the prom, the gardens (data/seafront.json).
     sf = Seafront(proj, proj_all, to_poly)
     nofill += sf.no_fill()
@@ -991,6 +1004,8 @@ def main():
     kit = kit_place.Kit()
     bpolys = [p for _, p, _ in buildings]
     btree = shapely.STRtree(bpolys)
+    shed = sheds.Builder(add_wall_strip, add_flat, fix_winding, road_prep, btree, bpolys,
+                         shapely.prepared.prep(land))
 
     # Front garden walls and hedges, as kit parts (props.gd gives them collision).
     for k, (gx, gz, ang, glen, hedge) in enumerate(garden_walls):
@@ -1076,6 +1091,12 @@ def main():
                 add_wall_strip(rm, "roof_flat", b, a, hgt, hgt + 0.9, (-n[0], -n[1]))
             add_flat(get(roofs, key), "roof_flat", p, hgt)
             n_modern += 1
+            continue
+        if sheds.is_shed(st, kind, levels if osm_given else None, p):
+            # Industrial estates: clad sheds, roller shutters, yards (sheds.py).
+            if not osm_given:
+                hgt = shed.eaves(p, src, kind) + PAVE_H
+            shed.build(wm, get(roofs, key), t, p, src, bi, hgt, PAVE_H, facing_road, party_wall)
             continue
         house = kind in BAY_KINDS and hgt <= 14.0 and st not in ("council", "slab", "tower", "industrial", "naval")
         shop = st == "shopfront" or (("shop" in t or kind in ("retail", "commercial")) and hgt < 16.0)
@@ -1225,6 +1246,9 @@ def main():
         import collections
         print("fill", collections.Counter(round(f[0], 1) for f in DEBUG_FILL).most_common(8), DEBUG_FILL[:5])
     print(f"{n_modern} Gunwharf buildings")
+    print(f"{shed.n} sheds, {shed.n_doors} roller shutters, {len(shed.yard)} bits of yard clutter, {len(shed.vans)} vans")
+    fences = sheds.palisade(ways, proj_all, ind_land, road_surface, unary_union(bpolys), bounds)
+    print(f"{len(fences)} runs of palisade fencing")
     print(f"{n_pitched} pitched roofs, {n_chimneys} chimneys, {n_bays} bay windows, {n_shops} shopfronts, {len(bins)} bins")
 
     # ---- write the tiles: one glTF binary per CHUNK square, streamed by the game.
@@ -1234,7 +1258,7 @@ def main():
     for old_tile in glob.glob(os.path.join(tile_dir, "*.tile")):
         os.remove(old_tile)
     materials = ["road", "pave", "kerb", "grass", "water", "rail", "beach", "pier", "prom", "seawall", "walls", "roof",
-                 "roof_flat", "modern", "floor", "concrete"]
+                 "roof_flat", "modern", "floor", "concrete", "shed", "shed_roof"]
     tile_list, total = [], 0
     for key in sorted(set(ground) | set(walls) | set(roofs)):
         ix, iz = key
@@ -1409,6 +1433,7 @@ def main():
                         parked.append([round(cx, 2), round(cz, 2), round(rot, 3), int(h01("pc", ri, round(s_)) * 8)])
                 s_ += 5.6
     print(f"{len(parked)} parked cars")
+    parked += shed.vans
 
     # ---- trees in the parks and on the Common
     trees = []
@@ -1644,6 +1669,9 @@ def main():
         "bins": bins,
         "chimneys": chimneys,
         "garden_walls": garden_walls,
+        # Industrial estates (sheds.py): [type, x, z, rot, variant] and [x1, z1, x2, z2, green].
+        "yard": shed.yard,
+        "fences": fences,
         "furniture": furniture,
         "plots": plots,
         "landmarks": {k: [round(v[0], 1), round(v[1], 1)] for k, v in landmarks.items()},

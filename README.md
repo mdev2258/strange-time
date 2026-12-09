@@ -56,6 +56,7 @@ slowly, press **F3** to turn off the expensive effects.
 project.godot
 scenes/main.tscn          # just a root node, everything is built in code
 shaders/                  # building (brick/render, windows, doors, shopfronts), road, ground, roof, weathered,
+                          #   shed + shed_roof (the industrial estates' cladding, shutters, rooflights),
                           #   window + reveal (the kit's real window and door openings)
                           # (all read the grime map + wetness in grime.gdshaderinc), clothes
 assets/map/tiles/         # the island in 400 m tiles: ground, kerbs, buildings, roofs (generated, gzipped glTF)
@@ -67,6 +68,7 @@ data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 data/seafront.json        # the seafront, Clarence Pier to Eastney: open land, prom, edges, huts, heights
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
+                          #   sheds.py: the industrial estates (sheds, yards, palisade)
 tools/test/               # headless smoke test, story playthrough, flyover test and screenshot script
 assets/audio/             # every sound and the music (generated)
 tools/audio/make_audio.py # synthesises them (see below)
@@ -80,7 +82,7 @@ scripts/
   landmarks.gd            # stations, piers, castle, memorial, Warrior, Gunwharf, groynes
   pompey_map.gd           # map data: road graph, nearest road, plots
   lamp_lights.gd          # moves a pool of lights to the lamps near the camera
-  props.gd                # parked cars, trees, collision for garden walls (instanced)
+  props.gd                # parked cars, trees, collision for garden walls, yard clutter and palisade (instanced)
   doors.gd                # the flats' front doors: in and out of the interiors below
   minimap.gd              # GTA-style radar
   map_view.gd             # the big map (M): pan, zoom, waypoints
