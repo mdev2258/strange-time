@@ -7,6 +7,7 @@ const NEIL := {
     "walk_speed": 1.5,          # a real walk. Shift is his jog: he doesn't sprint.
     "sprint_speed": 5.0,
     "jump_velocity": 3.8,
+    "can_climb": false,         # the railway fence: not a chance
     "punch_damage": 6.0,
     "punch_cooldown": 0.8,
     "drive_power": 0.6,
@@ -21,6 +22,7 @@ const KANE := {
     "walk_speed": 1.7,          # quicker swagger than Neil's
     "sprint_speed": 8.0,
     "jump_velocity": 5.0,
+    "can_climb": true,          # over the railway fence like it isn't there
     "punch_damage": 30.0,
     "punch_cooldown": 0.45,
     "drive_power": 1.0,

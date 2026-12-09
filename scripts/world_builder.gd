@@ -20,6 +20,7 @@ const PompeyMap := preload("res://scripts/pompey_map.gd")
 const LampLights := preload("res://scripts/lamp_lights.gd")
 const Props := preload("res://scripts/props.gd")
 const Landmarks := preload("res://scripts/landmarks.gd")
+const Railway := preload("res://scripts/railway.gd")
 const ModernShader := preload("res://shaders/modern.gdshader")
 const MapStreamer := preload("res://scripts/map_streamer.gd")
 
@@ -107,10 +108,13 @@ func build(parent: Node3D) -> Dictionary:
     _map()
     _sea()
     _map_edges()
+    var railway = Railway.new(self)
+    railway.scrub(PompeyMap.data)      # lamps, parked cars and trees off the track and bridge ramps
     _street_lamps()
     Props.new().build(root, PompeyMap.data, _weathered(Color(0.9, 0.85, 0.82), TEX_BRICK, 0.9, 0.9))
     _spinnaker(PompeyMap.v2(PompeyMap.data["landmarks"]["spinnaker"]))
     Landmarks.new(self).build()
+    railway.build()
     _isle_of_wight()
 
     _neil_home()

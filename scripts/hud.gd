@@ -46,6 +46,7 @@ var name_override := ""           # the ending: one name
 
 
 func _ready() -> void:
+    add_to_group("hud")
     layer = 10
     _root = Control.new()
     _root.mouse_filter = Control.MOUSE_FILTER_IGNORE
