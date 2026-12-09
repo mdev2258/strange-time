@@ -186,6 +186,25 @@ litter, more of it where the grime map says so.
 
 ![Front gardens and bins out on Napier Road](docs/street.jpg)
 
+## Rebuilding the railway
+
+The railway comes from the same OpenStreetMap extract as the map. Run
+
+    python -I tools/rail/build_rail.py . path/to/*.osm
+
+to write `data/rail.json`: every running line, siding and crossover with its
+height (up on the viaduct to Harbour, humped over road bridges, flat on the
+ground elsewhere), the conductor-rail side, the platforms, footbridges, road
+bridges and the lineside fence. `scripts/railway.gd` builds the track, third
+rail, viaduct, bridges and fence from it, and `scripts/stations.gd` builds
+Harbour, Portsmouth & Southsea, Fratton, Hilsea and Cosham: platforms with
+coping, tactile strips and yellow lines, canopies, footbridges and stairs, and
+walk-in booking halls with gatelines, ticket offices, machines, shops, toilets
+and waiting rooms. The station layouts follow OSM; the interiors are made up.
+`tools/test/rail_shots.gd` takes screenshots (see the top of the file).
+
+![Fratton from above, Harbour's concourse, Hilsea, Fratton's booking hall](docs/stations.jpg)
+
 ## Rebuilding the people
 
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit

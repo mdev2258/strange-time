@@ -81,6 +81,9 @@ are text on screen and on the boards, with no voice.
    then full stations (concourses, ticket offices, shops, toilets, platforms,
    footbridge, stairs and lifts, barriers, boards) and the Hilsea halt. This is the
    biggest phase, so it may split into one PR per station.
+   *Done:* track, viaduct, bridges, fence, and all five stations (Harbour,
+   PNS, Fratton, Hilsea, Cosham). Layouts follow OSM; interiors are invented,
+   and the PNS lift is for show (take the stairs).
 2. **Train models:** 450, 444 and 377, with real liveries and formations.
 3. **Moving:** timetabled trains on the track, boarding, the seated ride and skip,
    track collisions, synth audio.

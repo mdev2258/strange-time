@@ -77,6 +77,19 @@ func scrub(map: Dictionary) -> void:
         for i in range(0, p.size() - 3, 3):
             if float(p[i + 1]) > 0.15 or float(p[i + 4]) > 0.15:
                 _keep(Vector2(p[i], p[i + 2]), Vector2(p[i + 3], p[i + 5]), r)
+    # Station halls and platforms (stations.gd has built them by now).
+    var Stations = load("res://scripts/stations.gd")
+    for h in Stations.halls:
+        var xf: Transform3D = h["xf"]
+        var sz: Vector3 = h["size"]
+        var along := xf.basis * Vector3(0, 0, sz.z * 0.5)
+        var c := xf.origin
+        _keep(Vector2(c.x - along.x, c.z - along.z), Vector2(c.x + along.x, c.z + along.z), sz.x * 0.5 + 1.5)
+    for p in data["platforms"]:
+        var ax: Array = p["axis"]
+        var dir := Vector2(sin(float(ax[2])), cos(float(ax[2]))) * float(ax[3]) * 0.5
+        var c2 := Vector2(float(ax[0]), float(ax[1]))
+        _keep(c2 - dir, c2 + dir, float(ax[4]) * 0.5 + 0.5)
     for key in ["lamps", "parked", "trees"]:
         var keep := []
         for e in map.get(key, []):
@@ -258,6 +271,29 @@ func quad(mat_key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, colli
         var f: PackedVector3Array = _faces.get(_cell_key(a), PackedVector3Array())
         f.append_array([a, b, c, a, c, d])
         _faces[_cell_key(a)] = f
+
+
+## A single triangle (counter-clockwise seen from the front).
+func tri(mat_key: String, a: Vector3, b: Vector3, c: Vector3, collide := false, vis := 700.0) -> void:
+    var s := _surf(mat_key, (a + b + c) / 3.0, vis, true)
+    var n := (b - a).cross(c - a).normalized()
+    var v: PackedVector3Array = s["verts"]
+    v.append_array([a, c, b])
+    var nn: PackedVector3Array = s["norms"]
+    nn.append_array([n, n, n])
+    var uvs: PackedVector2Array = s["uvs"]
+    uvs.append_array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+    if collide:
+        var f: PackedVector3Array = _faces.get(_cell_key(a), PackedVector3Array())
+        f.append_array([a, b, c])
+        _faces[_cell_key(a)] = f
+
+
+## A box with any transform (scale not included in xf): batched, optional collider.
+func box_xf(mat_key: String, xf: Transform3D, size: Vector3, vis := 300.0, collide := false) -> void:
+    _batch(_box, mat_key, Transform3D(xf.basis * Basis.from_scale(size), xf.origin), vis)
+    if collide:
+        _collider(xf, size)
 
 
 ## Sweep a 2D profile along a path. path: Array of Vector3; profile: Array of

@@ -59,10 +59,7 @@ func build() -> void:
     var ex: Dictionary = data.get("extras", {})
     if sp.has("pns_station"):
         _pns_station(sp["pns_station"])
-    if sp.has("harbour_station"):
-        _harbour_station(sp["harbour_station"])
-    if sp.has("fratton_station"):
-        _fratton_station(sp["fratton_station"])
+    # Harbour and Fratton are built in full by stations.gd now (platforms, concourses, the lot).
     if ex.has("warrior"):
         _warrior(ex["warrior"])
     if sp.has("clarence_pier"):
