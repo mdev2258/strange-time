@@ -156,7 +156,7 @@ whether a spot is up on a deck or underneath it. Police spawn at the right heigh
 and pedestrians keep off the decks. To lift more (the railway viaducts, say), widen
 `MOTORWAY` / `LIFT` and the scope test in `solve()`.
 
-![The M275 up on its deck by Stamshaw, and the M27 junction](docs/flyovers.jpg)
+![Under the Rudmore Flyover, and the M27/M275 junction](docs/flyovers.jpg)
 
 ## Grime and textures
 
