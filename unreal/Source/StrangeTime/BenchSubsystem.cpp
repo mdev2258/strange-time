@@ -1,0 +1,164 @@
+#include "BenchSubsystem.h"
+
+#include "StrangeTime.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "RHI.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	/** The value at fraction Q (0..1) of an already sorted array. */
+	float Percentile(const TArray<float>& Sorted, float Q)
+	{
+		if (Sorted.Num() == 0)
+		{
+			return 0.f;
+		}
+		const int32 Index = FMath::Clamp(FMath::FloorToInt(Q * (Sorted.Num() - 1)), 0, Sorted.Num() - 1);
+		return Sorted[Index];
+	}
+
+	float Mean(const TArray<float>& Values)
+	{
+		double Sum = 0.0;
+		for (const float V : Values)
+		{
+			Sum += V;
+		}
+		return Values.Num() > 0 ? static_cast<float>(Sum / Values.Num()) : 0.f;
+	}
+}
+
+bool UBenchSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	float Seconds = 0.f;
+	return FParse::Value(FCommandLine::Get(), TEXT("BenchSeconds="), Seconds) && Seconds > 0.f;
+}
+
+void UBenchSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+
+	FParse::Value(FCommandLine::Get(), TEXT("BenchSeconds="), BenchSeconds);
+	FParse::Value(FCommandLine::Get(), TEXT("BenchWarmup="), WarmupSeconds);
+	if (!FParse::Value(FCommandLine::Get(), TEXT("BenchOut="), OutDir) || OutDir.IsEmpty())
+	{
+		OutDir = FPaths::ProjectSavedDir() / TEXT("Bench");
+	}
+	FPaths::NormalizeDirectoryName(OutDir);
+
+	UE_LOG(LogStrangeTime, Display, TEXT("Bench: %.0f s warmup, %.0f s recording, output to %s"),
+		WarmupSeconds, BenchSeconds, *OutDir);
+
+	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &UBenchSubsystem::Tick));
+}
+
+void UBenchSubsystem::Deinitialize()
+{
+	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
+	Super::Deinitialize();
+}
+
+bool UBenchSubsystem::Tick(float DeltaTime)
+{
+	Elapsed += DeltaTime;
+
+	if (Elapsed < WarmupSeconds)
+	{
+		return true;
+	}
+
+	if (Elapsed < WarmupSeconds + BenchSeconds)
+	{
+		FrameMs.Add(DeltaTime * 1000.f);
+		GpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		return true;
+	}
+
+	if (!bShotRequested)
+	{
+		bShotRequested = true;
+		FScreenshotRequest::RequestScreenshot(OutDir / TEXT("shot.png"), false, false);
+		return true;
+	}
+
+	// The screenshot is saved at the end of a rendered frame: give it a few.
+	if (++FramesSinceShot < 10)
+	{
+		return true;
+	}
+
+	WriteReport();
+	FPlatformMisc::RequestExit(false, TEXT("BenchSubsystem"));
+	return false;
+}
+
+void UBenchSubsystem::WriteReport() const
+{
+	TArray<float> Sorted = FrameMs;
+	Sorted.Sort();
+	TArray<float> GpuSorted = GpuMs;
+	GpuSorted.Sort();
+
+	int32 Under60 = 0;
+	for (const float Ms : FrameMs)
+	{
+		Under60 += Ms <= 1000.f / 60.f + 0.5f ? 1 : 0;
+	}
+
+	const float AvgMs = Mean(FrameMs);
+	const float P99Ms = Percentile(Sorted, 0.99f);
+
+	FVector2D ViewportSize(0.0, 0.0);
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->GetViewportSize(ViewportSize);
+	}
+	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	const FString Map = World ? World->GetMapName() : FString(TEXT("?"));
+
+	// Written by hand rather than with the Json module: it's flat, and this keeps the
+	// module's dependencies to the engine core.
+	const FString Json = FString::Printf(
+		TEXT("{\n")
+		TEXT("  \"map\": \"%s\",\n")
+		TEXT("  \"resolution\": [%d, %d],\n")
+		TEXT("  \"gpu\": \"%s\",\n")
+		TEXT("  \"cpu\": \"%s\",\n")
+		TEXT("  \"seconds\": %.1f,\n")
+		TEXT("  \"frames\": %d,\n")
+		TEXT("  \"avg_fps\": %.1f,\n")
+		TEXT("  \"low_1pct_fps\": %.1f,\n")
+		TEXT("  \"frame_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f, \"max\": %.2f},\n")
+		TEXT("  \"gpu_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f},\n")
+		TEXT("  \"pct_frames_at_60\": %.1f\n")
+		TEXT("}\n"),
+		*Map.ReplaceCharWithEscapedChar(),
+		FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y),
+		*FPlatformMisc::GetPrimaryGPUBrand().ReplaceCharWithEscapedChar(),
+		*FPlatformMisc::GetCPUBrand().TrimStartAndEnd().ReplaceCharWithEscapedChar(),
+		BenchSeconds,
+		FrameMs.Num(),
+		AvgMs > 0.f ? 1000.f / AvgMs : 0.f,
+		P99Ms > 0.f ? 1000.f / P99Ms : 0.f,
+		AvgMs, Percentile(Sorted, 0.5f), P99Ms, Sorted.Num() ? Sorted.Last() : 0.f,
+		Mean(GpuMs), Percentile(GpuSorted, 0.5f), Percentile(GpuSorted, 0.99f),
+		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f);
+
+	const FString Path = OutDir / TEXT("report.json");
+	if (FFileHelper::SaveStringToFile(Json, *Path))
+	{
+		UE_LOG(LogStrangeTime, Display, TEXT("Bench: wrote %s"), *Path);
+	}
+	else
+	{
+		UE_LOG(LogStrangeTime, Error, TEXT("Bench: couldn't write %s"), *Path);
+	}
+}

@@ -15,3 +15,6 @@ __pycache__/
 music/*
 !music/README.md
 !music/.gdignore
+# Unreal assets never go in this public repo (unreal/README.md: they live in Diversion).
+*.uasset
+*.umap

@@ -1,0 +1,20 @@
+# Unreal: everything here is generated, or private.
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+.idea/
+*.sln
+*.vsconfig
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# Content/ is PRIVATE: Fab, Megascans and MetaHuman files can't be redistributed,
+# and this repo is public. It lives in Diversion instead (see README.md).
+Content/
+*.uasset
+*.umap
+
+# The bench writes its screenshots and reports here.
+Bench/

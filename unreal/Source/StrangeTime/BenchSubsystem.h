@@ -1,0 +1,41 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Containers/Ticker.h"
+#include "Subsystems/GameInstanceSubsystem.h"
+#include "BenchSubsystem.generated.h"
+
+/**
+ * The bench: lets Claude (or a script) see the game without looking at the screen.
+ *
+ * Launch the game with -BenchSeconds=N and it waits -BenchWarmup seconds (default 5,
+ * for shaders and streaming to settle), records every frame's time and GPU time for N
+ * seconds, takes a screenshot, writes report.json next to it and quits. Output goes to
+ * -BenchOut=<dir>, or Saved/Bench if that's not given. Without -BenchSeconds it does nothing.
+ *
+ * Scripts/bench.ps1 runs it.
+ */
+UCLASS()
+class STRANGETIME_API UBenchSubsystem : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+private:
+	bool Tick(float DeltaTime);
+	void WriteReport() const;
+
+	FTSTicker::FDelegateHandle TickHandle;
+	FString OutDir;
+	float WarmupSeconds = 5.f;
+	float BenchSeconds = 0.f;
+	float Elapsed = 0.f;
+	TArray<float> FrameMs;
+	TArray<float> GpuMs;
+	bool bShotRequested = false;
+	int32 FramesSinceShot = 0;
+};

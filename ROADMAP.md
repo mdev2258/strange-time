@@ -45,13 +45,19 @@ the project half-ported.
 **Done when:** someone else can download v1 and play it start to finish.
 
 ### M1: Unreal setup
-- [ ] UE5 C++ project (latest stable 5.x) on Max's PC; Claude Code running there.
-- [ ] Repo split: `Source/`, `Config/`, `tools/` on public GitHub; `Content/` in Perforce/Diversion.
-      A `.gitignore` that keeps every `.uasset`/`.umap` out of GitHub.
-- [ ] Headless loop that Claude can drive: build, run an Unreal Python script, take a screenshot,
-      log `stat unit` / `stat gpu` to a file.
-- [ ] Port `tools/pompey` output to a UE-friendly JSON (it's already JSON; this is mostly
-      deciding the schema PCG reads).
+Everything lives in [unreal/](unreal/README.md); its README has the setup steps.
+- [x] UE 5.8 C++ project (`unreal/`): Lumen, virtual shadows, TSR, DX12, PCG and Python plugins.
+- [x] Repo split: `.gitignore` keeps `Content/` and every `.uasset`/`.umap` out of GitHub;
+      `Content/` goes in **Diversion** (simpler than running a Perforce server for two people).
+- [x] Headless loop Claude can drive: `Scripts/check.ps1` builds, makes a greybox bench level
+      from Python, runs it with `-BenchSeconds`, and writes `report.json` (fps, 1% low, frame
+      and GPU times) plus a screenshot.
+- [x] Map data for PCG: `build_map.py` now also writes every building's outline, height,
+      style and what each wall faces (`data/ue/buildings.json.gz`); `tools/ue/export_area.py`
+      cuts an area out in Unreal's units (schema: `unreal/Data/README.md`). Walmer Road is exported.
+- [ ] **On Max's PC:** install UE 5.8 + Visual Studio + Diversion, run `check.ps1`, fix whatever
+      the first compile finds (nothing here has been compiled yet).
+- [ ] Claude Code running on the PC (or the PC's folder offered to cloud sessions).
 
 **Done when:** one command builds the project and writes a screenshot plus a perf log.
 
@@ -137,6 +143,8 @@ all in Unreal, at 60 fps.
   check is bad, treat it like a failed gate.
 - **Blueprints are binary.** Claude can't read or edit them. Keep logic in C++ and Unreal
   Python; use Blueprints only for thin glue that Max owns.
+- **UE6 is coming.** 5.8 is Epic's last planned UE5 release; UE6 early access is aimed at
+  late 2027. Stay on 5.8 for this whole roadmap and only look at UE6 once it's out of early access.
 - **Unreal's learning curve is the real schedule risk.** Expect M1–M2 to take longer than
   everything after them.
 - **Licensing:** no Fab/MetaHuman source files in public GitHub, ever. Unbranded cars. Real

@@ -13,7 +13,7 @@ endings, and five repeatable odd jobs (yellow blips are story, blue are jobs).
 Progress saves itself after every mission.
 
 > **This Godot version is frozen at v1.0.** It plays start to finish, and only game-breaking
-> bugs get fixed now. New work goes into the Unreal 5 rebuild: see [ROADMAP.md](ROADMAP.md).
+> bugs get fixed now. New work goes into the Unreal 5 rebuild: see [ROADMAP.md](ROADMAP.md) and [unreal/](unreal/README.md).
 
 ## Playing it
 
