@@ -28,6 +28,7 @@ PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dat
 
 # The road along the sea, west to east: whatever's on the far side of these is the prom.
 SEA_ROADS = ("Clarence Esplanade", "South Parade", "Esplanade")
+GLACIS_PROM = 7.0    # sea-wall walk along the top of the castle bank
 PROM_EAST_W = 4.5        # red prom beyond the pavement, east of the pier (m)
 EDGE_REACH = 1.6         # how far behind the pavement an edge line can sit
 
@@ -109,7 +110,11 @@ class Seafront:
         sea_side = sea_side.difference(green).difference(water).difference(osm_beach).difference(osm_b)
         for p in _polys(sea_side):
             x = p.centroid.x
-            if x < self.red_x:
+            if self.in_any(x, "glacis"):
+                walk = coast.buffer(GLACIS_PROM).union(corridor.buffer(1.0))
+                prom.append(p.intersection(walk))  # the castle's grass bank, prom along its top
+                grass.append(p.difference(walk))
+            elif x < self.red_x:
                 prom.append(p)                     # Clarence Esplanade: prom right to the sea wall
             elif self.in_any(x, "parapet"):
                 kerb = corridor.buffer(0.6)        # by the pitch and putt the sea wall's at the kerb
@@ -169,6 +174,13 @@ class Seafront:
     def is_hut(t):
         return t.get("building") == "beach_hut" or (t.get("building") == "hut" and "beach hut" in
                                                    (t.get("note", "") + t.get("name", "")).lower())
+
+    def is_hut_row(self, t, rect):
+        """An untagged long thin box on the open seafront is a row of huts drawn as one building."""
+        if t.get("building") != "yes" or t.get("name") or t.get("amenity") or t.get("shop"):
+            return False
+        cx, cz, a, b, _ = rect
+        return min(a, b) < 6.0 and max(a, b) > 15.0 and self.open_prep.contains(Point(cx, cz))
 
     @staticmethod
     def is_shelter(t):
