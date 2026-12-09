@@ -861,11 +861,11 @@ func _seafront(sf: Dictionary) -> void:
     var concrete := _m(Color(0.6, 0.59, 0.56), 0.95)
     var coping := _m(Color(0.68, 0.67, 0.63), 0.9)
     var galv := _m(Color(0.55, 0.57, 0.58), 0.5, 0.6)
-    var balus := wb._tex_mat("plastered_wall_02", Color(0.88, 0.85, 0.77))
+    var balus: Material = wb._tex_mat("plastered_wall_02", Color(0.88, 0.85, 0.77))
     var black := _m(Color(0.05, 0.05, 0.055), 0.5, 0.4)
     var fence_post := _m(Color(0.1, 0.2, 0.13), 0.6, 0.3)
     var mesh := _m(Color(0.1, 0.18, 0.12), 0.7, 0.2, 0.0, 0.35)
-    var rubble := wb._tex_mat("plastered_wall_02", Color(0.42, 0.41, 0.39))
+    var rubble: Material = wb._tex_mat("plastered_wall_02", Color(0.42, 0.41, 0.39))
     for e in sf.get("edges", []):
         var kind: String = e[0]
         var line: Array = e[1]
