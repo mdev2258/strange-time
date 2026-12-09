@@ -499,7 +499,7 @@ func _box_into(st: SurfaceTool, c: Vector3, s: Vector3, col := Color.WHITE, top 
     for i in range(3):
         var ea: Vector3 = axes[(i + 1) % 3] * h[(i + 1) % 3]
         var eb: Vector3 = axes[(i + 2) % 3] * h[(i + 2) % 3]
-        for sd in [-1.0, 1.0]:
+        for sd: float in [-1.0, 1.0]:
             if i == 1 and sd > 0.0 and not top:
                 continue
             var n: Vector3 = axes[i] * sd
@@ -615,7 +615,7 @@ func _container_mesh() -> ArrayMesh:
     var H := 2.59
     var period := 0.28
     var n := int(L / period)
-    for sd in [-1.0, 1.0]:
+    for sd: float in [-1.0, 1.0]:
         var pts: Array = []
         for k in range(n + 1):
             var z0 := -L * 0.5 + k * period
@@ -662,7 +662,7 @@ func _trailer_body_mesh() -> ArrayMesh:
         var z0 := -L * 0.5 + k * L / 34.0
         var z1 := z0 + L / 34.0
         var f := 0.94 + 0.06 * float(k % 2)
-        for sd in [-1.0, 1.0]:
+        for sd: float in [-1.0, 1.0]:
             var x := sd * 1.27
             _quad(st, Vector3(x, 1.35, z0), Vector3(x, 1.35, z1), Vector3(x, 3.9, z1), Vector3(x, 3.9, z0), Vector3(sd, 0, 0), Color(f, f, f))
     _box_into(st, Vector3(0.0, 4.0, 0.0), Vector3(2.55, 0.2, L), Color(0.9, 0.9, 0.9))         # roof and cant rails
@@ -731,7 +731,7 @@ func _palisade_mesh() -> ArrayMesh:
     var w := 0.068
     for k in range(18):
         var x := -1.375 + 0.076 + k * 0.152
-        for sd in [-1.0, 1.0]:
+        for sd: float in [-1.0, 1.0]:
             var z := 0.06 * sd
             var nn := Vector3(0, 0, sd)
             _quad(st, Vector3(x - w * 0.5, 0.0, z), Vector3(x + w * 0.5, 0.0, z), Vector3(x + w * 0.5, 2.3, z), Vector3(x - w * 0.5, 2.3, z), nn)
