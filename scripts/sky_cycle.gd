@@ -38,6 +38,9 @@ const WINDOWS := [[0.0, 0.7], [1.0, 0.4], [2.0, 0.2], [5.5, 0.2], [7.0, 0.9], [9
     [15.5, 0.9], [17.0, 1.5], [22.0, 1.3], [24.0, 0.7]]
 const SHOPS := [[0.0, 0.12], [5.0, 0.05], [7.0, 0.3], [9.0, 0.75], [17.5, 0.7], [19.0, 0.35],
     [22.0, 0.2], [24.0, 0.12]]
+# The industrial estates: shutters up and offices lit from half seven till half five.
+const WORK := [[0.0, 0.03], [6.5, 0.05], [7.5, 0.6], [8.5, 1.0], [16.5, 1.0], [17.5, 0.45],
+    [19.0, 0.12], [24.0, 0.03]]
 
 var weather := "drizzle"
 var cloud := 0.96
@@ -58,6 +61,7 @@ var _lamp_glow: StandardMaterial3D
 var _road: ShaderMaterial
 var _walls: ShaderMaterial
 var _modern: ShaderMaterial
+var _sheds: Array = []    # the industrial estates' walls and roofs: lights on in working hours
 var _soakers := []           # [material, dry albedo, dry roughness]
 var _rng := RandomNumberGenerator.new()
 var _last := -1.0
@@ -75,6 +79,9 @@ func setup(hud, locs: Dictionary, rig: Node) -> void:
     _road = mats.get("road")
     _walls = mats.get("walls")
     _modern = mats.get("modern")
+    for key in ["shed", "shed_roof"]:
+        if mats.get(key) is ShaderMaterial:
+            _sheds.append(mats[key])
     for key in ["pave", "kerb", "roof", "roof_flat", "seawall"]:
         var m = mats.get(key)
         if m is StandardMaterial3D:
@@ -263,6 +270,9 @@ func apply() -> void:
     RenderingServer.global_shader_parameter_set("daylight", day * lerpf(1.0, 0.6, cloud))
     if _modern != null:
         _modern.set_shader_parameter("lights_on", windows)
+    var work := _curve(WORK, hours)
+    for m in _sheds:
+        m.set_shader_parameter("open", work)
 
     # ---- wet ground
     # Shader globals (project.godot): every grimy surface reads these.

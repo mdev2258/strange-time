@@ -64,6 +64,8 @@ func build(parent: Node3D, data: Dictionary, brick: Material) -> void:
     _trees(data.get("trees", []))
     _chimneys(data.get("chimneys", []), brick)
     _garden_walls(data.get("garden_walls", []), brick)
+    _yard(data.get("yard", []))
+    _palisade(data.get("fences", []))
     # Wheelie bins, benches, litter bins and the rest of the pavement clutter are
     # modelled parts of the house kit now (tools/kit/make_kit.py, st_*), placed
     # by the map builder and drawn by kit_streamer.gd.
@@ -242,6 +244,8 @@ func _parked_cars(list: Array) -> void:
         # Same car in the same spot every time.
         var roll := fposmod(sin(x * 12.9898 + z * 78.233) * 43758.5453, 1.0)
         var name := CarScript.pick_model(roll)
+        if c.size() > 4 and models.has(String(c[4])):
+            name = String(c[4])     # the vans backed up to the sheds (tools/pompey/sheds.py)
         if not kinds.has(name):
             var kind := _parked_kind(name, models[name])
             if kind.is_empty():
@@ -460,3 +464,286 @@ func _garden_walls(list: Array, _brick: Material) -> void:
         cs.shape = shape
         cs.transform = Transform3D(b, p + Vector3.UP * size.y * 0.5)
         _body_at(bodies, "GardenWalls", p.x, p.z).add_child(cs)
+
+
+# ================================================================ industrial estates
+
+## The clutter in the sheds' yards (tools/pompey/sheds.py): [type, x, z, rot, variant].
+## Each thing's length runs along its local z.
+const BOLLARD := 0
+const PALLETS := 1
+const SKIP := 2
+const CONTAINER := 3
+const TRAILER := 4
+const SKIP_COLS := [Color(0.85, 0.6, 0.05), Color(0.12, 0.3, 0.15), Color(0.1, 0.2, 0.5), Color(0.55, 0.08, 0.06)]
+const BOX_COLS := [Color(0.1, 0.24, 0.45), Color(0.5, 0.12, 0.08), Color(0.15, 0.32, 0.2), Color(0.48, 0.48, 0.47),
+    Color(0.75, 0.35, 0.06), Color(0.4, 0.27, 0.15)]
+const CURTAINS := [Color(0.85, 0.86, 0.85), Color(0.55, 0.57, 0.58), Color(0.08, 0.13, 0.35), Color(0.5, 0.07, 0.06)]
+
+
+## A face of a box (or any flat quad), wound so it faces `n`.
+func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col := Color.WHITE) -> void:
+    var tri := [a, b, c, a, c, d]
+    if (b - a).cross(c - a).dot(n) > 0.0:
+        tri = [a, c, b, a, d, c]
+    for p in tri:
+        st.set_normal(n)
+        st.set_color(col)
+        st.set_uv(Vector2(p.x + p.z, p.y))
+        st.add_vertex(p)
+
+
+func _box_into(st: SurfaceTool, c: Vector3, s: Vector3, col := Color.WHITE, top := true) -> void:
+    var h := s * 0.5
+    var axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+    for i in range(3):
+        var ea: Vector3 = axes[(i + 1) % 3] * h[(i + 1) % 3]
+        var eb: Vector3 = axes[(i + 2) % 3] * h[(i + 2) % 3]
+        for sd: float in [-1.0, 1.0]:
+            if i == 1 and sd > 0.0 and not top:
+                continue
+            var n: Vector3 = axes[i] * sd
+            var o: Vector3 = c + n * h[i]
+            _quad(st, o - ea - eb, o + ea - eb, o + ea + eb, o - ea + eb, n, col)
+
+
+func _yard(list: Array) -> void:
+    if list.is_empty():
+        return
+    var bodies := {}
+    var bollards: Array = []
+    var caps: Array = []
+    var pallets: Array = []
+    var skips: Array = []
+    var boxes: Array = []
+    var bodies_t: Array = []
+    var chassis: Array = []
+    for it in list:
+        var kind := int(it[0])
+        var p := Vector3(float(it[1]), _pave, float(it[2]))
+        var b := Basis(Vector3.UP, float(it[3]))
+        var v := int(it[4])
+        var shape := BoxShape3D.new()
+        var at := p
+        match kind:
+            BOLLARD:
+                bollards.append([Transform3D(Basis(), p + Vector3.UP * 0.5), Color.WHITE])
+                caps.append([Transform3D(Basis(), p + Vector3.UP * 1.05), Color.WHITE])
+                shape.size = Vector3(0.24, 1.1, 0.24)
+                at = p + Vector3.UP * 0.55
+            PALLETS:
+                var blue := fposmod(p.x * 3.7 + p.z * 1.3, 1.0) < 0.3
+                var col := Color(0.15, 0.3, 0.6) if blue else Color(0.62, 0.52, 0.4).lerp(Color(0.45, 0.42, 0.38), fposmod(p.x * 0.7, 1.0))
+                for k in range(v):
+                    var jit := Basis(Vector3.UP, sin(float(k) * 12.9 + p.x) * 0.06)
+                    pallets.append([Transform3D(b * jit, p + Vector3.UP * (0.144 * k)), col])
+                shape.size = Vector3(1.0, 0.144 * v, 1.2)
+                at = p + Vector3.UP * (0.072 * v)
+            SKIP:
+                skips.append([Transform3D(b, p), SKIP_COLS[v % SKIP_COLS.size()]])
+                shape.size = Vector3(1.75, 1.25, 3.7)
+                at = p + Vector3.UP * 0.62
+            CONTAINER:
+                boxes.append([Transform3D(b, p), BOX_COLS[v % BOX_COLS.size()]])
+                shape.size = Vector3(2.44, 2.59, 6.06)
+                at = p + Vector3.UP * 1.3
+            TRAILER:
+                bodies_t.append([Transform3D(b, p), CURTAINS[v % CURTAINS.size()]])
+                chassis.append([Transform3D(b, p), Color.WHITE])
+                shape.size = Vector3(2.55, 2.9, 13.6)
+                at = p + Vector3.UP * 2.5
+        var cs := CollisionShape3D.new()
+        cs.shape = shape
+        cs.transform = Transform3D(b, at)
+        _body_at(bodies, "Yards", p.x, p.z).add_child(cs)
+    var yellow := _grimy(Color(0.85, 0.62, 0.05), 0.5, 0.2, false, true)
+    _instances("Bollards", _cyl_mesh(0.1, 0.1, 1.0, 8), yellow, bollards, 160.0)
+    _instances("BollardCaps", _cyl_mesh(0.1, 0.1, 0.1, 8), _grimy(Color(0.03, 0.03, 0.03), 0.5), caps, 120.0, false)
+    _instances("Pallets", _pallet_mesh(), _grimy(Color.WHITE, 0.9, 0.0, true), pallets, 140.0, true, true)
+    _instances("Skips", _skip_mesh(), _grimy(Color.WHITE, 0.6, 0.2, true, true), skips, 250.0, true, true)
+    _instances("Containers", _container_mesh(), _grimy(Color.WHITE, 0.55, 0.3, true, true), boxes, 320.0, true, true)
+    _instances("Trailers", _trailer_body_mesh(), _grimy(Color.WHITE, 0.75, 0.0, true), bodies_t, 350.0, true, true)
+    _instances("TrailerChassis", _trailer_chassis_mesh(), _grimy(Color.WHITE, 0.7, 0.2, true), chassis, 220.0, true)
+
+
+func _pallet_mesh() -> ArrayMesh:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for i in range(5):                                         # top boards
+        _box_into(st, Vector3(-0.42 + i * 0.21, 0.133, 0.0), Vector3(0.14, 0.022, 1.2))
+    for i in range(3):                                         # blocks and stringers
+        _box_into(st, Vector3(-0.43 + i * 0.43, 0.067, 0.0), Vector3(0.1, 0.09, 1.2), Color(0.85, 0.85, 0.85))
+    for i in range(3):                                         # bottom boards
+        _box_into(st, Vector3(0.0, 0.011, -0.5 + i * 0.5), Vector3(1.0, 0.022, 0.14))
+    return st.commit()
+
+
+func _skip_mesh() -> ArrayMesh:
+    # Tapered: 3.0 x 1.4 at the bottom, 3.7 x 1.75 at the top, open, full of rubble.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var lo := [Vector3(-0.7, 0.08, -1.5), Vector3(0.7, 0.08, -1.5), Vector3(0.7, 0.08, 1.5), Vector3(-0.7, 0.08, 1.5)]
+    var hi := [Vector3(-0.875, 1.25, -1.85), Vector3(0.875, 1.25, -1.85), Vector3(0.875, 1.25, 1.85), Vector3(-0.875, 1.25, 1.85)]
+    for i in range(4):
+        var j := (i + 1) % 4
+        var mid: Vector3 = (lo[i] + lo[j] + hi[i] + hi[j]) * 0.25
+        var n: Vector3 = (hi[j] - lo[i]).cross(hi[i] - lo[j]).normalized()
+        if n.dot(Vector3(mid.x, 0.0, mid.z)) < 0.0:
+            n = -n
+        _quad(st, lo[i], lo[j], hi[j], hi[i], n)
+        _quad(st, lo[i], lo[j], hi[j], hi[i], -n, Color(0.35, 0.35, 0.35))
+    _quad(st, lo[0], lo[1], lo[2], lo[3], Vector3.DOWN, Color(0.2, 0.2, 0.2))
+    # Rubble, timber and plasterboard, near the top.
+    var rub := Color(0.38, 0.33, 0.28)
+    _quad(st, Vector3(-0.8, 1.0, -1.7), Vector3(0.8, 1.0, -1.7), Vector3(0.8, 1.1, 1.7), Vector3(-0.8, 1.1, 1.7), Vector3.UP, rub)
+    _box_into(st, Vector3(0.2, 1.15, 0.3), Vector3(0.12, 0.08, 2.4), Color(0.55, 0.42, 0.28))
+    _box_into(st, Vector3(-0.3, 1.12, -0.8), Vector3(0.9, 0.03, 0.7), Color(0.85, 0.85, 0.82))
+    # Lifting lugs.
+    for z in [-1.3, 1.3]:
+        for x in [-0.82, 0.82]:
+            _box_into(st, Vector3(x, 0.9, z), Vector3(0.12, 0.15, 0.1), Color(0.3, 0.3, 0.3))
+    st.index()
+    return st.commit()
+
+
+func _container_mesh() -> ArrayMesh:
+    # A twenty-foot box: corrugated sides, doors at one end, a frame round it all.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var L := 6.06
+    var W := 2.44
+    var H := 2.59
+    var period := 0.28
+    var n := int(L / period)
+    for sd: float in [-1.0, 1.0]:
+        var pts: Array = []
+        for k in range(n + 1):
+            var z0 := -L * 0.5 + k * period
+            pts.append(Vector2(z0, 0.0))
+            if k < n:
+                pts.append(Vector2(z0 + period * 0.2, 0.0))
+                pts.append(Vector2(z0 + period * 0.3, 0.035))
+                pts.append(Vector2(z0 + period * 0.8, 0.035))
+                pts.append(Vector2(z0 + period * 0.9, 0.0))
+        for k in range(pts.size() - 1):
+            var a: Vector2 = pts[k]
+            var b2: Vector2 = pts[k + 1]
+            var xa: float = sd * (W * 0.5 - 0.04 + a.y)
+            var xb: float = sd * (W * 0.5 - 0.04 + b2.y)
+            var t := Vector3(xb - xa, 0.0, b2.x - a.x).normalized()
+            var nn := Vector3.UP.cross(t) * -sd
+            if nn.x * sd < 0.0:
+                nn = -nn
+            _quad(st, Vector3(xa, 0.12, a.x), Vector3(xb, 0.12, b2.x), Vector3(xb, H - 0.12, b2.x), Vector3(xa, H - 0.12, a.x), nn)
+    # Ends: doors with locking bars at +z, plain corrugated at -z.
+    _box_into(st, Vector3(0.0, H * 0.5, L * 0.5 - 0.03), Vector3(W - 0.1, H - 0.2, 0.06), Color(0.92, 0.92, 0.92))
+    for x in [-0.9, -0.55, 0.55, 0.9]:
+        _box_into(st, Vector3(x, H * 0.5, L * 0.5 + 0.02), Vector3(0.04, H - 0.3, 0.04), Color(0.4, 0.4, 0.4))
+    _box_into(st, Vector3(0.0, H * 0.5, L * 0.5 + 0.005), Vector3(0.02, H - 0.25, 0.02), Color(0.3, 0.3, 0.3))
+    _box_into(st, Vector3(0.0, H * 0.5, -L * 0.5 + 0.03), Vector3(W - 0.1, H - 0.2, 0.06))
+    # Roof, and the steel frame (corner posts and rails), a shade darker.
+    _box_into(st, Vector3(0.0, H - 0.03, 0.0), Vector3(W - 0.08, 0.06, L - 0.08))
+    var fr := Color(0.75, 0.75, 0.75)
+    for x in [-1.0, 1.0]:
+        for z in [-1.0, 1.0]:
+            _box_into(st, Vector3(x * (W * 0.5 - 0.08), H * 0.5, z * (L * 0.5 - 0.08)), Vector3(0.16, H, 0.16), fr)
+        _box_into(st, Vector3(x * (W * 0.5 - 0.06), 0.06, 0.0), Vector3(0.12, 0.12, L), fr)
+        _box_into(st, Vector3(x * (W * 0.5 - 0.06), H - 0.06, 0.0), Vector3(0.12, 0.12, L), fr)
+    st.index()
+    return st.commit()
+
+
+func _trailer_body_mesh() -> ArrayMesh:
+    # Curtain-sider box: rear (doors) at -z, against the shed, kingpin end at +z.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var L := 13.6
+    for k in range(34):                                        # the curtain hangs in folds
+        var z0 := -L * 0.5 + k * L / 34.0
+        var z1 := z0 + L / 34.0
+        var f := 0.94 + 0.06 * float(k % 2)
+        for sd: float in [-1.0, 1.0]:
+            var x := sd * 1.27
+            _quad(st, Vector3(x, 1.35, z0), Vector3(x, 1.35, z1), Vector3(x, 3.9, z1), Vector3(x, 3.9, z0), Vector3(sd, 0, 0), Color(f, f, f))
+    _box_into(st, Vector3(0.0, 4.0, 0.0), Vector3(2.55, 0.2, L), Color(0.9, 0.9, 0.9))         # roof and cant rails
+    _box_into(st, Vector3(0.0, 2.65, -L * 0.5 + 0.05), Vector3(2.55, 2.7, 0.1), Color(0.8, 0.8, 0.8))   # rear doors
+    _box_into(st, Vector3(0.0, 2.65, L * 0.5 - 0.05), Vector3(2.55, 2.7, 0.1), Color(0.9, 0.9, 0.9))    # headboard
+    st.index()
+    return st.commit()
+
+
+func _trailer_chassis_mesh() -> ArrayMesh:
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var dark := Color(0.06, 0.06, 0.065)
+    var L := 13.6
+    _box_into(st, Vector3(0.0, 1.27, 0.0), Vector3(2.5, 0.18, L), dark)                       # deck
+    for x in [-0.5, 0.5]:
+        _box_into(st, Vector3(x, 1.0, 0.0), Vector3(0.16, 0.4, L - 0.2), dark)                  # main beams
+    for z in [-2.2, -3.5, -4.8]:                                                              # three axles
+        for x in [-1.0, 1.0]:
+            _box_into(st, Vector3(x, 0.48, z), Vector3(0.6, 0.96, 0.96), Color(0.03, 0.03, 0.03))
+            _box_into(st, Vector3(x * 1.31, 0.48, z), Vector3(0.02, 0.5, 0.5), Color(0.5, 0.5, 0.5))
+    for x in [-0.95, 0.95]:                                                                   # landing legs
+        _box_into(st, Vector3(x, 0.55, 3.6), Vector3(0.12, 1.1, 0.12), dark)
+        _box_into(st, Vector3(x, 0.03, 3.6), Vector3(0.3, 0.06, 0.3), dark)
+    _box_into(st, Vector3(0.0, 1.0, -L * 0.5 + 0.1), Vector3(2.5, 0.25, 0.12), Color(0.75, 0.6, 0.1))   # rear bumper
+    for x in [-1.05, 1.05]:
+        _box_into(st, Vector3(x, 1.0, -L * 0.5 + 0.03), Vector3(0.3, 0.12, 0.04), Color(0.5, 0.04, 0.03))  # lamps
+    st.index()
+    return st.commit()
+
+
+## Steel palisade round the yards: [x1, z1, x2, z2, green], one 2.75 m panel at a time.
+func _palisade(list: Array) -> void:
+    if list.is_empty():
+        return
+    var panel := _palisade_mesh()
+    var items: Array = []
+    var bodies := {}
+    for f in list:
+        var a := Vector3(float(f[0]), _pave, float(f[1]))
+        var b := Vector3(float(f[2]), _pave, float(f[3]))
+        var d := b - a
+        var length := d.length()
+        if length < 0.3:
+            continue
+        var yaw := atan2(-d.z, d.x)
+        var n := maxi(1, int(ceil(length / 2.75)))
+        var step := length / n
+        var col := Color(0.12, 0.26, 0.15) if int(f[4]) == 1 else Color(0.58, 0.6, 0.6)
+        for k in range(n):
+            var basis := Basis(Vector3.UP, yaw).scaled(Vector3(step / 2.75, 1.0, 1.0))
+            items.append([Transform3D(basis, a + d * ((k + 0.5) / n)), col])
+        var cs := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = Vector3(length, 2.4, 0.12)
+        cs.shape = shape
+        cs.transform = Transform3D(Basis(Vector3.UP, yaw), (a + b) * 0.5 + Vector3.UP * 1.2)
+        _body_at(bodies, "Palisade", a.x, a.z).add_child(cs)
+    _instances("Palisade", panel, _grimy(Color.WHITE, 0.55, 0.45, true, true), items, 220.0, true, true)
+
+
+func _palisade_mesh() -> ArrayMesh:
+    # One 2.75 m panel along local x, centred: pales with pointed tops on two rails, a post at one end.
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var w := 0.068
+    for k in range(18):
+        var x := -1.375 + 0.076 + k * 0.152
+        for sd: float in [-1.0, 1.0]:
+            var z := 0.06 * sd
+            var nn := Vector3(0, 0, sd)
+            _quad(st, Vector3(x - w * 0.5, 0.0, z), Vector3(x + w * 0.5, 0.0, z), Vector3(x + w * 0.5, 2.3, z), Vector3(x - w * 0.5, 2.3, z), nn)
+            var tip := [Vector3(x - w * 0.5, 2.3, z), Vector3(x + w * 0.5, 2.3, z), Vector3(x, 2.45, z)]
+            if (tip[1] - tip[0]).cross(tip[2] - tip[0]).dot(nn) > 0.0:
+                tip = [tip[0], tip[2], tip[1]]
+            for p in tip:
+                st.set_normal(nn)
+                st.set_color(Color.WHITE)
+                st.set_uv(Vector2(p.x, p.y))
+                st.add_vertex(p)
+    for y in [0.35, 2.0]:
+        _box_into(st, Vector3(0.0, y, 0.0), Vector3(2.75, 0.06, 0.08), Color(0.85, 0.85, 0.85))
+    _box_into(st, Vector3(-1.375, 1.25, 0.0), Vector3(0.1, 2.5, 0.1), Color(0.8, 0.8, 0.8))
+    return st.commit()
