@@ -1,0 +1,17 @@
+{
+  "milestone": "M1",
+  "date": "2026-12-09",
+  "scene": "Bench, as m1-bench.json but with Shader Model 6 on, so virtual shadow maps actually run (under SM5 they were silently off). This is the real M1 baseline.",
+  "map": "Bench",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "frames": 1389,
+  "avg_fps": 69.4,
+  "low_1pct_fps": 59.1,
+  "frame_ms": {"avg": 14.40, "p50": 14.31, "p99": 16.91, "max": 35.20},
+  "gpu_ms": {"avg": 13.87, "p50": 13.79, "p99": 16.15},
+  "pct_frames_at_60": 99.6,
+  "walmer_road_gpu_ms": {"as_is": 12.38, "screen_percentage_67": 11.36, "no_volumetric_clouds": 10.79}
+}
