@@ -45,16 +45,27 @@ The name is a Fight Club reference. The game is not about time.
 
 ## Gameplay (slice)
 - Walking, driving (from day one), melee fighting, missions.
-- **No dialogue system or clue items.** Hints come from:
+- **No dialogue trees or clue items.** Hints come from:
   - **The environment:** both flats share the same layout, mug, stain, poster and
     "Flat 2B" door sign.
   - **Mission design:** missions overlap. Kane is told to steal a car on Walmer Road;
     Neil's car is stolen from outside his flat on Walmer Road.
   - (Plus a few one-line barks, a glitchy blackout screen, and the clock jumping.)
+- **Everything's voiced** (dialogue, narration, barks), but it's still just lines:
+  the speaker's written into each one (`Kane: "..."`) and the voice follows from
+  that. Narration is a thought, in the voice of whoever you're playing.
 
 ## Sound
 - **All synthesised** (`tools/audio/make_audio.py`), so it's one consistent source,
-  like everything else here.
+  like everything else here. The one exception is voices: synthesis can't do a
+  Pompey accent, so they're cloned from our own recordings (Chatterbox, MIT) and
+  baked offline. See [tools/voices/README.md](tools/voices/README.md).
+- **Kane's voice drifts into Neil's.** One person voices both. Act 1 is that person's
+  Danny impression, pitched down and roughed up; each act takes some of the disguise
+  off; Act 4 is Neil's own voice. Where Kane's voice comes from drifts too: his body
+  in Act 1, your head by Act 4. Nobody's told.
+- **Who you talking to?** In Act 1, when Kane talks with people about, they react to
+  Neil. Never to Kane.
 - **The town:** rain (light and heavy, following the weather), wind, distant traffic,
   gulls by day. Sit in a car and the outside goes dull.
 - **One tune, two people.** Neil's theme is a timid felt piano; Kane's is distorted

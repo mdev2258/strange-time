@@ -18,6 +18,7 @@ const Car := preload("res://scripts/car.gd")
 const Places := preload("res://scripts/missions/places.gd")
 const Humanoid := preload("res://scripts/humanoid.gd")
 const Doors := preload("res://scripts/doors.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 signal _halt          # never emitted: a failed mission's script parks on it and is freed
 
@@ -178,14 +179,22 @@ func inspect(item: Node3D, text: String, c = null) -> void:
 
 # ---------------------------------------------------------------- talking
 
-func say(text: String, seconds := 4.0) -> void:
-    hud.show_message(text, seconds)
+## Say something and carry on. Who says it is in the text (`Kane: "..."`); anything
+## else is a thought, in the voice of whoever you're playing (see voice.gd).
+## `hint` goes under it on screen but is never spoken: keys, buttons, "Press Tab".
+func say(text: String, seconds := 4.0, hint := "") -> void:
+    Voice.say(text, seconds, hint)
 
 
-## A line of dialogue, then wait for it to be read.
-func line(text: String, seconds := 3.5) -> void:
+## A line of dialogue, then wait for it to be read (or said, if that takes longer).
+func line(text: String, seconds := 3.5, hint := "") -> void:
+    var spoken := Voice.say(text, seconds, hint)
+    await wait(maxf(seconds * 0.85, spoken + 0.2))
+
+
+## Controls and how-to: shown, never spoken.
+func hint(text: String, seconds := 4.0) -> void:
     hud.show_message(text, seconds)
-    await wait(seconds * 0.85)
 
 
 func fade_out(t := 0.6) -> void:

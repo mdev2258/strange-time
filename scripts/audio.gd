@@ -4,7 +4,8 @@ extends Node
 ## All the sounds are made by tools/audio/make_audio.py.
 ##
 ## Buses (made here): Music, Ambience, Sfx and Ui. Ambience goes muffled while you're
-## sat in a car; a blackout ducks everything but Ui.
+## sat in a car; a blackout ducks everything but Ui (and the voices). The music backs
+## off while anyone's talking. Voices have their own buses: see voice.gd.
 ##
 ## The score is one tune three ways: music_neil, music_kane and music_heat are the
 ## same 48 s, same key, same tempo. All three run all the time, in sync, and only the
@@ -16,6 +17,7 @@ extends Node
 
 const SwitchManager := preload("res://scripts/switch_manager.gd")
 const Radio := preload("res://scripts/radio.gd")
+const Voice := preload("res://scripts/voice.gd")
 const DIR := "res://assets/audio/"
 ## name -> how many numbered variants (step -> step_1..step_4).
 const VARIANTS := {"step": 4, "hit": 3, "gull": 3}
@@ -58,6 +60,7 @@ var _air_time := 0.0
 var _gull_timer := 20.0
 var _heat := 0
 var _duck := 0.0              # 0 normal .. 1 ducked for a blackout
+var _talk := 0.0              # 0 .. 1 while someone's speaking: the music backs off
 var _duck_tween: Tween
 var _muffle: AudioEffectLowPassFilter
 var _rng := RandomNumberGenerator.new()
@@ -243,8 +246,10 @@ func _process(delta: float) -> void:
     var active = main.switcher.get_active()
     _crash_cool = maxf(_crash_cool - delta, 0.0)
 
+    _talk = move_toward(_talk, 1.0 if Voice.talking() else 0.0, delta * (4.0 if Voice.talking() else 1.0))
     for b in ["Music", "Ambience", "Sfx"]:
-        AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), BUS_DB[b] - 40.0 * _duck)
+        var talk_db := 7.0 * _talk if b == "Music" else (3.0 * _talk if b == "Ambience" else 0.0)
+        AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), BUS_DB[b] - 40.0 * _duck - talk_db)
 
     _ambience(active, delta)
     _music(active, delta)

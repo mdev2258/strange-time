@@ -18,6 +18,7 @@ const WantedManager := preload("res://scripts/wanted_manager.gd")
 const Pedestrian := preload("res://scripts/pedestrian.gd")
 const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 
@@ -39,6 +40,7 @@ var wanted = null
 var environment: Environment
 var sky = null
 var audio = null
+var voice = null
 var high_graphics := true
 var _ped_rng := RandomNumberGenerator.new()
 var _ped_timer := 0.0
@@ -109,6 +111,11 @@ func _ready() -> void:
     story = Story.new()
     story.name = "Story"
     add_child(story)
+    # Before the missions: the first one starts talking straight away.
+    voice = Voice.new()
+    voice.name = "Voice"
+    add_child(voice)
+    voice.setup(self)
     missions = Runner.new()
     missions.name = "Missions"
     add_child(missions)
@@ -189,6 +196,8 @@ func _top_up_pedestrians(centre: Vector3, ring: Vector2) -> void:
 func _on_hurt(who, _amount) -> void:
     if who == switcher.get_active():
         hud.damage_flash()
+    if who == neil and randf() < 0.4:
+        Voice.bark("neil_hurt", neil, "neil")
 
 
 ## It's England. It's usually raining. Three layers of drops that sky_cycle.gd

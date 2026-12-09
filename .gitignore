@@ -14,3 +14,8 @@ __pycache__/
 music/*
 !music/README.md
 !music/.gdignore
+# Voice recordings: people's real voices stay on your machine (tools/voices/README.md).
+tools/voices/ref/*
+!tools/voices/ref/README.md
+# make_voices.py --engine test writes beeps as .wav: never the real thing.
+assets/voices/**/*.wav

@@ -42,7 +42,7 @@ func run() -> void:
     await line("Dave: \"Not so brave without your little mate, are y... oh.\"", 3.5)
     for g in gang:
         g.fight()
-    say("Two on three. Tab to switch between them mid-fight.", 5.0)
+    say("Two on three.", 5.0, "Tab to switch between them mid-fight.")
     await beat(gang, "Have it.", null)
     dave.max_health = 60.0
     await line("Kane: \"Told you, mate.\"", 3.0)
@@ -56,6 +56,6 @@ func on_ko(c) -> void:
     if _downs >= 4:
         fail("You both got battered.")
         return
-    say("%s's down. Tab!" % c.display_name, 2.5)
+    hint("%s's down. Tab!" % c.display_name, 2.5)
     c.health = c.max_health * 0.5
     sm.whip_switch()

@@ -22,7 +22,8 @@ Progress saves itself after every mission.
 
 It's mostly built in code: Poly Haven textures, MakeHuman people, a kaytomasu car plus six generated ones, wet roads with puddle
 reflections, volumetric fog round the street lamps, and a lot of drizzle. Every sound and the
-whole score are synthesised too (no samples). If it runs
+whole score are synthesised too (no samples). The voices are cloned from our own
+recordings and baked offline ([tools/voices/README.md](tools/voices/README.md)). If it runs
 slowly, press **F3** to turn off the expensive effects.
 
 ## Controls
@@ -43,6 +44,7 @@ slowly, press **F3** to turn off the expensive effects.
 | Free / capture mouse | Esc | |
 | Graphics high / low | F3 | |
 | Music on / off | F4 | |
+| Voices + subtitles / voices only / subtitles only | F6 | |
 | Car radio: next track / off | R | D-pad right |
 | Look at / use (story items) | E | Y |
 | Skip the current mission | F8 | |
@@ -65,10 +67,12 @@ tools/kit/make_kit.py     # models the house kit in Blender (see below)
 data/pompey.json          # roads, walking graph, lamps, story plots (generated)
 data/housing_zones.json   # which housing style each street gets (hand-made, checked on Street View)
 tools/pompey/             # builds the tiles and pompey.json from OpenStreetMap (see below)
-tools/test/               # headless smoke test, story playthrough and screenshot script
-tools/test/               # headless smoke test and screenshot script
+tools/test/               # headless smoke test, story playthrough, voice check and screenshot script
 assets/audio/             # every sound and the music (generated)
 tools/audio/make_audio.py # synthesises them (see below)
+assets/voices/            # every voiced line, one folder per voice (generated, LFS)
+data/voices/              # cast.json (who sounds like whom) and barks.json (the street's one-liners)
+tools/voices/             # bakes the voices from our own recordings (see tools/voices/README.md)
 assets/people/            # the cast: MakeHuman people as glTF (generated)
 tools/people/             # builds them: cast.json + make_people.py
 scripts/
@@ -106,6 +110,7 @@ scripts/
   sky_cycle.gd            # day and night (the real December sun), weather, wet roads
   humanoid.gd             # MakeHuman people + retargeted UAL animations (Quaternius, then greybox, as fallbacks)
   audio.gd                # sound and music: rain, gulls, footsteps, engine, crashes, stings, the score
+  voice.gd                # voices: dialogue, thoughts and barks; Kane's drift; subtitles
   radio.gd                # car radio: plays your own tracks from music/
   input_setup.gd          # input map
 ```
@@ -191,6 +196,13 @@ litter, more of it where the grime map says so.
 Everyone is a MakeHuman body made with MPFB2 in headless Blender. Edit
 `tools/people/cast.json` (age, build, skin, hair, clothes; `tint_top` / `tint_legs`
 say how much the game may re-dye them) and see `tools/people/README.md`.
+
+## Voices
+
+Every line is voiced, cloned from our own recordings with Chatterbox and baked into
+`assets/voices/` by `python tools/voices/make_voices.py` (GPU recommended). Lines
+with no clip yet stay subtitles. How to record, who's who, and how Kane's voice
+drifts into Neil's: [tools/voices/README.md](tools/voices/README.md).
 
 ## Your own music (car radio)
 

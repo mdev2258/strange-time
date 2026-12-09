@@ -63,7 +63,7 @@ func run() -> void:
     sm.set_mode(sm.Mode.SKY)
     kane.goal = null
     kane.teleport(locs["garages"] + Vector3(0, 0.3, 0))
-    await line("From now on Kane's off doing his own thing.\nPress Tab to check in on him.", 6.0)
+    await line("From now on Kane's off doing his own thing.", 6.0, "Press Tab to check in on him.")
 
 
 func _next_item():

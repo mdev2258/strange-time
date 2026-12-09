@@ -30,7 +30,7 @@ func run() -> void:
     await line("Hollis Local, Fratton Road. Two minutes left of another shift.", 4.5)
     await go(neil, locs["shop"], 2.5, "Clock off and head out to the car.")
     await get_in(neil, car, "Get in your car.  [E]")
-    say("W / S to drive, A / D to steer, Space for the handbrake.\nNeil never goes over 30. Never.", 7.0)
+    say("Neil never goes over 30. Never.", 7.0, "W / S to drive, A / D to steer, Space for the handbrake.")
     await drive(neil, locs["pub_parking"], 10.0, "Drive down to Albert Road for a takeaway. Park outside The Anchor.", car)
     await get_out(neil, "Park up and get out.  [E]")
     await go(neil, locs["chippy"], 2.5, "Grab your takeaway from %s." % Places.takeaway_name())

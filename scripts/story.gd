@@ -6,6 +6,7 @@ extends Node
 
 const SAVE_PATH := "user://story.json"
 const NpcScript := preload("res://scripts/npc.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 static var current = null
 
@@ -82,11 +83,11 @@ func _process(delta: float) -> void:
             {"max_health": 45.0, "punch_damage": 7.0, "stay_down": false})
     n.position = p + Vector3.UP * 0.3
     runner.main.add_child(n)
+    # Shout first (barks.json "grudge"), then come at him: the fight's own bark waits its turn.
+    var shout := Voice.bark("grudge", n)
     n.fight()
     runner.add_free_npc(n, 90.0)
-    var lines := ["Oi! You! Remember me?", "That's him. That's the one.", "Not so hard now, are you?",
-            "You owe me a tooth, mate.", "Thought I wouldn't recognise you?"]
-    hud.show_message("%s: \"%s\"" % [who, lines[_rng.randi() % lines.size()]], 4.0)
+    hud.show_message("%s: \"%s\"" % [who, shout], 4.0)
 
 
 # ---------------------------------------------------------------- saving

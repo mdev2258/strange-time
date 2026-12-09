@@ -32,7 +32,7 @@ func run() -> void:
     sm.tab_override = true
     _stage()
     var home: Vector3 = locs["napier_out"] * Vector3(-2.5, 0.3, -1.8)
-    say("Press Tab.", 3.0)
+    hint("Press Tab.", 3.0)
     await until(func():
             if Input.is_action_just_pressed("switch_character"):
                 _next_scene()

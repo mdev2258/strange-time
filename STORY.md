@@ -4,7 +4,7 @@ The whole story, told as missions. It's built round what the slice already has: 
 Kane, Dodgy Dave, Kev next door, the custody sergeant, Flat 2B, the lock-ups, the shared
 wanted level, and blackouts (including the one you get from being knocked out).
 
-Nothing here needs a dialogue system. The story comes from missions that overlap, the
+Nothing here needs a dialogue tree. The story comes from missions that overlap, the
 environment, and one-line barks.
 
 ## The problem this story has to solve

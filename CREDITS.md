@@ -57,6 +57,12 @@ All from <https://polyhaven.com>, CC0, used at 1K. Credit isn't required, but th
 All of it is synthesised by `tools/audio/make_audio.py` for this project: no samples,
 no recordings, no third-party audio.
 
+## Voices
+Cloned from recordings of the cast (people we know, who agreed to it) with
+[Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI (MIT licence),
+by `tools/voices/make_voices.py`. Chatterbox marks its output with an inaudible
+watermark. Placeholder voices are Chatterbox's built-in voice.
+
 ## Car
 - A02City hatchback by kaytomasu. There's no licence file in the download; check the
   store page's terms before shipping anything.

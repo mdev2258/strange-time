@@ -6,6 +6,7 @@ extends Node
 
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 const Police := preload("res://scripts/police.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 const MAX_HEAT := 3
 const LOSE_TIME := 12.0      # seconds unseen to drop one level
@@ -216,7 +217,7 @@ func _busted(target) -> void:
     await hud.fade_from_black(0.9)
 
     # The custody sergeant has the wrong name. Or does he.
-    hud.show_message("Released without charge.\nThe custody sergeant kept calling you \"Mr Kane\".", 6.0)
+    Voice.say("Released without charge.\nThe custody sergeant kept calling you \"Mr Kane\".", 6.0)
 
     for c in sm.characters:
         c.controls_enabled = true
@@ -230,7 +231,7 @@ func _on_switched(character, _how) -> void:
     _unseen_time = 0.0
     if heat > 0 and character == neil and not _neil_confused_shown:
         _neil_confused_shown = true
-        hud.show_message("Sirens. Getting closer.\nWhy would they be after you?", 5.0)
+        Voice.say("Sirens. Getting closer.\nWhy would they be after you?", 5.0)
 
 
 func _clear_police() -> void:

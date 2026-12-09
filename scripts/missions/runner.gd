@@ -22,6 +22,7 @@ const Npc := preload("res://scripts/npc.gd")
 const Humanoid := preload("res://scripts/humanoid.gd")
 const Doors := preload("res://scripts/doors.gd")
 const Audio := preload("res://scripts/audio.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 const MISSIONS := [
     preload("res://scripts/missions/m01_late_shift.gd"),
@@ -364,6 +365,8 @@ func fail(m, reason: String) -> void:
     _ended_at = _follow_pos(sm.get_active())
     _ended_script = m.get_script()
     Audio.play("sting_fail", null, -2.0)
+    if Voice.me != null:
+        Voice.me.stop()                  # nobody finishes their sentence over MISSION FAILED
     hud.show_title("MISSION FAILED" if not m.is_job else "JOB FAILED", reason, 3.0, Color(0.9, 0.25, 0.2))
     hud.set_objective("")
     _marker.visible = false
@@ -429,6 +432,8 @@ func skip() -> void:
         return
     var m = current
     m.aborted = true
+    if Voice.me != null:
+        Voice.me.stop()
     sm.busy = false
     hud.set_glitch(false)
     hud.fade_from_black(0.2)
@@ -578,7 +583,7 @@ func _come_round(who) -> void:
     await _game_wait(1.0)
     who.health = who.max_health
     await hud.fade_from_black(0.8)
-    hud.show_message("You come round on the pavement. Everything hurts.", 4.0)
+    Voice.say("You come round on the pavement. Everything hurts.", 4.0)
     who.controls_enabled = true
     _busy = false
 

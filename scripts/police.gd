@@ -5,6 +5,7 @@ extends CharacterBody3D
 const Humanoid := preload("res://scripts/humanoid.gd")
 const NpcUtil := preload("res://scripts/npc_util.gd")
 const Audio := preload("res://scripts/audio.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 signal arrested(target)
 
@@ -19,6 +20,7 @@ var run_speed := 5.6
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _arrest_progress := 0.0
+var _shout_timer := randf_range(0.3, 1.5)   # till the next "Oi! Stop!"
 var _down_time := 0.0
 var _visual: Node3D
 var _parts: Dictionary = {}
@@ -39,6 +41,7 @@ func setup() -> void:
     add_child(cs)
 
     var female := randf() < 0.35
+    set_meta("voice", "police_f" if female else "police_m")
     var opts := {"body": "female" if female else "male", "hair_style": "",   # under the helmet
              "light_skin": randf() < 0.6}
     var who := Humanoid.people("copper", 0 if female else 1)
@@ -90,10 +93,15 @@ func _physics_process(delta: float) -> void:
         var d := to.length()
         if d > 0.01:
             _visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-10.0 * delta))
+        _shout_timer -= delta
+        if _shout_timer <= 0.0 and d < 25.0:
+            _shout_timer = randf_range(8.0, 14.0)
+            Voice.bark("police_chase", self)
         if target.vehicle == null and d < 1.6:
             _arrest_progress += delta
             if _arrest_progress >= ARREST_TIME:
                 _arrest_progress = 0.0
+                Voice.bark("police_nick", self)
                 arrested.emit(target)
         else:
             _arrest_progress = maxf(_arrest_progress - delta * 2.0, 0.0)
@@ -116,6 +124,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     Humanoid.hit(_parts)
     Audio.play("hit", global_position + Vector3.UP)
     NpcUtil.report_crime(self, 1, global_position)
+    Voice.bark("police_hit", self)
     if health <= 0.0:
         _knock_down(20.0)
 

@@ -1,0 +1,55 @@
+{
+  "_readme": "One-liners the world says by itself. Each kind has the voices it's baked in and its lines. Whoever says it uses their own voice if it's in the list, otherwise one of the list's. 'kane' means kane1..kane4 by act, like in cast.json. Edit freely, then re-run tools/voices/make_voices.py.",
+
+  "ped_hit": {
+    "voices": ["ped_m1", "ped_m2", "ped_f1", "ped_f2"],
+    "lines": ["Oi! What was that for?", "Get off me!", "You nutter!", "What's wrong with you?", "Leave it out!", "Someone call the police!"]
+  },
+  "ped_dodge": {
+    "voices": ["ped_m1", "ped_m2", "ped_f1", "ped_f2"],
+    "lines": ["Watch it!", "Slow down, you dinlo!", "It's a pavement, mate!", "Are you blind?", "Jesus!", "You'll kill someone!"]
+  },
+  "ped_panic": {
+    "voices": ["ped_m1", "ped_m2", "ped_f1", "ped_f2"],
+    "lines": ["He's lost it!", "Get away from him!", "Call someone!", "Not again.", "Run!"]
+  },
+  "ped_who": {
+    "voices": ["ped_m1", "ped_m2", "ped_f1", "ped_f2"],
+    "lines": ["Who you talking to, mate?", "You all right, love?", "There's no one there, mate.", "Come on, cross over.", "Is he on the phone?", "Don't stare at him."]
+  },
+
+  "police_chase": {
+    "voices": ["police_m", "police_f"],
+    "lines": ["Oi! Stop right there!", "Police! Stay where you are!", "Don't you run!", "Stop! Police!", "Control, I've got eyes on him."]
+  },
+  "police_nick": {
+    "voices": ["police_m", "police_f"],
+    "lines": ["You're nicked.", "Right. That's enough.", "On the floor. Now."]
+  },
+  "police_hit": {
+    "voices": ["police_m", "police_f"],
+    "lines": ["Assaulting an officer, that is!", "Big mistake, son.", "Back-up! I need back-up!"]
+  },
+
+  "thug_fight": {
+    "voices": ["thug1", "thug2", "dave"],
+    "lines": ["Come on then!", "You're having it!", "Go on. Swing.", "Not so brave now.", "Have him!"]
+  },
+  "grudge": {
+    "voices": ["thug1", "thug2"],
+    "lines": ["Oi! You! Remember me?", "That's him. That's the one.", "Not so hard now, are you?", "You owe me a tooth, mate.", "Thought I wouldn't recognise you?"]
+  },
+
+  "neil_hurt": {
+    "voices": ["neil"],
+    "lines": ["Sorry! Sorry!", "I didn't do anything!", "Please, leave it!", "What did I do?", "Ow!"]
+  },
+  "kane_punch": {
+    "voices": ["kane"],
+    "lines": ["Have that.", "Night night.", "Who's next?", "Stay down.", "Told you, mate.", "Come on!"]
+  },
+  "kane_buddy": {
+    "voices": ["kane1"],
+    "lines": ["Cheer up, Neily.", "Pint after this?", "You walk like a librarian, you know that?", "Nobody looks at you, mate. You noticed?", "This town, eh?", "Keep up."]
+  }
+}

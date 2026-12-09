@@ -10,6 +10,7 @@ const Humanoid := preload("res://scripts/humanoid.gd")
 const PompeyMap := preload("res://scripts/pompey_map.gd")
 const Audio := preload("res://scripts/audio.gd")
 const NpcUtil := preload("res://scripts/npc_util.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 signal knocked_out(who)
 signal caught(who)
@@ -112,6 +113,8 @@ func set_mode(m: int) -> void:
 
 
 func fight() -> void:
+    if mode != Mode.FIGHT and not display_name.begins_with("_"):
+        Voice.bark("thug_fight", self, display_name)
     set_mode(Mode.FIGHT)
 
 
@@ -305,8 +308,11 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     if health <= 0.0:
         _knock_out()
         var who = active_getter.call() if active_getter.is_valid() else null
-        if who != null and who.display_name == "Kane" and grudge_hook.is_valid():
-            grudge_hook.call(display_name)
+        if who != null and who.display_name == "Kane":
+            if grudge_hook.is_valid():
+                grudge_hook.call(display_name)
+            if randf() < 0.6:
+                Voice.bark("kane_punch", who, "kane")
     elif mode == Mode.IDLE and has_meta("fights_back"):
         fight()
 

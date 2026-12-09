@@ -15,6 +15,7 @@ static func setup() -> void:
     _keys("toggle_mouse", [KEY_ESCAPE])
     _keys("toggle_graphics", [KEY_F3])
     _keys("toggle_music", [KEY_F4])
+    _keys("cycle_voice", [KEY_F6])        # voices + subtitles / voices only / subtitles only
     _keys("radio_next", [KEY_R])          # car radio: next track / off
     _keys("toggle_map", [KEY_M])
     _keys("show_help", [KEY_F1])

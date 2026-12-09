@@ -7,6 +7,7 @@ const Humanoid := preload("res://scripts/humanoid.gd")
 const NpcUtil := preload("res://scripts/npc_util.gd")
 const Audio := preload("res://scripts/audio.gd")
 const PompeyMap := preload("res://scripts/pompey_map.gd")
+const Voice := preload("res://scripts/voice.gd")
 
 enum State { WALK, FLEE, DOWN }
 
@@ -55,6 +56,8 @@ func setup(spot: Array, rng: RandomNumberGenerator) -> void:
     var legs: Color = NpcUtil.PALETTE[rng.randi() % NpcUtil.PALETTE.size()]
     var hair: Color = NpcUtil.HAIR[rng.randi() % NpcUtil.HAIR.size()]
     var female := rng.randf() < 0.5
+    # Which voice they shout in (barks.json): one of two per sex.
+    set_meta("voice", ("ped_f%d" if female else "ped_m%d") % (1 + _rng.randi() % 2))
     var styles: Array = Humanoid.FEMALE_HAIR if female else Humanoid.MALE_HAIR
     var shoes: Color = [Color(0.06, 0.05, 0.05), Color(0.3, 0.2, 0.12), Color(0.85, 0.85, 0.82)][rng.randi() % 3]
     var opts := {
@@ -102,6 +105,8 @@ func _physics_process(delta: float) -> void:
                 var fwd := Vector3(xf.basis.z.x, 0.0, xf.basis.z.z).normalized()
                 var on_line: Vector3 = xf.origin + fwd * (global_position - xf.origin).dot(fwd)
                 _flee(on_line, 1.2)
+                if coming.get("driver") != null:
+                    Voice.bark("ped_dodge", self)
 
     var dir := Vector3.ZERO
     var speed := walk_speed
@@ -156,6 +161,7 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
     if not has_meta("assaulted"):
         set_meta("assaulted", true)
         NpcUtil.report_crime(self, 1, global_position)
+        Voice.bark("ped_hit", self)
     NpcUtil.panic_nearby(self, global_position)
     if health <= 0.0:
         _knock_down(15.0)
@@ -166,6 +172,8 @@ func take_hit(damage: float, from_dir: Vector3) -> void:
 func panic(from: Vector3) -> void:
     if state == State.WALK:
         _flee(from, 6.0)
+        if _rng.randf() < 0.35:
+            Voice.bark("ped_panic", self)
 
 
 func _hit_by_car(car) -> void:
