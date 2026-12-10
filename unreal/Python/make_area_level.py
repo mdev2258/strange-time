@@ -61,7 +61,10 @@ CAR_PAINT = [(0.62, 0.63, 0.65), (0.08, 0.08, 0.09), (0.85, 0.85, 0.84), (0.35, 
 MATS.update({f"carpaint_{i}": (tuple(c ** 2.2 for c in v), 0.25) for i, v in enumerate(CAR_PAINT)})
 MATS.update({"taillamp": ((0.35, 0.01, 0.01), 0.1), "indicator": ((0.6, 0.2, 0.01), 0.1),
              "tyre": ((0.012, 0.012, 0.012), 0.9),
-             "lamp_steel": ((0.033, 0.036, 0.04), 0.5), "lamp_glow": ((0.9, 0.85, 0.75), 0.2)})
+             "lamp_steel": ((0.033, 0.036, 0.04), 0.5), "lamp_glow": ((0.9, 0.85, 0.75), 0.2),
+             # Road paint and ironwork (build_area.py's road_markings).
+             "line_white": ((0.6, 0.6, 0.57), 0.6), "line_yellow": ((0.62, 0.36, 0.02), 0.6),
+             "gully": ((0.015, 0.015, 0.015), 0.5), "manhole": ((0.05, 0.05, 0.048), 0.45)})
 
 # Real surfaces from Fab (Megascans), where we have them: area material -> (material instance,
 # its texture's size in metres, parameter tweaks). Each becomes MI_<name>, which the meshes use
