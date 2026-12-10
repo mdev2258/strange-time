@@ -281,7 +281,35 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances):
             put(win, sc, z0)
             put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
             put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
+    if doors:
+        wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
     return holes
+
+
+# Clutter on the terraces' fronts: downpipes on the party walls, alarm boxes between the
+# upstairs windows, dishes on walls that face the satellite (south-south-east: Astra at 28E).
+DISH_DIR = (math.sin(math.radians(145)), -math.cos(math.radians(145)))   # Unreal X east, Y south
+ALARM_PAINT = [("white", 0.45), ("navy", 0.2), ("maroon", 0.2), ("black", 0.15)]
+
+
+def wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, zf_top, floors):
+    hw = L / nh
+    pipe_top = h - 45.0                  # the hopper's 23 cm reach the gutter (see pitched_roof)
+    for k in range(1, nh):
+        if h01("dp", b["id"], k) < 0.5:
+            put_at(instances, "downpipe_L0", at(k * hw, 10.0), pave_h, yaw, 1.0, (pipe_top - pave_h) / 100.0)
+            put_at(instances, "hopper_L0", at(k * hw, 10.0), pipe_top, yaw)
+    if floors < 2:
+        return
+    sunny = out[0] * DISH_DIR[0] + out[1] * DISH_DIR[1] > 0.3
+    for j in range(nh):
+        if h01("alarm", b["id"], j) < 0.3:
+            put_at(instances, "alarm_box_L0____" + pick(ALARM_PAINT, "ap", b["id"], j), at((j + 0.5) * hw),
+                   zf_top + SILL_Z + WIN_H - 38.0, yaw)
+        if sunny and h01("dish", b["id"], j) < 0.35:
+            end = 1 if h01("de", b["id"], j) < 0.5 else 0
+            put_at(instances, "satellite_L0", at((j + end) * hw + (35.0 if end == 0 else -35.0)),
+                   zf_top + 120.0, yaw)
 
 
 def put_at(instances, part, xy, z, yaw, sx=1.0, sz=1.0):
@@ -450,7 +478,7 @@ def flat_roof(m, cell, poly, h, wall_mat, parapet):
         m.flat(cell, wall_mat, poly.exterior.buffer(12.0, 1, join_style=2).intersection(poly), h + 55.0)
 
 
-def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys):
+def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys, instances):
     """A gable roof over the frame's rectangle, ridge along it, with chimney stacks at the ends
     (on the party walls). chimneys holds the stacks already built, so neighbours share one."""
     (rx, ry), ua, ub, ha, hb = frame
@@ -478,6 +506,10 @@ def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys):
         # The soffit: the gap under the overhang between the wall top and the fascia.
         m.quad(cell, "fascia", P(-ha, side * hb, h), P(ha, side * hb, h), P(ha, side * hb_eave, ze),
                P(-ha, side * hb_eave, ze), (0.0, 0.0, -1.0), [(0, 0), (1, 0), (1, 1), (0, 1)])
+        # A gutter on the fascia (the kit's faces right of its yaw, so turn it to face out).
+        o = (ub[0] * side, ub[1] * side)
+        put_at(instances, "gutter_L0", P(0, side * hb_eave, 0)[:2], ze - 2.0,
+               math.degrees(math.atan2(o[0], -o[1])), 2 * ha / 100.0)
 
     # Chimney stacks on the party walls at each end of the ridge, centred on the wall.
     w, l, up = CHIMNEY
@@ -541,7 +573,7 @@ def build_house(m, b, chimneys, pave_h, instances):
         if f is None:
             flat_roof(m, qcell, q, h, wall_mat, not rows)
         else:
-            pitched_roof(m, qcell, f, h, rise, wall_mat, b["id"], chimneys)
+            pitched_roof(m, qcell, f, h, rise, wall_mat, b["id"], chimneys, instances)
 
 
 def view_point(area):

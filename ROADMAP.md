@@ -99,6 +99,9 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Bay windows: 663 canted bays (one or two storeys, the Godot map's odds per style) with
         the kit's sill bands, corner posts and lead-roofed caps; front doors in six paints.
         8.4 ms GPU (`unreal/Perf/m2-bays.json`).
+  - [x] Wall clutter: gutters on every eave, downpipes and hoppers on the party walls, alarm
+        boxes between the upstairs windows, dishes only on walls that face the satellite.
+        No GPU cost: 9.1 ms (`unreal/Perf/m2-clutter.json`). Bins and garden walls still to do.
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
   - [x] Render, slate and asphalt from Fab, as `MI_<name>` instances tiled to real size (2K
         textures, not 8K). 8.5 ms GPU, 2.8 GB of the 5.2 GB VRAM budget, which the bench now
