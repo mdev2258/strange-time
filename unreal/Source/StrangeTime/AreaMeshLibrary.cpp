@@ -60,8 +60,13 @@ TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, 
 
 			const FPolygonGroupID Group = Desc.CreatePolygonGroup();
 			SlotNames[Group] = FName(*Mat);
+			// MI_<mat> (a real surface, e.g. Megascans) if there is one, else the flat stand-in M_<mat>.
 			UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr,
-				*(MaterialFolder / (TEXT("M_") + Mat)), nullptr, LOAD_NoWarn);
+				*(MaterialFolder / (TEXT("MI_") + Mat)), nullptr, LOAD_NoWarn);
+			if (!Material)
+			{
+				Material = LoadObject<UMaterialInterface>(nullptr, *(MaterialFolder / (TEXT("M_") + Mat)), nullptr, LOAD_NoWarn);
+			}
 			if (!Material)
 			{
 				UE_LOG(LogStrangeTime, Warning, TEXT("Area: no material M_%s in %s"), *Mat, *MaterialFolder);

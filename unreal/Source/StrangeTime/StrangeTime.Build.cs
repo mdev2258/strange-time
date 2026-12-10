@@ -8,5 +8,10 @@ public class StrangeTime : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore", "Json", "MeshDescription",
 			"StaticMeshDescription", "AssetRegistry" });
+
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("dxgi.lib");   // BenchSubsystem: video memory use
+		}
 	}
 }

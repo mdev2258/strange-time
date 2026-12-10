@@ -1,0 +1,18 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad with the first Megascans surfaces (asphalt road, painted plaster render, slate roofs; textures capped at 2K), bays and door colours as before. Brick and pavement still flat stand-ins. Project default quality, no clouds, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "frames": 2192,
+  "avg_fps": 109.6,
+  "low_1pct_fps": 93.9,
+  "frame_ms": {"avg": 9.13, "p50": 9.07, "p99": 10.64, "max": 12.70},
+  "gpu_ms": {"avg": 8.50, "p50": 8.30, "p99": 9.70},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2763, "budget": 5187},
+  "before_ms": {"m2_bays": 8.44}
+}

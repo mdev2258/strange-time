@@ -54,6 +54,20 @@ DOOR_PAINT = {"maroon": (0.4, 0.05, 0.05), "navy": (0.07, 0.13, 0.3), "green": (
               "black": (0.05, 0.05, 0.05), "white": (0.85, 0.85, 0.83), "wood": (0.45, 0.3, 0.12)}
 MATS.update({f"paint_{k}": (tuple(c ** 2.2 for c in v), 0.35) for k, v in DOOR_PAINT.items()})
 
+# Real surfaces from Fab (Megascans), where we have them: area material -> (material instance,
+# its texture's size in metres, parameter tweaks). Each becomes MI_<name>, which the meshes use
+# over M_<name>.
+# Still to come: brick, pavement slabs.
+FAB = "/Game/Fab/Megascans/Surfaces"
+SURFACES = {
+    "road": (f"{FAB}/Asphalt_Road_tiggcjdo/Raw/tiggcjdo_tier_0/Materials/MI_tiggcjdo", 2.0, {}),
+    "render": (f"{FAB}/Chipped_Painted_Plaster_uljkcbpew/Raw/uljkcbpew_tier_0/Materials/MI_uljkcbpew", 2.0,
+               # Pompey's render is kept painted: calm the chips and their blue undercoat.
+               {"Contrast": 0.45, "Saturation": 0.25, "Normal Intensity": 0.5}),
+    "slate": (f"{FAB}/Slate_Roof_td1pcivr/Raw/td1pcivr_tier_0/Materials/MI_td1pcivr", 2.0, {}),
+}
+MAX_TEXTURE = 2048      # Megascans come at 8K: 2K over 2 m is still 10 px a centimetre, and VRAM is 6 GB
+
 
 def log(msg):
     unreal.log(f"make_area_level: {msg}")
@@ -85,6 +99,43 @@ def make_materials():
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
 
 
+def make_surfaces():
+    """MI_<name> for each of SURFACES: the Megascans instance, tiled to its real size (the area
+    meshes' UVs are in metres). Flags the Megascans master for Nanite and instancing, and caps
+    the textures at MAX_TEXTURE."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mel = unreal.MaterialEditingLibrary
+    masters = set()
+    for name, (src, metres, params) in SURFACES.items():
+        parent = unreal.load_asset(src)
+        if parent is None:
+            unreal.log_warning(f"make_area_level: no {src}: {name} stays flat")
+            continue
+        for t in mel.get_texture_parameter_names(parent):
+            tex = mel.get_material_instance_texture_parameter_value(parent, t)
+            if tex and "/Fab/Megascans/" in tex.get_path_name() and tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
+                tex.set_editor_property("max_texture_size", MAX_TEXTURE)
+                unreal.EditorAssetLibrary.save_loaded_asset(tex)
+        m = parent
+        while isinstance(m, unreal.MaterialInstance):
+            m = m.get_editor_property("parent")
+        masters.add(m)
+        path = f"{MATERIALS}/MI_{name}"
+        mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
+            tools.create_asset(f"MI_{name}", MATERIALS, unreal.MaterialInstanceConstant,
+                               unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, parent)
+        for k, v in {"Tiling": 1.0 / metres, **params}.items():
+            mel.set_material_instance_scalar_parameter_value(mi, k, v)
+        mel.update_material_instance(mi)
+        unreal.EditorAssetLibrary.save_loaded_asset(mi)
+    for m in masters:
+        if not (m.get_editor_property("used_with_nanite") and m.get_editor_property("used_with_instanced_static_meshes")):
+            m.set_editor_property("used_with_nanite", True)
+            m.set_editor_property("used_with_instanced_static_meshes", True)
+            mel.recompile_material(m)
+            unreal.EditorAssetLibrary.save_loaded_asset(m)
+
 def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
     """Spawn an actor at loc (cm) with rot (pitch, yaw, roll in degrees)."""
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -102,6 +153,7 @@ def main():
         view = json.load(f)["view"]
 
     make_materials()
+    make_surfaces()
 
     # The level: emptied if it's there (deleting a map in use fails), else made.
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)

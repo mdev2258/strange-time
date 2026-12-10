@@ -14,6 +14,47 @@
 #include "RHI.h"
 #include "UnrealClient.h"
 
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <dxgi1_4.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
+// This process's video memory use and Windows' budget for it (MB), on the adapter with the
+// most video memory. 6 GB is the 2060's tight spot, so the bench watches it.
+static void VideoMemoryMB(double& Used, double& Budget)
+{
+	Used = Budget = 0.0;
+#if PLATFORM_WINDOWS
+	IDXGIFactory4* Factory = nullptr;
+	if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory4), reinterpret_cast<void**>(&Factory))))
+	{
+		return;
+	}
+	SIZE_T Best = 0;
+	IDXGIAdapter1* Adapter = nullptr;
+	for (UINT i = 0; Factory->EnumAdapters1(i, &Adapter) != DXGI_ERROR_NOT_FOUND; ++i)
+	{
+		DXGI_ADAPTER_DESC1 Desc;
+		IDXGIAdapter3* Adapter3 = nullptr;
+		if (SUCCEEDED(Adapter->GetDesc1(&Desc)) && Desc.DedicatedVideoMemory > Best &&
+			SUCCEEDED(Adapter->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&Adapter3))))
+		{
+			DXGI_QUERY_VIDEO_MEMORY_INFO Info;
+			if (SUCCEEDED(Adapter3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &Info)))
+			{
+				Best = Desc.DedicatedVideoMemory;
+				Used = Info.CurrentUsage / 1048576.0;
+				Budget = Info.Budget / 1048576.0;
+			}
+			Adapter3->Release();
+		}
+		Adapter->Release();
+	}
+	Factory->Release();
+#endif
+}
+
 namespace
 {
 	/** The value at fraction Q (0..1) of an already sorted array. */
@@ -164,6 +205,8 @@ void UBenchSubsystem::WriteReport() const
 	}
 	const UWorld* World = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	const FString Map = World ? World->GetMapName() : FString(TEXT("?"));
+	double VramUsed, VramBudget;
+	VideoMemoryMB(VramUsed, VramBudget);
 
 	// Written by hand rather than with the Json module: it's flat, and this keeps the
 	// module's dependencies to the engine core.
@@ -179,7 +222,8 @@ void UBenchSubsystem::WriteReport() const
 		TEXT("  \"low_1pct_fps\": %.1f,\n")
 		TEXT("  \"frame_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f, \"max\": %.2f},\n")
 		TEXT("  \"gpu_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f},\n")
-		TEXT("  \"pct_frames_at_60\": %.1f\n")
+		TEXT("  \"pct_frames_at_60\": %.1f,\n")
+		TEXT("  \"vram_mb\": {\"used\": %.0f, \"budget\": %.0f}\n")
 		TEXT("}\n"),
 		*Map.ReplaceCharWithEscapedChar(),
 		FMath::RoundToInt(ViewportSize.X), FMath::RoundToInt(ViewportSize.Y),
@@ -191,7 +235,8 @@ void UBenchSubsystem::WriteReport() const
 		P99Ms > 0.f ? 1000.f / P99Ms : 0.f,
 		AvgMs, Percentile(Sorted, 0.5f), P99Ms, Sorted.Num() ? Sorted.Last() : 0.f,
 		Mean(GpuMs), Percentile(GpuSorted, 0.5f), Percentile(GpuSorted, 0.99f),
-		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f);
+		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f,
+		VramUsed, VramBudget);
 
 	const FString Path = OutDir / TEXT("report.json");
 	if (FFileHelper::SaveStringToFile(Json, *Path))
