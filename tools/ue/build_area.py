@@ -17,11 +17,12 @@ Every triangle's winding is free: the builder turns each one to face its normal.
 UVs are in metres of world space, so tiling materials (Megascans) are the right size.
 """
 import argparse
+import hashlib
 import json
 import math
 import os
+import struct
 import sys
-import zlib
 from collections import defaultdict
 
 import shapely
@@ -44,7 +45,8 @@ FLAT_KINDS = {"garage", "garages", "shed", "retail", "commercial", "industrial",
 
 def h01(*parts):
     """A stable 0..1 hash of anything, so a rebuild picks the same variations."""
-    return (zlib.crc32(repr(parts).encode()) & 0xFFFFFF) / float(0x1000000)
+    # Not crc32: it's linear, so neighbouring ids ("w12#3", "w12#4") got the same door all along a row.
+    return int.from_bytes(hashlib.blake2b(repr(parts).encode(), digest_size=4).digest(), "little") / 2.0 ** 32
 
 
 class Mesh:
@@ -79,6 +81,21 @@ class Mesh:
         self.quad(cell, mat, (a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1), n,
                   [(u0 / 100, -z0 / 100), ((u0 + L) / 100, -z0 / 100), ((u0 + L) / 100, -z1 / 100),
                    (u0 / 100, -z1 / 100)])
+
+    def wall_holes(self, cell, mat, a, b, z0, z1, holes, u0=0.0):
+        """wall(), with rectangular holes cut in it: [(s0, s1, z0, z1)], s along a->b in cm."""
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dy)
+        u = (dx / L, dy / L)
+        n = (dy / L, -dx / L, 0.0)
+        face = shapely.box(0.0, z0, L, z1).difference(unary_union([shapely.box(h[0], h[2], h[1], h[3]) for h in holes]))
+        pts, idx = [], []
+        for t in shapely.constrained_delaunay_triangles(face).geoms:
+            for s, z in list(t.exterior.coords)[:3]:
+                idx.append(len(pts))
+                pts.append((s, z))
+        self.tri_list(cell, mat, [(a[0] + u[0] * s, a[1] + u[1] * s, z) for s, z in pts], [n] * len(pts),
+                      [((u0 + s) / 100, -z / 100) for s, z in pts], idx)
 
     def flat(self, cell, mat, poly, z, up=True):
         """A horizontal polygon (holes allowed) at height z."""
@@ -151,6 +168,131 @@ def build_ground(m, area, buildings_geom):
                 continue      # the cut edge of the area, not a kerb
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)
+
+
+# Facades: holes in the street walls, filled by the house kit's pockets (tools/kit/make_kit.py),
+# with sills, lintels and steps. Sizes as in tools/pompey/kit_place.py.
+STOREY = {"flat_terrace": 280.0, "bay_terrace": 300.0, "interwar": 270.0, "old_town": 290.0}
+WIN_W, WIN_H = 124.0, 154.0       # the hole a window pocket fills (POCKET_W, POCKET_H)
+DOOR_W, DOOR_H = 114.0, 217.0
+SILL_Z = 85.0                     # window bottom above its floor
+STEP = 14.0                       # front doorstep
+WINDOWS = [("pk_sash_L0", 0.35), ("pk_sash2_L0", 0.25), ("pk_upvc_L0", 0.4)]
+DOORS = [("pk_door_vic_L0", 0.4), ("pk_door_upvc_L0", 0.35), ("pk_door_comp_L0", 0.25)]
+NO_FACADE = {"industrial", "outbuilding"}
+
+
+def pick(options, *seed):
+    r = h01(*seed)
+    for name, p in options:
+        if r < p:
+            return name
+        r -= p
+    return options[-1][0]
+
+
+def facade(b, p, q, h, pave_h, wall_mat, instances):
+    """The openings in one street wall p->q (outside on its right). Returns the holes as
+    (s0, s1, z0, z1), s along p->q, and adds the kit parts that fill them to instances (the
+    pockets as <part>__<wall_mat>, so their reveals match the wall).
+    Terraces get a door and a window per house downstairs, doors all on the same side
+    along the row; anything else a plain grid of windows."""
+    L = math.dist(p, q)
+    u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+    yaw = round(math.degrees(math.atan2(u[1], u[0])), 2)
+    style = b.get("style")
+    storey = STOREY.get(style, 280.0)
+    floors = int(b.get("levels") or max(1, round((h - 56.0) / storey)))
+    floor0 = pave_h + STEP
+
+    def put(part, s, z, sx=1.0):
+        instances.append({"part": part, "t": [round(p[0] + u[0] * s, 1), round(p[1] + u[1] * s, 1), round(z, 1),
+                                              yaw, round(sx, 3)]})
+
+    if style in TERRACE_STYLES:
+        nh = max(1, round(L / (UNIT[style] * 100.0)))
+        if L / nh < 330.0:
+            return []                 # too narrow for a door and a window
+        cols = 2 * nh
+        side = 0 if h01("dside", b["id"]) < 0.5 else 1
+        doors = {2 * k + side for k in range(nh)}
+    else:
+        cols = int(L // 260.0)
+        doors = set()
+    holes = []
+    for col in range(cols):
+        sc = (col + 0.5) * L / cols
+        house = col // 2 if doors else col
+        win = pick(WINDOWS, "win", b["id"], house) + "__" + wall_mat
+        for f in range(floors):
+            zf = floor0 + f * storey
+            if f == 0 and col in doors:
+                holes.append((sc - DOOR_W / 2, sc + DOOR_W / 2, zf, zf + DOOR_H))
+                put(pick(DOORS, "door", b["id"], house) + "__" + wall_mat, sc, zf)
+                put("lintel_L0", sc, zf + DOOR_H, (DOOR_W + 24.0) / 100.0)
+                put("step_L0", sc, zf - STEP)
+                continue
+            z0 = zf + SILL_Z
+            if z0 + WIN_H > h - 30.0:
+                continue
+            holes.append((sc - WIN_W / 2, sc + WIN_W / 2, z0, z0 + WIN_H))
+            put(win, sc, z0)
+            put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
+            put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
+    return holes
+
+
+def read_glb(path):
+    """The meshes in a .glb: {node name: [(material, positions, normals, uvs, indices)]}."""
+    with open(path, "rb") as f:
+        d = f.read()
+    jlen = struct.unpack_from("<I", d, 12)[0]
+    g = json.loads(d[20:20 + jlen])
+    blob = d[28 + jlen:]
+
+    def acc(i):
+        a = g["accessors"][i]
+        bv = g["bufferViews"][a["bufferView"]]
+        n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[a["type"]]
+        fmt = {5126: "f", 5123: "H", 5125: "I"}[a["componentType"]] * n
+        stride = bv.get("byteStride", struct.calcsize(fmt))
+        start = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+        return [struct.unpack_from("<" + fmt, blob, start + k * stride) for k in range(a["count"])]
+
+    out = {}
+    for node in g["nodes"]:
+        if "mesh" not in node:
+            continue
+        prims = []
+        for pr in g["meshes"][node["mesh"]]["primitives"]:
+            at = pr["attributes"]
+            prims.append((g["materials"][pr["material"]]["name"], acc(at["POSITION"]), acc(at["NORMAL"]),
+                          acc(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None, [i[0] for i in acc(pr["indices"])]))
+        out[node["name"]] = prims
+    return out
+
+
+def kit_meshes(parts):
+    """The house kit's parts, in Unreal's units: one mesh each, named Kit_<part>. The kit is
+    modelled x along the wall, y up, z into the wall (glTF); in Unreal that's X along the wall,
+    Y into it, Z up, so a part's yaw is just the wall's direction. A part named <part>__<mat>
+    has its reveal (the sides of the hole) in the wall's material."""
+    glb = read_glb(os.path.join(ROOT, "assets", "kit", "house_kit.glb"))
+    cells = []
+    for part in sorted(parts):
+        secs = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "idx": []})
+        name, _, wall = part.partition("__")
+        for mat, pos, nrm, uv, idx in glb[name]:
+            s = secs[wall if wall and mat == "reveal" else mat]
+            base = len(s["pos"]) // 3
+            for k, (x, y, z) in enumerate(pos):
+                s["pos"] += [round(x * 100, 2), round(z * 100, 2), round(y * 100, 2)]
+                nx, ny, nz = nrm[k]
+                s["nrm"] += [round(nx, 4), round(nz, 4), round(ny, 4)]
+                s["uv"] += [round(uv[k][0], 4), round(uv[k][1], 4)] if uv else [0.0, 0.0]
+            s["idx"] += [base + i for i in idx]
+        cells.append({"name": f"Kit_{part}", "sections": [{"mat": m, **s} for m, s in sorted(secs.items())]})
+    return {"version": 1, "cells": cells}
 
 
 def front_dir(ring, walls):
@@ -278,7 +420,7 @@ def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys):
         m.flat(cell, "roof_flat", sq, z1)
 
 
-def build_house(m, b, chimneys):
+def build_house(m, b, chimneys, pave_h, instances):
     ring = [tuple(p) for p in b["ring"]]
     poly = Polygon(ring)
     if not poly.is_valid or poly.area < 1e4:
@@ -293,11 +435,15 @@ def build_house(m, b, chimneys):
         c = ring[(i + 1) % len(ring)]
         if math.dist(a, c) < 0.5:
             continue
-        # Mesh.wall faces right of a->c.
-        if ccw:
-            m.wall(cell, wall_mat, a, c, -SINK, h, u)
+        p, q = (a, c) if ccw else (c, a)      # Mesh.wall faces right of p->q
+        street = b["walls"][i] not in ("", "p") and math.dist(a, c) >= 200.0
+        holes = []
+        if street and b.get("style") not in NO_FACADE and not b.get("shed") and h <= 1600.0:
+            holes = facade(b, p, q, h, pave_h, wall_mat, instances)
+        if holes:
+            m.wall_holes(cell, wall_mat, p, q, -SINK, h, holes, u)
         else:
-            m.wall(cell, wall_mat, c, a, -SINK, h, u)
+            m.wall(cell, wall_mat, p, q, -SINK, h, u)
         u += math.dist(a, c)
 
     if b.get("kind") in FLAT_KINDS or b.get("shed") or h > 1400.0:
@@ -345,16 +491,17 @@ def view_point(area):
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
-    chimneys = set()
+    chimneys, instances = set(), []
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
-            build_house(m, b, chimneys)
+            build_house(m, b, chimneys, area["pave_h_cm"], instances)
     build_ground(m, area, unary_union([p for p in houses if p.is_valid]))
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
                       "sections": [{"mat": mat, **s} for mat, s in sorted(secs.items()) if s["idx"]]})
-    return {"version": 1, "area": area["area"], "cell_cm": CELL, "cells": cells, "view": view_point(area)}
+    return {"version": 1, "area": area["area"], "cell_cm": CELL, "cells": cells, "instances": instances,
+            "view": view_point(area)}
 
 
 def main():
@@ -369,7 +516,12 @@ def main():
     with open(path, "w") as f:
         json.dump(out, f, separators=(",", ":"))
     tris = sum(len(s["idx"]) // 3 for c in out["cells"] for s in c["sections"])
-    print(f"{path}: {len(out['cells'])} cells, {tris} triangles ({os.path.getsize(path) // 1024} KB)")
+    print(f"{path}: {len(out['cells'])} cells, {tris} triangles, {len(out['instances'])} kit parts "
+          f"({os.path.getsize(path) // 1024} KB)")
+    kit_path = os.path.join(ROOT, "unreal", "Saved", "Area", "kit.mesh.json")
+    with open(kit_path, "w") as f:
+        json.dump(kit_meshes({i["part"] for i in out["instances"]}), f, separators=(",", ":"))
+    print(f"{kit_path}: {os.path.getsize(kit_path) // 1024} KB")
 
 
 if __name__ == "__main__":

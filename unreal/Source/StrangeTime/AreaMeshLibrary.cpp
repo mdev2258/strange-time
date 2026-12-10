@@ -1,7 +1,9 @@
 #include "AreaMeshLibrary.h"
 
 #include "StrangeTime.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "GameFramework/Actor.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
@@ -131,4 +133,48 @@ TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, 
 	UE_LOG(LogStrangeTime, Display, TEXT("Area: built %d meshes from %s"), Meshes.Num(), *JsonPath);
 #endif
 	return Meshes;
+}
+
+int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, const FString& MeshFolder)
+{
+	FString Text;
+	TSharedPtr<FJsonObject> Root;
+	if (!Owner || !Owner->GetRootComponent() || !FFileHelper::LoadFileToString(Text, *JsonPath)
+		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		UE_LOG(LogStrangeTime, Error, TEXT("Area: can't add kit instances from %s"), *JsonPath);
+		return 0;
+	}
+
+	TMap<FString, TArray<FTransform>> ByPart;
+	for (const TSharedPtr<FJsonValue>& Value : Root->GetArrayField(TEXT("instances")))
+	{
+		const TSharedPtr<FJsonObject> Inst = Value->AsObject();
+		const TArray<TSharedPtr<FJsonValue>>& T = Inst->GetArrayField(TEXT("t"));
+		ByPart.FindOrAdd(Inst->GetStringField(TEXT("part"))).Add(FTransform(
+			FRotator(0.0, T[3]->AsNumber(), 0.0),
+			FVector(T[0]->AsNumber(), T[1]->AsNumber(), T[2]->AsNumber()),
+			FVector(T[4]->AsNumber(), 1.0, 1.0)));
+	}
+
+	int32 Added = 0;
+	for (const TPair<FString, TArray<FTransform>>& Part : ByPart)
+	{
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(MeshFolder / (TEXT("Kit_") + Part.Key)));
+		if (!Mesh)
+		{
+			UE_LOG(LogStrangeTime, Warning, TEXT("Area: no kit mesh Kit_%s in %s"), *Part.Key, *MeshFolder);
+			continue;
+		}
+		UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(Owner,
+			FName(*Part.Key), RF_Transactional);
+		Component->SetStaticMesh(Mesh);
+		Component->SetupAttachment(Owner->GetRootComponent());
+		Owner->AddInstanceComponent(Component);
+		Component->RegisterComponent();
+		Component->AddInstances(Part.Value, false, true);
+		Added += Part.Value.Num();
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("Area: %d kit instances of %d parts"), Added, ByPart.Num());
+	return Added;
 }

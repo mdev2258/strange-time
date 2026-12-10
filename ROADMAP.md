@@ -91,7 +91,12 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         M1 street (`unreal/Perf/m2-shells.json`).
   - [x] Cut terrace rows into houses (one OSM outline is often a whole 80 m row), each with
         its own pitched roof and chimneys: 1,291 houses, still 8.4 ms GPU.
-  - [ ] Facades with real openings from the kit (`tools/kit`): sashes, doors, bays, sills.
+  - [x] Facades with real openings from the kit (`tools/kit`): holes cut in every street wall,
+        filled with the kit's sashes, uPVC windows and doors, plus sills, lintels and steps
+        (18,111 instanced parts). 8.2 ms GPU (`unreal/Perf/m2-facades.json`). Found on the way:
+        the generated materials lacked Nanite's usage flag, so until now the game drew every
+        area mesh as its low-poly fallback; fixed, and the numbers above were on the fallbacks.
+  - [ ] Bay windows: the `bay_terrace` style's two-storey bays (`tools/kit` has the parts).
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
