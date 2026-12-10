@@ -160,6 +160,11 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 - [x] Parked unbranded cars from Fab: a generic saloon (85%) and coupé (15%) in our eight
       paints; vans stay ours. Nanite, anisotropy off, out of Lumen's indirect: 9.9 ms GPU at
       Renny Road, +1.0 (`unreal/Perf/m2-fab-cars.json`).
+  - [x] More shapes: the Vehicle Variety Pack's hatchback (35%) and City Sample's people
+        carrier (15%) join the saloon and coupé, in the same paints. Neither pack has a British
+        van (City Sample's is an American step van), so vans stay ours. No cost: 10.4 ms with
+        the GPU ~20% busy with other apps, against 10.45 for the garages in the same state
+        (`unreal/Perf/m2-hatch-mpv.json`).
   - [x] Stand-ins before that: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,
         +0.3 (`unreal/Perf/m2-cars.json`).
