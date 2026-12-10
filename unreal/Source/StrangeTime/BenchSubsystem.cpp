@@ -4,9 +4,13 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "AIController.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -127,6 +131,8 @@ void UBenchSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			}
 		}
 		FParse::Value(FCommandLine::Get(), TEXT("BenchSpeed="), Speed);
+		FParse::Value(FCommandLine::Get(), TEXT("BenchWalker="), WalkerClass);
+		FParse::Value(FCommandLine::Get(), TEXT("BenchWalkerLook="), WalkerLook);
 		if (Path.Num() < 2)
 		{
 			UE_LOG(LogStrangeTime, Error, TEXT("Bench: -BenchPath wants X,Y,Z;X,Y,Z;..., got '%s'"), *PathArg);
@@ -196,7 +202,50 @@ void UBenchSubsystem::ApplyView()
 		return;
 	}
 	AActor* Camera = PC->GetPawnOrSpectator() ? static_cast<AActor*>(PC->GetPawnOrSpectator()) : PC;
-	if (Path.Num() >= 2)
+	if (Path.Num() >= 2 && !WalkerClass.IsEmpty())
+	{
+		if (!Walker.IsValid())
+		{
+			SpawnWalker(PC->GetWorld());
+		}
+		ACharacter* W = Walker.Get();
+		if (!W)
+		{
+			return;
+		}
+		// Steer for the next point; stop at the last.
+		FVector Here = W->GetActorLocation();
+		while (WalkerTarget < Path.Num() - 1 && FVector::Dist2D(Here, Path[WalkerTarget]) < 80.0)
+		{
+			++WalkerTarget;
+		}
+		const FVector To = (Path[WalkerTarget] - Here).GetSafeNormal2D();
+		if (FVector::Dist2D(Here, Path[WalkerTarget]) > 40.0)
+		{
+			W->AddMovementInput(To, 1.f);
+		}
+		if (FMath::FloorToInt(Elapsed) != FMath::FloorToInt(Elapsed - FApp::GetDeltaTime()))
+		{
+			UE_LOG(LogStrangeTime, Display, TEXT("Bench: walker at %s, %.0f cm/s, heading for point %d"),
+				*Here.ToCompactString(), W->GetVelocity().Size2D(), WalkerTarget);
+		}
+		// Over his right shoulder, a few metres back, looking where he's going.
+		const FVector Fwd = (Path[WalkerTarget] - Path[WalkerTarget - 1]).GetSafeNormal2D();
+		const FVector Right(-Fwd.Y, Fwd.X, 0.0);
+		FVector Eye = Here - Fwd * 330.0 + Right * 110.0 + FVector(0.0, 0.0, 70.0);
+		// Pulled in front of anything between him and it (a parked car, a wall), like a spring arm.
+		FHitResult Hit;
+		FCollisionQueryParams Ignore(TEXT("BenchCamera"), false, W);
+		Ignore.AddIgnoredActor(Camera);
+		if (W->GetWorld()->SweepSingleByChannel(Hit, Here + FVector(0.0, 0.0, 70.0), Eye, FQuat::Identity, ECC_Camera,
+			FCollisionShape::MakeSphere(15.0f), Ignore))
+		{
+			Eye = Hit.Location;
+		}
+		Camera->SetActorLocation(Eye);
+		PC->SetControlRotation((Here + Fwd * 300.0 + FVector(0.0, 0.0, 20.0) - Eye).Rotation());
+	}
+	else if (Path.Num() >= 2)
 	{
 		// Along the path at Speed; it stops at the end, looking on.
 		double D = Speed * Elapsed;
@@ -220,6 +269,75 @@ void UBenchSubsystem::ApplyView()
 		bViewLogged = true;
 		UE_LOG(LogStrangeTime, Display, TEXT("Bench: camera (%s) moved to the -BenchView"), *Camera->GetName());
 	}
+}
+
+void UBenchSubsystem::SpawnWalker(UWorld* World)
+{
+	UClass* Class = LoadClass<ACharacter>(nullptr, *WalkerClass);
+	if (!World || !World->HasBegunPlay() || !Class)
+	{
+		if (!Class)
+		{
+			UE_LOG(LogStrangeTime, Error, TEXT("Bench: no character class %s"), *WalkerClass);
+			WalkerClass.Reset();
+		}
+		return;
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	const FRotator Facing = (Path[1] - Path[0]).GetSafeNormal2D().Rotation();
+	ACharacter* W = World->SpawnActor<ACharacter>(Class, Path[0] + FVector(0.0, 0.0, 100.0), Facing, Params);
+	if (!W)
+	{
+		UE_LOG(LogStrangeTime, Error, TEXT("Bench: couldn't spawn %s"), *WalkerClass);
+		WalkerClass.Reset();
+		return;
+	}
+	// A plain AI controller (the sample's own NPC one goes looking for smart objects).
+	W->AIControllerClass = AAIController::StaticClass();
+	W->SpawnDefaultController();
+
+	// Walking, not running: the Game Animation Sample's characters read a "WantsToWalk" flag in
+	// their CharacterInputState (a Blueprint struct, so its members' names carry a suffix).
+	if (FStructProperty* State = FindFProperty<FStructProperty>(W->GetClass(), TEXT("CharacterInputState")))
+	{
+		for (TFieldIterator<FBoolProperty> It(State->Struct); It; ++It)
+		{
+			if (It->GetName().StartsWith(TEXT("WantsToWalk")))
+			{
+				It->SetPropertyValue_InContainer(State->ContainerPtrToValuePtr<void>(W), true);
+			}
+		}
+	}
+
+	if (!WalkerLook.IsEmpty())
+	{
+		if (UClass* LookClass = LoadClass<AActor>(nullptr, *WalkerLook))
+		{
+			AActor* Look = World->SpawnActor<AActor>(LookClass, W->GetActorTransform(), Params);
+			Look->AttachToComponent(W->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+			W->GetMesh()->SetVisibility(false);
+			W->GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+			// A MetaHuman built by make_neil.py animates its body for Live Link; give it the sample's
+			// retarget instead, which copies the pose of the mesh it's attached to.
+			TInlineComponentArray<USkeletalMeshComponent*> Meshes(Look);
+			for (USkeletalMeshComponent* M : Meshes)
+			{
+				if (M->GetName() == TEXT("Body") && !GetNameSafe(M->GetAnimClass()).Contains(TEXT("Retarget")))
+				{
+					M->ComponentTags.Insert(TEXT("RTG_UEFN_to_Metahuman_nrw"), 0);   // it picks its retargeter by the first tag
+					M->SetAnimInstanceClass(LoadClass<UAnimInstance>(nullptr,
+						TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C")));
+				}
+			}
+		}
+		else
+		{
+			UE_LOG(LogStrangeTime, Error, TEXT("Bench: no actor class %s"), *WalkerLook);
+		}
+	}
+	Walker = W;
+	UE_LOG(LogStrangeTime, Display, TEXT("Bench: %s walking %d points"), *W->GetName(), Path.Num());
 }
 
 void UBenchSubsystem::WriteReport() const

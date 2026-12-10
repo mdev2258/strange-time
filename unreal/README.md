@@ -79,6 +79,19 @@ PlayerStart: for overviews, and for matching a Street View photo's spot.
 `-Path "X,Y,Z;X,Y,Z;..." -Speed <cm/s>` moves it along a line instead, looking ahead, to
 bench running or driving; `python Scripts/street_path.py "Walmer Road" [--side 350 --z 170]`
 prints a street from the map data as one.
+`-Walker <character class> [-WalkerLook <actor class>]` walks a character down the `-Path`
+instead, with the camera over his shoulder; for Neil:
+
+```powershell
+$p = python Scripts\street_path.py "Renny Road" --side 360 --z 100
+.\Scripts\bench.ps1 -Map /Game/Maps/WalmerRoad -Path $p -Warmup 40 `
+  -Walker /Game/Blueprints/SandboxCharacter_CMC.SandboxCharacter_CMC_C `
+  -WalkerLook /Game/Characters/Neil/BP_Neil.BP_Neil_C
+```
+
+The character is the Game Animation Sample's (motion matching); `Python/make_neil.py` builds
+Neil's MetaHuman (`--rig --textures` the first time: those are Epic cloud services).
+The first run after new content compiles shaders for a minute or two, so warm up long.
 
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
 `Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),
