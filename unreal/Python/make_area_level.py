@@ -636,15 +636,92 @@ def make_night_glass():
 
 
 def light_windows(kit):
-    glass = make_night_glass()
+    """Windows get M_Window (what's behind them: curtains, nets, blinds); door glass stays plain
+    by day and gets M_glass_night's lit rooms at night."""
+    door_glass = make_night_glass() if NIGHT else None
+    window = instance("MI_window_night" if NIGHT else "MI_window", make_window_material(),
+                      {"Night": 1.0 if NIGHT else 0.0})
     n = 0
     for comp in kit.get_components_by_class(unreal.InstancedStaticMeshComponent):
         mesh = comp.get_editor_property("static_mesh")
-        if mesh and not mesh.get_name().startswith("Kit_car") and \
-                "glass" in [str(s) for s in comp.get_material_slot_names()]:
+        if not mesh or not mesh.get_name().startswith("Kit_pk_") or \
+                "glass" not in [str(s) for s in comp.get_material_slot_names()]:
+            continue
+        glass = door_glass if "_door_" in mesh.get_name() else window
+        if glass:
             comp.set_material_by_name("glass", glass)
             n += comp.get_instance_count()
-    log(f"{n} windows and doors with night glass")
+    log(f"{n} windows and doors with their glass")
+
+
+# What's behind each window, drawn on its glass (the glass is opaque: a mesh behind it wouldn't
+# show), from the kit part's local position (cm: x across, -55..55; z up from the hole's bottom,
+# 7..147) and a random per instance: nets, curtains open at the sides (some with nets between),
+# a roller blind part way down, vertical blinds, or a dark room. Seen through glass, so dimmed.
+# At night the lit ones (the same pick as M_glass_night) glow warm through the fabric.
+WINDOW_HLSL = """
+float x = abs(P.x) / 55.0;
+float z = P.z / 154.0;
+float t = frac(R * 91.7);
+float h = frac(R * 7.31);
+float h2 = frac(R * 13.7);
+float fold = 0.8 + 0.2 * sin(P.x * 0.9);
+float3 cloth = h < 0.2 ? float3(0.3, 0.04, 0.04) : h < 0.4 ? float3(0.07, 0.13, 0.07) :
+               h < 0.6 ? float3(0.42, 0.35, 0.25) : h < 0.8 ? float3(0.08, 0.1, 0.22) : float3(0.25, 0.25, 0.25);
+float3 net = float3(0.7, 0.7, 0.67) * (0.85 + 0.15 * sin(P.x * 1.6));
+float c = 0;
+float3 col = 0;
+if (t < 0.25) { c = 1; col = net; }
+else if (t < 0.5) {
+    if (x > 0.45 + 0.35 * h2) { c = 1; col = cloth * fold; }
+    else if (h2 > 0.5) { c = 0.85; col = net; }
+}
+else if (t < 0.65) { if (z > 1 - (0.15 + 0.7 * h2)) { c = 1; col = float3(0.6, 0.55, 0.45) * (h < 0.5 ? 1 : 0.55); } }
+else if (t < 0.75) { c = frac(P.x / 9 + 0.5) < 0.88 ? 1 : 0.3; col = float3(0.6, 0.6, 0.58); }
+float lit = Night * floor(R + Lit) * (2 * Glow * R);
+float3 glow = lit * float3(1, 0.55, 0.25) * lerp(float3(1, 1, 1), col * 1.4, c);
+return Out < 0.5 ? lerp(Base, col * Through, c) : glow;
+"""
+WINDOW_THROUGH = 0.4           # how much of what's behind shows through the glass by day
+
+
+def make_window_material():
+    path = f"{MATERIALS}/M_Window"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):      # its graph is made afresh each time
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Window", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+    pos = mel.create_material_expression(mat, unreal.MaterialExpressionLocalPosition, -900, 0)
+    rnd = mel.create_material_expression(mat, unreal.MaterialExpressionPerInstanceRandom, -900, 100)
+    night = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -900, 200)
+    night.set_editor_property("parameter_name", "Night")
+    base, rough = MATS["glass"]
+    consts = {"Lit": WINDOWS_LIT, "Glow": WINDOW_GLOW, "Through": WINDOW_THROUGH}
+    for i, prop in enumerate((unreal.MaterialProperty.MP_BASE_COLOR, unreal.MaterialProperty.MP_EMISSIVE_COLOR)):
+        code = custom(mat, WINDOW_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                      ("P", "R", "Night", "Base", "Lit", "Glow", "Through", "Out"), -400, 300 * i)
+        mel.connect_material_expressions(pos, "", code, "P")
+        mel.connect_material_expressions(rnd, "", code, "R")
+        mel.connect_material_expressions(night, "", code, "Night")
+        b = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -700, 300 + 300 * i)
+        b.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
+        mel.connect_material_expressions(b, "", code, "Base")
+        for j, (k, v) in enumerate(list(consts.items()) + [("Out", float(i))]):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 400 + 300 * i + 40 * j)
+            e.set_editor_property("r", v)
+            mel.connect_material_expressions(e, "", code, k)
+        mel.connect_material_property(code, "", prop)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, 700)
+    r.set_editor_property("r", rough)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
 
 
 def light_lamps(meshes, actors):
@@ -778,8 +855,7 @@ def main():
         wet_level(cells, wet)
     kit = spawn(unreal.StaticMeshActor, label="Kit")
     log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
-    if NIGHT:
-        light_windows(kit)
+    light_windows(kit)
     weather = spawn(unreal.Weather, label="Weather")
     weather.set_editor_property("wet", list(wet.values()))
     weather.set_editor_property("wetness", 1.0 if RAIN else 0.0)
