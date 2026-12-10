@@ -112,6 +112,28 @@ void UBenchSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		}
 	}
 
+	FString PathArg;
+	if (FParse::Value(FCommandLine::Get(), TEXT("BenchPath="), PathArg, false))
+	{
+		TArray<FString> Points;
+		PathArg.ParseIntoArray(Points, TEXT(";"));
+		for (const FString& Point : Points)
+		{
+			TArray<FString> Xyz;
+			Point.ParseIntoArray(Xyz, TEXT(","));
+			if (Xyz.Num() == 3)
+			{
+				Path.Add(FVector(FCString::Atod(*Xyz[0]), FCString::Atod(*Xyz[1]), FCString::Atod(*Xyz[2])));
+			}
+		}
+		FParse::Value(FCommandLine::Get(), TEXT("BenchSpeed="), Speed);
+		if (Path.Num() < 2)
+		{
+			UE_LOG(LogStrangeTime, Error, TEXT("Bench: -BenchPath wants X,Y,Z;X,Y,Z;..., got '%s'"), *PathArg);
+			Path.Reset();
+		}
+	}
+
 	UE_LOG(LogStrangeTime, Display, TEXT("Bench: %.0f s warmup, %.0f s recording, output to %s"),
 		WarmupSeconds, BenchSeconds, *OutDir);
 
@@ -167,14 +189,32 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 void UBenchSubsystem::ApplyView()
 {
 	// Every frame, so nothing can drift. With no pawn, the controller itself is the camera.
-	APlayerController* PC = View.Num() == 5 && GetGameInstance() ? GetGameInstance()->GetFirstLocalPlayerController() : nullptr;
+	APlayerController* PC = (View.Num() == 5 || Path.Num() >= 2) && GetGameInstance() ?
+		GetGameInstance()->GetFirstLocalPlayerController() : nullptr;
 	if (!PC)
 	{
 		return;
 	}
 	AActor* Camera = PC->GetPawnOrSpectator() ? static_cast<AActor*>(PC->GetPawnOrSpectator()) : PC;
-	Camera->SetActorLocation(FVector(View[0], View[1], View[2]));
-	PC->SetControlRotation(FRotator(View[3], View[4], 0.0));
+	if (Path.Num() >= 2)
+	{
+		// Along the path at Speed; it stops at the end, looking on.
+		double D = Speed * Elapsed;
+		int32 I = 0;
+		for (; I < Path.Num() - 2 && D > FVector::Dist(Path[I], Path[I + 1]); ++I)
+		{
+			D -= FVector::Dist(Path[I], Path[I + 1]);
+		}
+		const FVector Seg = Path[I + 1] - Path[I];
+		const double T = FMath::Clamp(D / FMath::Max(Seg.Size(), 1.0), 0.0, 1.0);
+		Camera->SetActorLocation(Path[I] + Seg * T);
+		PC->SetControlRotation(FRotator(-3.0, FMath::RadiansToDegrees(FMath::Atan2(Seg.Y, Seg.X)), 0.0));
+	}
+	else
+	{
+		Camera->SetActorLocation(FVector(View[0], View[1], View[2]));
+		PC->SetControlRotation(FRotator(View[3], View[4], 0.0));
+	}
 	if (!bViewLogged)
 	{
 		bViewLogged = true;
@@ -238,13 +278,13 @@ void UBenchSubsystem::WriteReport() const
 		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f,
 		VramUsed, VramBudget);
 
-	const FString Path = OutDir / TEXT("report.json");
-	if (FFileHelper::SaveStringToFile(Json, *Path))
+	const FString ReportPath = OutDir / TEXT("report.json");
+	if (FFileHelper::SaveStringToFile(Json, *ReportPath))
 	{
-		UE_LOG(LogStrangeTime, Display, TEXT("Bench: wrote %s"), *Path);
+		UE_LOG(LogStrangeTime, Display, TEXT("Bench: wrote %s"), *ReportPath);
 	}
 	else
 	{
-		UE_LOG(LogStrangeTime, Error, TEXT("Bench: couldn't write %s"), *Path);
+		UE_LOG(LogStrangeTime, Error, TEXT("Bench: couldn't write %s"), *ReportPath);
 	}
 }
