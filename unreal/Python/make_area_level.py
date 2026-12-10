@@ -295,6 +295,17 @@ def instance(name, parent, scalars={}, vectors={}):
     return mi
 
 
+def sync_code(path, hlsl):
+    """Load a material made earlier and bring its Custom node's HLSL up to date with the script's."""
+    mat = unreal.load_asset(path)
+    for e in unreal.MaterialEditingLibrary.get_material_expressions(mat):
+        if isinstance(e, unreal.MaterialExpressionCustom) and e.get_editor_property("code") != hlsl:
+            e.set_editor_property("code", hlsl)
+            unreal.MaterialEditingLibrary.recompile_material(mat)
+            unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
 def make_flat_surfaces():
     """M_Flat (a colour and a roughness, as parameters) and MI_<name> of it for WET_FLAT, which
     the meshes use over M_<name>, so the weather can blend them."""
@@ -315,10 +326,63 @@ def make_flat_surfaces():
         mat.set_editor_property("used_with_instanced_static_meshes", True)
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    brick = make_brick_material()
     for k in WET_FLAT:
         if k not in SURFACES:       # a real surface's MI_<name> is make_surfaces'
             colour, rough = MATS[k]
-            instance(f"MI_{k}", mat, {"Roughness": rough}, {"Colour": colour})
+            instance(f"MI_{k}", brick if k == "brick" else mat, {"Roughness": rough}, {"Colour": colour})
+
+
+# Brick until the Megascans one is in: stretcher bond at real size (215 x 65 mm bricks, 10 mm
+# joints; the walls' UVs are metres, v down), each brick's shade varied a little, some burnt
+# darker, and the mortar a dirty grey. Everything scales with "Colour", so rain darkens it.
+BRICK_HLSL = """
+float2 p = UV * float2(1 / 0.225, 1 / 0.075);
+float row = floor(p.y);
+p.x += frac(row * 0.5);
+float col = floor(p.x);
+float2 f = frac(p);
+float m = saturate(step(f.x, 0.044) + step(f.y, 0.133));
+float h1 = frac(sin(dot(float2(col, row), float2(12.9898, 78.233))) * 43758.5453);
+float h2 = frac(sin(dot(float2(col, row), float2(39.346, 11.135))) * 24634.6345);
+float3 b = Colour * (0.8 + 0.4 * h1) * (h2 > 0.88 ? float3(0.6, 0.62, 0.7) : float3(1, 1, 1));
+return float4(lerp(b, Colour * float3(1.7, 4.4, 6.3), m), m);
+"""
+
+
+def make_brick_material():
+    path = f"{MATERIALS}/M_BrickBond"    # not M_Brick: names ignore case, and M_brick is the flat one
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return sync_code(path, BRICK_HLSL)
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BrickBond", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -400, 0)
+    code.set_editor_property("code", BRICK_HLSL)
+    code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    ins = [unreal.CustomInput(), unreal.CustomInput()]
+    for i, n in zip(ins, ("UV", "Colour")):
+        i.set_editor_property("input_name", n)
+    code.set_editor_property("inputs", ins)
+    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -700, -50)
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -700, 50)
+    c.set_editor_property("parameter_name", "Colour")
+    mel.connect_material_expressions(uv, "", code, "UV")
+    mel.connect_material_expressions(c, "", code, "Colour")
+    rgb = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -200, 0)
+    for ch in "rgb":
+        rgb.set_editor_property(ch, True)
+    rgb.set_editor_property("a", False)
+    mel.connect_material_expressions(code, "", rgb, "")
+    mel.connect_material_property(rgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -200, 200)
+    r.set_editor_property("parameter_name", "Roughness")
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
 
 
 # Puddles (build_area.py lays them in the gutters): smooth value noise on the ground, 90 cm
@@ -342,7 +406,7 @@ def make_puddle_material():
     path = f"{MATERIALS}/M_Puddle"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        mat = unreal.load_asset(path)
+        mat = sync_code(path, PUDDLE_HLSL)
     else:
         mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Puddle", MATERIALS, unreal.Material,
                                                                       unreal.MaterialFactoryNew())
@@ -415,14 +479,8 @@ def make_rain_material():
     opacity times the "Rain" parameter."""
     path = f"{MATERIALS}/M_Rain"
     mel = unreal.MaterialEditingLibrary
-    if unreal.EditorAssetLibrary.does_asset_exist(path):      # keep its streaks up to date
-        mat = unreal.load_asset(path)
-        for e in mel.get_material_expressions(mat):
-            if isinstance(e, unreal.MaterialExpressionCustom) and e.get_editor_property("code") != RAIN_HLSL:
-                e.set_editor_property("code", RAIN_HLSL)
-                mel.recompile_material(mat)
-                unreal.EditorAssetLibrary.save_loaded_asset(mat)
-        return mat
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return sync_code(path, RAIN_HLSL)
     mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Rain", MATERIALS, unreal.Material,
                                                                   unreal.MaterialFactoryNew())
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
