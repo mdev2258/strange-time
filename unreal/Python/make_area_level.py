@@ -106,27 +106,57 @@ def make_materials():
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
 
 
+def cap_textures(mi):
+    """Megascans textures come at 8K: cap a Fab material instance's at MAX_TEXTURE."""
+    mel = unreal.MaterialEditingLibrary
+    for t in mel.get_texture_parameter_names(mi):
+        tex = mel.get_material_instance_texture_parameter_value(mi, t)
+        if tex and "/Fab/Megascans/" in tex.get_path_name() and tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
+            tex.set_editor_property("max_texture_size", MAX_TEXTURE)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+
+def flag_master(material):
+    """Flag the master material under an instance for Nanite and instancing (see make_materials)."""
+    m = material
+    while isinstance(m, unreal.MaterialInstance):
+        m = m.get_editor_property("parent")
+    if m and not (m.get_editor_property("used_with_nanite") and m.get_editor_property("used_with_instanced_static_meshes")):
+        m.set_editor_property("used_with_nanite", True)
+        m.set_editor_property("used_with_instanced_static_meshes", True)
+        unreal.MaterialEditingLibrary.recompile_material(m)
+        unreal.EditorAssetLibrary.save_loaded_asset(m)
+
+
+def flag_instance_meshes():
+    """The instances that name a mesh of their own (Megascans kerbs): flag their materials."""
+    with open(MESH_JSON) as f:
+        paths = {i["part"] for i in json.load(f)["instances"] if i["part"].startswith("/")}
+    for p in paths:
+        mesh = unreal.load_asset(p)
+        if mesh is None:
+            unreal.log_warning(f"make_area_level: no {p}")
+            continue
+        for sm in mesh.get_editor_property("static_materials"):
+            if sm.material_interface:
+                flag_master(sm.material_interface)
+                if isinstance(sm.material_interface, unreal.MaterialInstance):
+                    cap_textures(sm.material_interface)
+
 def make_surfaces():
     """MI_<name> for each of SURFACES: the Megascans instance, tiled to its real size (the area
     meshes' UVs are in metres). Flags the Megascans master for Nanite and instancing, and caps
     the textures at MAX_TEXTURE."""
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     mel = unreal.MaterialEditingLibrary
-    masters = set()
     for name, (src, metres, params) in SURFACES.items():
         parent = unreal.load_asset(src)
         if parent is None:
             unreal.log_warning(f"make_area_level: no {src}: {name} stays flat")
             continue
-        for t in mel.get_texture_parameter_names(parent):
-            tex = mel.get_material_instance_texture_parameter_value(parent, t)
-            if tex and "/Fab/Megascans/" in tex.get_path_name() and tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
-                tex.set_editor_property("max_texture_size", MAX_TEXTURE)
-                unreal.EditorAssetLibrary.save_loaded_asset(tex)
-        m = parent
-        while isinstance(m, unreal.MaterialInstance):
-            m = m.get_editor_property("parent")
-        masters.add(m)
+        cap_textures(parent)
+
+        flag_master(parent)
+
         path = f"{MATERIALS}/MI_{name}"
         mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
             tools.create_asset(f"MI_{name}", MATERIALS, unreal.MaterialInstanceConstant,
@@ -136,12 +166,7 @@ def make_surfaces():
             mel.set_material_instance_scalar_parameter_value(mi, k, v)
         mel.update_material_instance(mi)
         unreal.EditorAssetLibrary.save_loaded_asset(mi)
-    for m in masters:
-        if not (m.get_editor_property("used_with_nanite") and m.get_editor_property("used_with_instanced_static_meshes")):
-            m.set_editor_property("used_with_nanite", True)
-            m.set_editor_property("used_with_instanced_static_meshes", True)
-            mel.recompile_material(m)
-            unreal.EditorAssetLibrary.save_loaded_asset(m)
+
 
 def make_sky_material():
     """M_OvercastSky: unlit, marked as sky (so the real-time sky light captures it), horizon to
@@ -211,6 +236,7 @@ def main():
     make_materials()
     make_surfaces()
     sky_mat = make_sky_material()
+    flag_instance_meshes()
 
     # The level: emptied if it's there (deleting a map in use fails), else made.
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)

@@ -165,14 +165,17 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 	int32 Added = 0;
 	for (const TPair<FString, TArray<FTransform>>& Part : ByPart)
 	{
-		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(MeshFolder / (TEXT("Kit_") + Part.Key)));
+		// A part is Kit_<part> in MeshFolder, or, starting with /, a mesh of its own (e.g. a Megascans kerb).
+		const bool bPath = Part.Key.StartsWith(TEXT("/"));
+		const FString MeshPath = bPath ? Part.Key : MeshFolder / (TEXT("Kit_") + Part.Key);
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *MeshPath);
 		if (!Mesh)
 		{
-			UE_LOG(LogStrangeTime, Warning, TEXT("Area: no kit mesh Kit_%s in %s"), *Part.Key, *MeshFolder);
+			UE_LOG(LogStrangeTime, Warning, TEXT("Area: no kit mesh %s"), *MeshPath);
 			continue;
 		}
 		UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(Owner,
-			FName(*Part.Key), RF_Transactional);
+			FName(*FPaths::GetBaseFilename(MeshPath)), RF_Transactional);
 		Component->SetStaticMesh(Mesh);
 		Component->SetupAttachment(Owner->GetRootComponent());
 		Owner->AddInstanceComponent(Component);

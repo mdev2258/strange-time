@@ -131,7 +131,14 @@ def ccw_edges(poly):
                 yield a, b
 
 
-def build_ground(m, area, buildings_geom):
+# Megascans kerb stones (Fab "Street Curbs"): 104 cm long, 17 cm deep, 10 cm tall, origin at the
+# bottom centre. Laid along every road edge, a 1 cm lip above the pavement so they cover the flat kerb.
+KERBS = ["/Game/Fab/Megascans/3D/Street_Curbs_sepxW/Raw/sepxW_tier_0/StaticMeshes/sepxW_LOD0_TIER0_000",
+         "/Game/Fab/Megascans/3D/Street_Curbs_sepxW/Raw/sepxW_tier_0/StaticMeshes/sepxW_LOD0_TIER0_001"]
+KERB_L, KERB_HALF, KERB_TOP = 104.0, 8.7, 10.2
+
+
+def build_ground(m, area, buildings_geom, instances):
     """Roads at z = 0; everything else at pavement height, with kerbs between."""
     pave_h = area["pave_h_cm"]
     r = area["radius_m"] * 100.0
@@ -167,7 +174,19 @@ def build_ground(m, area, buildings_geom):
             if Point(a).distance(Point(0, 0)) > r + 2900.0:
                 continue      # the cut edge of the area, not a kerb
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)
+            m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)      # fills the gaps on curves
+            L = math.dist(a, b)
+            if L < 30.0:
+                continue
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            side = (u[1], -u[0])                                   # the pavement's side
+            k = max(1, round(L / KERB_L))
+            yaw = math.degrees(math.atan2(u[1], u[0]))
+            for i in range(k):
+                s, o = (i + 0.5) * L / k, KERB_HALF - 3.0         # face 3 cm proud of the flat kerb wall
+                xy = (a[0] + u[0] * s + side[0] * o, a[1] + u[1] * s + side[1] * o)
+                put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + 1.0 - KERB_TOP,
+                       yaw, L / k / KERB_L)
 
 
 # Facades: holes in the street walls, filled by the house kit's pockets (tools/kit/make_kit.py),
@@ -554,7 +573,7 @@ def build(area):
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
             build_house(m, b, chimneys, area["pave_h_cm"], instances)
-    build_ground(m, area, unary_union([p for p in houses if p.is_valid]))
+    build_ground(m, area, unary_union([p for p in houses if p.is_valid]), instances)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
@@ -579,7 +598,8 @@ def main():
           f"({os.path.getsize(path) // 1024} KB)")
     kit_path = os.path.join(ROOT, "unreal", "Saved", "Area", "kit.mesh.json")
     with open(kit_path, "w") as f:
-        json.dump(kit_meshes({i["part"] for i in out["instances"]}), f, separators=(",", ":"))
+        json.dump(kit_meshes({i["part"] for i in out["instances"] if not i["part"].startswith("/")}), f,
+                  separators=(",", ":"))
     print(f"{kit_path}: {os.path.getsize(kit_path) // 1024} KB")
 
 

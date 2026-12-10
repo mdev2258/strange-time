@@ -98,6 +98,7 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    the meshes' low-poly fallbacks (look for `missing usage flag` in the log).
    Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate),
    the meshes use an `MI_<name>` instance of it, tiled to its real size and its textures capped
-   at 2K; everything else is a flat `M_<name>` stand-in.
+   at 2K; everything else is a flat `M_<name>` stand-in. A kit part named with a full asset path
+  (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is.
 
 Nothing in the level is placed by hand: delete it and the script makes it again from the data.

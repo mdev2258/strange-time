@@ -103,6 +103,8 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Render, slate and asphalt from Fab, as `MI_<name>` instances tiled to real size (2K
         textures, not 8K). 8.5 ms GPU, 2.8 GB of the 5.2 GB VRAM budget, which the bench now
         reports (`unreal/Perf/m2-megascans.json`).
+  - [x] Kerbs: Megascans kerb stones (two variants) laid along every road edge, 12,894 of
+        them. 9.1 ms GPU, +0.55 ms (`unreal/Perf/m2-kerbs.json`).
   - [ ] Brick and pavement slabs: waiting on the assets.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,

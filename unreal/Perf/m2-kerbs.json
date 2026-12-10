@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad overcast, plus Megascans kerb stones (Fab Street Curbs, two variants) along every road edge: 12,894 Nanite instances, a 1 cm lip and 3 cm proud of the flat kerb wall. Project default quality, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 102.6,
+  "low_1pct_fps": 85.7,
+  "gpu_ms": {"avg": 9.09, "p50": 8.85, "p99": 10.25},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2764, "budget": 5187},
+  "before_ms": {"m2_overcast": 8.54}
+}
