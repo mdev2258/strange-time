@@ -119,7 +119,11 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
         (`unreal/Perf/m2-overcast.json`).
   - [x] Street lamps: the data's 87, built like the Godot game's (steel column, arm, flat LED
-        head with a lens for night). 9.4 ms GPU (`unreal/Perf/m2-lamps.json`). Not lit yet.
+        head with a lens for night). 9.4 ms GPU (`unreal/Perf/m2-lamps.json`).
+  - [x] Night: `make_area.ps1` also builds `WalmerRoadNight` from the same meshes: a murky
+        town-glow sky, the lamps lit (spot lights, 4000 K, no shadows), a third of the
+        windows lit, exposure pinned. 9.0 ms GPU at a lamp (`unreal/Perf/m2-night.json`).
+        Also fixed the sky material, which tinted the sky by compass direction.
 - [ ] Parked unbranded cars from Fab.
   - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,

@@ -9,6 +9,7 @@ again from the JSON. The lighting is the bench level's, less the volumetric clou
 Axes: X east, Y south, Z up, centimetres.
 """
 import json
+import math
 import os
 import sys
 
@@ -83,6 +84,21 @@ SKY_ZENITH = (0.48, 0.52, 0.58)
 SKY_BRIGHTNESS = 3.0
 SUN_LUX = 1.5
 SUN_ANGLE = 12.0               # degrees across: shadows as soft as under thin cloud
+
+# Night (--night makes /Game/Maps/<Area>Night from the same meshes): a dark sky with the town's
+# sodium glow low down, a faint moon, and the street lamps lit: LED heads, 4000 K.
+NIGHT = "--night" in ARGS
+if NIGHT:
+    MAP_NAME += "Night"
+    MAP += "Night"
+    SKY_HORIZON, SKY_ZENITH, SKY_BRIGHTNESS = (0.5, 0.33, 0.2), (0.06, 0.06, 0.07), 1.5
+    SUN_LUX, SUN_ANGLE, SUN_ELEVATION = 0.03, 1.0, 35.0
+LAMP_LUMENS = 4000.0
+LAMP_KELVIN = 4000.0
+LAMP_GLOW = 60.0               # the lens's emissive, against night exposure
+WINDOWS_LIT = 0.35             # share of windows lit at night
+WINDOW_GLOW = 3.0              # their emissive (warm, behind curtains)
+NIGHT_EV = 3.0                 # night exposure, EV100: a lamp-lit street, exposed like a photo
 
 def log(msg):
     unreal.log(f"make_area_level: {msg}")
@@ -182,6 +198,11 @@ def make_sky_material():
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     mel = unreal.MaterialEditingLibrary
     path = f"{MATERIALS}/M_OvercastSky"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        # Made before the mask was fixed (it passed x and y too, tinting the sky by direction).
+        if any(isinstance(e, unreal.MaterialExpressionComponentMask) and e.get_editor_property("r")
+               for e in mel.get_material_expressions(unreal.load_asset(path))):
+            unreal.EditorAssetLibrary.delete_asset(path)
     if not unreal.EditorAssetLibrary.does_asset_exist(path):
         mat = tools.create_asset("M_OvercastSky", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
         mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -189,6 +210,8 @@ def make_sky_material():
         mat.set_editor_property("is_sky", True)
         cam = mel.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -900, 0)
         up = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -750, 0)
+        for ch in "rga":
+            up.set_editor_property(ch, False)
         up.set_editor_property("b", True)
         mel.connect_material_expressions(cam, "", up, "")
         neg = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, 0)
@@ -213,9 +236,10 @@ def make_sky_material():
         mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
-    mpath = f"{MATERIALS}/MI_OvercastSky"
+    name = "MI_NightSky" if NIGHT else "MI_OvercastSky"
+    mpath = f"{MATERIALS}/{name}"
     mi = unreal.load_asset(mpath) if unreal.EditorAssetLibrary.does_asset_exist(mpath) else \
-        tools.create_asset("MI_OvercastSky", MATERIALS, unreal.MaterialInstanceConstant,
+        tools.create_asset(name, MATERIALS, unreal.MaterialInstanceConstant,
                            unreal.MaterialInstanceConstantFactoryNew())
     mel.set_material_instance_parent(mi, unreal.load_asset(path))
     mel.set_material_instance_vector_parameter_value(mi, "Horizon", unreal.LinearColor(*SKY_HORIZON, 1.0))
@@ -224,6 +248,122 @@ def make_sky_material():
     mel.update_material_instance(mi)
     unreal.EditorAssetLibrary.save_loaded_asset(mi)
     return mi
+
+def make_glow_material():
+    """M_lamp_glow_on: the lamp lens, lit (the night level swaps it in for M_lamp_glow)."""
+    path = f"{MATERIALS}/M_lamp_glow_on"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_lamp_glow_on", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 0)
+    c.set_editor_property("constant", unreal.LinearColor(1.0, 0.9, 0.78, 1.0))
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 0)
+    k.set_editor_property("const_b", LAMP_GLOW)
+    mel.connect_material_expressions(c, "", k, "A")
+    mel.connect_material_property(k, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def make_night_glass():
+    """M_glass_night: the kit's glass with a third of the windows lit behind the curtains, warm
+    and a bit uneven (picked per instance, so the same window stays lit)."""
+    path = f"{MATERIALS}/M_glass_night"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_glass_night", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    base, rough = MATS["glass"]
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, -200)
+    c.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, -100)
+    r.set_editor_property("r", rough)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    rnd = mel.create_material_expression(mat, unreal.MaterialExpressionPerInstanceRandom, -700, 100)
+    add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -550, 100)
+    add.set_editor_property("const_b", WINDOWS_LIT)
+    mel.connect_material_expressions(rnd, "", add, "A")
+    lit = mel.create_material_expression(mat, unreal.MaterialExpressionFloor, -400, 100)   # 1 for the lit ones
+    mel.connect_material_expressions(add, "", lit, "")
+    warm = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, 250)
+    warm.set_editor_property("constant", unreal.LinearColor(1.0, 0.55, 0.25, 1.0))
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -250, 100)
+    mel.connect_material_expressions(lit, "", k, "A")
+    mel.connect_material_expressions(warm, "", k, "B")
+    # Brightness 1.3..2x WINDOW_GLOW by the same random, so the lit ones differ.
+    var = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -250, 250)
+    var.set_editor_property("const_b", 2.0 * WINDOW_GLOW)
+    mel.connect_material_expressions(rnd, "", var, "A")
+    out = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 150)
+    mel.connect_material_expressions(k, "", out, "A")
+    mel.connect_material_expressions(var, "", out, "B")
+    mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def light_windows(kit):
+    glass = make_night_glass()
+    n = 0
+    for comp in kit.get_components_by_class(unreal.InstancedStaticMeshComponent):
+        mesh = comp.get_editor_property("static_mesh")
+        if mesh and not mesh.get_name().startswith("Kit_car") and \
+                "glass" in [str(s) for s in comp.get_material_slot_names()]:
+            comp.set_material_by_name("glass", glass)
+            n += comp.get_instance_count()
+    log(f"{n} windows and doors with night glass")
+
+
+def light_lamps(meshes, actors):
+    """A spot light under each lamp head (pointing down, no shadows: 87 shadowed lights would
+    cost more than the street), and the lenses lit."""
+    with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
+        lamps = json.load(f)["lamps"]
+    for i, l in enumerate(lamps):
+        x, y, z = l["pos"]
+        a = math.radians(l["yaw"])
+        light = spawn(unreal.SpotLight, (x + 90.0 * math.cos(a), y + 90.0 * math.sin(a), z + 505.0), (-90.0, 0.0, 0.0),
+                      f"Lamp_{i}")
+        c = light.get_component_by_class(unreal.SpotLightComponent)
+        c.set_mobility(unreal.ComponentMobility.MOVABLE)
+        c.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+        c.set_editor_property("intensity", LAMP_LUMENS)
+        c.set_editor_property("use_temperature", True)
+        c.set_editor_property("temperature", LAMP_KELVIN)
+        c.set_editor_property("outer_cone_angle", 80.0)
+        c.set_editor_property("inner_cone_angle", 55.0)
+        c.set_editor_property("attenuation_radius", 2200.0)
+        c.set_editor_property("source_radius", 20.0)
+        c.set_editor_property("cast_shadows", False)
+    # Exposure pinned (auto exposure would lift the night into a green dusk): manual, with no
+    # physical camera, so the compensation is the exposure in stops off EV100 0.
+    ppv = spawn(unreal.PostProcessVolume, label="NightExposure")
+    ppv.set_editor_property("unbound", True)
+    s = ppv.get_editor_property("settings")
+    s.set_editor_property("override_auto_exposure_method", True)
+    s.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL)
+    s.set_editor_property("override_auto_exposure_apply_physical_camera_exposure", True)
+    s.set_editor_property("auto_exposure_apply_physical_camera_exposure", False)
+    s.set_editor_property("override_auto_exposure_bias", True)
+    s.set_editor_property("auto_exposure_bias", -NIGHT_EV)
+    ppv.set_editor_property("settings", s)
+    glow = make_glow_material()
+    for actor in actors:
+        comp = actor.static_mesh_component
+        if "lamp_glow" in [str(n) for n in comp.get_material_slot_names()]:
+            comp.set_material_by_name("lamp_glow", glow)
+    log(f"{len(lamps)} lamps lit")
+
 
 def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
     """Spawn an actor at loc (cm) with rot (pitch, yaw, roll in degrees)."""
@@ -258,21 +398,24 @@ def main():
         unreal.log_error(f"make_area_level: couldn't create {MAP}")
         return
 
-    # The meshes: always rebuilt, so they match the data.
-    if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
-        unreal.EditorAssetLibrary.delete_directory(MESHES)
-    meshes = unreal.AreaMeshLibrary.build_area_meshes(MESH_JSON, MESHES, MATERIALS)
+    # The meshes: always rebuilt, so they match the data (the night level reuses the day's).
+    if NIGHT:
+        meshes = [unreal.load_asset(p) for p in unreal.EditorAssetLibrary.list_assets(MESHES, recursive=False)]
+    else:
+        if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
+            unreal.EditorAssetLibrary.delete_directory(MESHES)
+        meshes = unreal.AreaMeshLibrary.build_area_meshes(MESH_JSON, MESHES, MATERIALS)
+        for m in meshes:
+            unreal.EditorAssetLibrary.save_loaded_asset(m)
     if not meshes:
         unreal.log_error("make_area_level: no meshes built")
         return
-    for m in meshes:
-        unreal.EditorAssetLibrary.save_loaded_asset(m)
     log(f"{len(meshes)} meshes in {MESHES}")
 
     # The house kit's parts, rebuilt the same way.
-    if unreal.EditorAssetLibrary.does_directory_exist(KIT):
+    if not NIGHT and unreal.EditorAssetLibrary.does_directory_exist(KIT):
         unreal.EditorAssetLibrary.delete_directory(KIT)
-    for m in unreal.AreaMeshLibrary.build_area_meshes(KIT_JSON, KIT, MATERIALS):
+    for m in [] if NIGHT else unreal.AreaMeshLibrary.build_area_meshes(KIT_JSON, KIT, MATERIALS):
         unreal.EditorAssetLibrary.save_loaded_asset(m)
 
     # Overcast: the sky dome lights the scene through the sky light; the sun only adds a little
@@ -298,11 +441,17 @@ def main():
     fog_c = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     fog_c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*(c * SKY_BRIGHTNESS * 0.3 for c in SKY_HORIZON), 1.0))
     fog_c.set_editor_property("fog_density", 0.03)
+    cells = []
     for m in meshes:
         actor = spawn(unreal.StaticMeshActor, label=m.get_name())
         actor.static_mesh_component.set_static_mesh(m)
+        cells.append(actor)
+    if NIGHT:
+        light_lamps(meshes, cells)
     kit = spawn(unreal.StaticMeshActor, label="Kit")
     log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
+    if NIGHT:
+        light_windows(kit)
 
     spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView")
 

@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoadNight: the day level's meshes under a dark overcast sky with the town's sodium glow, a 0.03 lux moon, 87 lamp spot lights (4000 lm, 4000 K, unshadowed), lit lamp lenses, 35% of windows lit (per-instance random), exposure pinned at EV100 3. Measured at a lamp (view -12886,6931,250 yaw 72.9); at the PlayerStart, away from lamps, 9.50 ms. Day after the sky-mask fix: 9.40 ms",
+  "map": "WalmerRoadNight",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 103.1,
+  "low_1pct_fps": 82.4,
+  "gpu_ms": {"avg": 8.96, "p50": 8.71, "p99": 10.20},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2798, "budget": 5187},
+  "before_ms": {"m2_lamps_day": 9.42}
+}
