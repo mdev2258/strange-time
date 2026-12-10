@@ -111,10 +111,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         reports (`unreal/Perf/m2-megascans.json`).
   - [x] Kerbs: Megascans kerb stones (two variants) laid along every road edge, 12,894 of
         them. 9.1 ms GPU, +0.55 ms (`unreal/Perf/m2-kerbs.json`).
-  - [ ] Brick and pavement slabs: waiting on the assets.
-  - [x] Brick in the meantime, drawn by the material (`M_BrickBond`): stretcher bond at real
-        size, mortar, each brick's shade varied and some burnt darker; it wets like the rest.
-        No cost: 9.1 ms GPU (`unreal/Perf/m2-brick.json`).
+  - [x] Brick: Megascans Brick Wall Worn (`M_BrickScan`), laid from world position at UK course
+        height so the kit's parts get it and courses line up house to house; it wets like the rest.
+        (Before it, `M_BrickBond` drew the bond procedurally: 9.1 ms, `unreal/Perf/m2-brick.json`.)
+  - [ ] Pavement slabs: waiting on the asset.
 - [x] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
   - [x] Lines and ironwork from the road data: double yellows round every junction (following
         the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole

@@ -104,7 +104,7 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    `/Game/Area/Kit`, then builds the level round them, the kit parts as instances. Its
    materials must be flagged for Nanite and instancing: without that the game quietly draws
    the meshes' low-poly fallbacks (look for `missing usage flag` in the log).
-   Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate),
+   Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate; brick is `M_BrickScan`, world-projected),
    the meshes use an `MI_<name>` instance of it, tiled to its real size and its textures capped
    at 2K; everything else is a flat `M_<name>` stand-in. A kit part named with a full asset path
    (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is; a
