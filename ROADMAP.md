@@ -100,6 +100,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         the kit's sill bands, corner posts and lead-roofed caps; front doors in six paints.
         8.4 ms GPU (`unreal/Perf/m2-bays.json`).
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
+  - [x] Render, slate and asphalt from Fab, as `MI_<name>` instances tiled to real size (2K
+        textures, not 8K). 8.5 ms GPU, 2.8 GB of the 5.2 GB VRAM budget, which the bench now
+        reports (`unreal/Perf/m2-megascans.json`).
+  - [ ] Brick and pavement slabs: waiting on the assets.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
@@ -121,8 +125,8 @@ rain. If it's well under 60 here, fix it now; it only gets worse with the whole 
   from 1400x788 with TSR at High (2.6 ms); DLSS would likely halve that if the budget gets tight.
 - Lumen in software mode, or 5.8's lighter mode. No hardware ray tracing.
 - Overcast skies as the default (cheaper than volumetric clouds, and more like Pompey anyway).
-- Video memory is the tight one with Megascans, Nanite and MetaHumans: add VRAM use to the bench
-  report and watch it every time something goes in.
+- Video memory is the tight one with Megascans, Nanite and MetaHumans: the bench reports it
+  (`vram_mb`); watch it every time something goes in.
 
 **If it fails:** unfreeze Godot and bring the lessons back. Megascans textures, the better kit
 and the lighting work all carry over. No sunk-cost spiral.

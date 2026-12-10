@@ -64,7 +64,8 @@ build may need a fix or two. That's the first job for Claude Code on the PC.
 
 `report.json` has the average fps, the 1% low (the fps of the slowest 1% of frames, which is
 what stutter feels like), frame and GPU times (avg / p50 / p99) and the share of frames that
-made 60. The GPU time is what Lumen and Nanite cost; if the frame time is much higher than the
+made 60, and `vram_mb`: the game's video memory use against Windows' budget for it (on the
+2060 that budget is about 5.2 GB, and it's the first thing Megascans will run out of). The GPU time is what Lumen and Nanite cost; if the frame time is much higher than the
 GPU time, the CPU is the bottleneck. Every milestone's perf check is this script.
 
 It also writes `gpu.txt`: one frame's GPU time per render pass (Unreal's `ProfileGPU`, boiled
@@ -95,5 +96,8 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    `/Game/Area/Kit`, then builds the level round them, the kit parts as instances. Its
    materials must be flagged for Nanite and instancing: without that the game quietly draws
    the meshes' low-poly fallbacks (look for `missing usage flag` in the log).
+   Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate),
+   the meshes use an `MI_<name>` instance of it, tiled to its real size and its textures capped
+   at 2K; everything else is a flat `M_<name>` stand-in.
 
 Nothing in the level is placed by hand: delete it and the script makes it again from the data.
