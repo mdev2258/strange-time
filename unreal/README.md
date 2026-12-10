@@ -88,6 +88,8 @@ with the Street View link for the same spot and heading in `Bench\gate\spots.txt
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
 flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](Data/README.md).
+It takes one-way streets and speed limits from `../data/ue/road_tags.json`, which
+`python3 ../tools/ue/fetch_road_tags.py` refreshes from OpenStreetMap (they aren't in `pompey.json`).
 
 `.\Scripts\make_area.ps1 -Area walmer_road` turns that into the levels `/Game/Maps/WalmerRoad` and `WalmerRoadNight` (same meshes, lamps and windows lit) and `WalmerRoadNightRain` (wet):
 

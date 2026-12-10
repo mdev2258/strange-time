@@ -39,7 +39,9 @@ centre is the origin; `offset_m` is where that is on the island in the game's me
   }],
 
   "roads":        [{"type": "residential", "name": "Walmer Road", "width_cm": 600,
-                    "points": [[x, y], ...]}],
+                    "points": [[x, y], ...],
+                    "oneway": 1, "mph": 20}],   // if OSM says (data/ue/road_tags.json): 1 one-way
+                                                // along the points, -1 against; the speed limit
   "lamps":        [{"pos": [x, y, z], "yaw": 90.0, "seafront": false}],   // yaw: the way the head reaches
   "parked":       [{"pos": [x, y, z], "yaw": 0.0, "variant": 3, "model": "van"}],
   "trees":        [{"pos": [x, y, z], "scale": 1.1}],
