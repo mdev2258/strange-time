@@ -159,7 +159,6 @@ void USkyCycle::Start(UWorld& InWorld)
 	S.bOverride_AutoExposureMethod = S.bOverride_AutoExposureBias = true;
 	S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true;
 	S.AutoExposureMethod = AEM_Histogram;
-	S.AutoExposureBias = FPostProcessSettings().AutoExposureBias;
 
 	bRunning = true;
 	Apply();
@@ -327,21 +326,25 @@ void USkyCycle::Apply()
 		C->SetFogInscatteringColor(Hor * 0.3f);
 	}
 
-	// Exposure: free by day, closing in on the night's as the light goes.
+	// Exposure: free by day. Through twilight the bias takes up to two stops off what auto exposure
+	// would make of it (else dusk looks like noon), and as it gets properly dark the limits close
+	// in on the night level's exposure.
 	if (APostProcessVolume* P = Exposure.Get())
 	{
 		static const IConsoleVariable* Ext = IConsoleManager::Get().FindConsoleVariable(
 			TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
 		const bool bEV = Ext && Ext->GetInt() == 1;          // limits in EV100, else as white-point luminance
 		static const FPostProcessSettings Free;
+		const float Bias = Free.AutoExposureBias - 2.f * Smooth(2.f, -6.f, Elev);
 		// The night level's manual exposure (-NightEV, no camera) is a histogram white point of
-		// 2^(NightEV + bias): the bias is still applied on top. Lerped in stops.
-		const float NightLog = NightEV + Free.AutoExposureBias;
-		const float N = Smooth(-2.f, -10.f, Elev);          // through civil twilight the eye still adapts
+		// 2^(NightEV + bias), the bias being applied on top. Lerped in stops.
+		const float NightLog = NightEV + Bias;
+		const float N = Smooth(-2.f, -10.f, Elev);
 		auto Close = [&](float Limit)
 		{
 			return bEV ? FMath::Lerp(Limit, NightLog, N) : FMath::Exp2(FMath::Lerp(FMath::Log2(Limit), NightLog, N));
 		};
+		P->Settings.AutoExposureBias = Bias;
 		P->Settings.AutoExposureMinBrightness = Close(Free.AutoExposureMinBrightness);
 		P->Settings.AutoExposureMaxBrightness = Close(Free.AutoExposureMaxBrightness);
 	}
