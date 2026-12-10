@@ -478,13 +478,28 @@ CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "T
             "Indicator": "indicator", "Tyre": "tyre"}         # the rest (trim, arches, interior): black
 
 
+# Fab's unbranded cars, used for every car but the vans: key -> (mesh, paint slot, lift (cm),
+# share). Their paint is our M_carpaint_<variant>, put in the paint slot (AreaMeshLibrary's
+# "<mesh>__<slot>=<material>"): theirs has a flake texture that turns every colour near black.
+# The coupe is a sporty one for Fratton, so it's rare.
+FAB_CARS = {"sedan": ("/Game/Fab/Generic_Sedan_Car/generic_sedan_car/StaticMeshes/generic_sedan_car",
+                      "Car_Paint_-_All_Colors", 1.2, 0.85),
+            "coupe": ("/Game/Fab/Generic_Sport_Coupé_Car/generic_sport_coupe_car/StaticMeshes/generic_sport_coupe_car",
+                      "car-body", 0.0, 0.15)}
+
+
 def parked_cars(area, instances):
     total = sum(w for _, w in CAR_WEIGHTS)
     for c in area["parked"]:
         x, y = c["pos"][:2]
         model = c.get("model") or pick([(n, w / total) for n, w in CAR_WEIGHTS], "car", round(x), round(y))
         # The models face +Y; the data's yaw is the way the car faces.
-        put_at(instances, f"car_{model}__{c['variant'] % 8}", (x, y), 0.0, c["yaw"] - 90.0)
+        if model == "van":
+            put_at(instances, f"car_van__{c['variant'] % 8}", (x, y), 0.0, c["yaw"] - 90.0)
+            continue
+        key = pick([(k, v[3]) for k, v in FAB_CARS.items()], "fabcar", round(x), round(y))
+        mesh, slot, dz, _ = FAB_CARS[key]
+        put_at(instances, f"{mesh}__{slot}=M_carpaint_{c['variant'] % 8}", (x, y), dz, c["yaw"] - 90.0)
 
 
 def read_glb(path, world=False):

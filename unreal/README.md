@@ -107,7 +107,10 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate),
    the meshes use an `MI_<name>` instance of it, tiled to its real size and its textures capped
    at 2K; everything else is a flat `M_<name>` stand-in. A kit part named with a full asset path
-   (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is.
+   (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is; a
+   `__<slot>=<material>` suffix swaps one of its slots (the Fab cars get our paints that way),
+   and the script switches Nanite on for such meshes and copies any engine-side master
+   material into `/Game/Fab/Materials` with the flags it needs.
    Surfaces that get wet have an `MI_<name>_wet` child (the flat ones are `MI_<name>` of
    `M_Flat` so they can blend); each level's Weather actor blends between the two.
 

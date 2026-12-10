@@ -144,8 +144,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Puddles: ovals in the gutters (more at the gullies, where water runs), from the road
         data. Their material shows them only as the street gets wet, growing from ragged
         middles. No measurable cost: 9.6 ms GPU raining at a lamp (`unreal/Perf/m2-rain.json`).
-- [ ] Parked unbranded cars from Fab.
-  - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
+- [x] Parked unbranded cars from Fab: a generic saloon (85%) and coupé (15%) in our eight
+      paints; vans stay ours. Nanite, anisotropy off, out of Lumen's indirect: 9.9 ms GPU at
+      Renny Road, +1.0 (`unreal/Perf/m2-fab-cars.json`).
+  - [x] Stand-ins before that: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,
         +0.3 (`unreal/Perf/m2-cars.json`).
 - [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows

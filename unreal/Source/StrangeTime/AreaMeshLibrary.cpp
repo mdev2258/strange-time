@@ -165,9 +165,18 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 	int32 Added = 0;
 	for (const TPair<FString, TArray<FTransform>>& Part : ByPart)
 	{
-		// A part is Kit_<part> in MeshFolder, or, starting with /, a mesh of its own (e.g. a Megascans kerb).
+		// A part is Kit_<part> in MeshFolder, or, starting with /, a mesh of its own (e.g. a Megascans kerb),
+		// which can end __<slot>=<material> to put a material from MeshFolder's sibling Materials in a slot
+		// (a Fab car's paint).
 		const bool bPath = Part.Key.StartsWith(TEXT("/"));
-		const FString MeshPath = bPath ? Part.Key : MeshFolder / (TEXT("Kit_") + Part.Key);
+		FString MeshPath = bPath ? Part.Key : MeshFolder / (TEXT("Kit_") + Part.Key);
+		FString Slot, MaterialName;
+		if (bPath && MeshPath.Contains(TEXT("=")))
+		{
+			FString Override;
+			MeshPath.Split(TEXT("__"), &MeshPath, &Override, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+			Override.Split(TEXT("="), &Slot, &MaterialName);
+		}
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *MeshPath);
 		if (!Mesh)
 		{
@@ -175,8 +184,25 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 			continue;
 		}
 		UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(Owner,
-			FName(*FPaths::GetBaseFilename(MeshPath)), RF_Transactional);
+			MakeUniqueObjectName(Owner, UInstancedStaticMeshComponent::StaticClass(),
+				FName(*(FPaths::GetBaseFilename(MeshPath) + (MaterialName.IsEmpty() ? TEXT("") : TEXT("_") + MaterialName)))),
+			RF_Transactional);
 		Component->SetStaticMesh(Mesh);
+		if (!MaterialName.IsEmpty())
+		{
+			// A Fab car: hundreds of them, each many materials, would keep Lumen capturing their cards
+			// (a millisecond a frame); they're lit the same without adding to the bounce.
+			Component->bAffectDynamicIndirectLighting = false;
+			const FString MaterialPath = FPaths::GetPath(MeshFolder) / TEXT("Materials") / MaterialName;
+			if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, *MaterialPath))
+			{
+				Component->SetMaterialByName(FName(*Slot), Material);
+			}
+			else
+			{
+				UE_LOG(LogStrangeTime, Warning, TEXT("Area: no material %s"), *MaterialPath);
+			}
+		}
 		Component->SetupAttachment(Owner->GetRootComponent());
 		Owner->AddInstanceComponent(Component);
 		Component->RegisterComponent();
