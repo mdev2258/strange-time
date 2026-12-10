@@ -356,8 +356,26 @@ def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, in
     for corner, side in ((fa, -1.0), (fb, 1.0)):
         put_at(instances, "bay_post_L0", corner, pave_h, yaw - side * 30.0, 1.0, (top - 30.0 - pave_h) / 100.0)
 
-def read_glb(path):
-    """The meshes in a .glb: {node name: [(material, positions, normals, uvs, indices)]}."""
+
+# Parked cars: our own unbranded models (tools/cars), picked by the Godot game's weights, in its
+# eight paints (make_area_level.py's CAR_PAINT). Their materials, onto the area's.
+CAR_WEIGHTS = [("supermini", 4), ("hatch", 5), ("saloon", 3), ("estate", 3), ("suv", 3), ("van", 2)]
+CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "TailLamp": "taillamp",
+            "Indicator": "indicator", "Tyre": "tyre"}         # the rest (trim, arches, interior): black
+
+
+def parked_cars(area, instances):
+    total = sum(w for _, w in CAR_WEIGHTS)
+    for c in area["parked"]:
+        x, y = c["pos"][:2]
+        model = c.get("model") or pick([(n, w / total) for n, w in CAR_WEIGHTS], "car", round(x), round(y))
+        # The models face +Y; the data's yaw is the way the car faces.
+        put_at(instances, f"car_{model}__{c['variant'] % 8}", (x, y), 0.0, c["yaw"] - 90.0)
+
+
+def read_glb(path, world=False):
+    """The meshes in a .glb: {node name: [(material, positions, normals, uvs, indices)]}. With
+    world, positions are moved by their node's translation (the cars; the kit's are all at 0)."""
     with open(path, "rb") as f:
         d = f.read()
     jlen = struct.unpack_from("<I", d, 12)[0]
@@ -380,7 +398,11 @@ def read_glb(path):
         prims = []
         for pr in g["meshes"][node["mesh"]]["primitives"]:
             at = pr["attributes"]
-            prims.append((g["materials"][pr["material"]]["name"], acc(at["POSITION"]), acc(at["NORMAL"]),
+            pos = acc(at["POSITION"])
+            if world and "translation" in node:      # ponytail: translation only, which is all the cars use
+                tx, ty, tz = node["translation"]
+                pos = [(x + tx, y + ty, z + tz) for x, y, z in pos]
+            prims.append((g["materials"][pr["material"]]["name"], pos, acc(at["NORMAL"]),
                           acc(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None, [i[0] for i in acc(pr["indices"])]))
         out[node["name"]] = prims
     return out
@@ -397,7 +419,14 @@ def kit_meshes(parts):
     for part in sorted(parts):
         secs = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "idx": []})
         name, wall, paint = (part.split("__") + ["", ""])[:3]
-        for mat, pos, nrm, uv, idx in glb[name]:
+        if name.startswith("car_"):          # car_<model>__<paint>: every node of the model, merged
+            glb_car = read_glb(os.path.join(ROOT, "assets", "cars", "gen", name[4:] + ".glb"), True)
+            prims = [("carpaint_" + wall if m == "Paint" else CAR_MATS.get(m, "iron"), *rest)
+                     for v in glb_car.values() for m, *rest in v]
+            wall = ""
+        else:
+            prims = glb[name]
+        for mat, pos, nrm, uv, idx in prims:
             s = secs[wall if wall and mat == "reveal" else ("paint_" + paint if paint and mat == "paint" else mat)]
             base = len(s["pos"]) // 3
             for k, (x, y, z) in enumerate(pos):
@@ -661,6 +690,7 @@ def build(area):
             build_house(m, b, chimneys, area["pave_h_cm"], instances)
     build_ground(m, area, unary_union([p for p in houses if p.is_valid]), instances)
     garden_walls(area, instances)
+    parked_cars(area, instances)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",

@@ -119,6 +119,9 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
         (`unreal/Perf/m2-overcast.json`).
 - [ ] Parked unbranded cars from Fab.
+  - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
+        (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,
+        +0.3 (`unreal/Perf/m2-cars.json`).
 - [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
       whether people sit right in the scene).
 
