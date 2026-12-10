@@ -22,6 +22,8 @@ MESHES = f"/Game/Area/{AREA}"
 MATERIALS = "/Game/Area/Materials"
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 MESH_JSON = os.path.join(PROJECT, "Saved", "Area", f"{AREA}.mesh.json")
+KIT = "/Game/Area/Kit"
+KIT_JSON = os.path.join(PROJECT, "Saved", "Area", "kit.mesh.json")
 SUN_ELEVATION = 16.0           # degrees, Portsmouth at noon in late December
 
 # Flat stand-ins until the Megascans materials go in: linear base colour, roughness.
@@ -36,6 +38,17 @@ MATS = {
     "kerb": ((0.3, 0.29, 0.27), 0.8),
     "yard": ((0.13, 0.12, 0.1), 0.9),
 }
+# The house kit's materials (tools/kit/make_kit.py's preview colours, which are sRGB).
+KIT_SRGB = {
+    "stone": (0.78, 0.76, 0.70), "paint": (0.42, 0.06, 0.06), "white": (0.85, 0.85, 0.82),
+    "iron": (0.04, 0.04, 0.045), "lead": (0.27, 0.29, 0.3), "tile": (0.45, 0.2, 0.13),
+    "rubbed": (0.62, 0.28, 0.17), "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56),
+    "plastic": (0.85, 0.85, 0.83), "alu": (0.7, 0.72, 0.74), "mortar": (0.55, 0.54, 0.5),
+    "reveal": (0.5, 0.25, 0.18), "frame": (0.86, 0.85, 0.8), "upvc": (0.88, 0.88, 0.86),
+    "brass": (0.62, 0.47, 0.2), "wood": (0.35, 0.24, 0.15),
+}
+MATS.update({k: (tuple(c ** 2.2 for c in v), 0.6) for k, v in KIT_SRGB.items()})
+MATS["glass"] = ((0.005, 0.006, 0.008), 0.05)
 
 
 def log(msg):
@@ -48,17 +61,24 @@ def make_materials():
     for name, (colour, rough) in MATS.items():
         path = f"{MATERIALS}/M_{name}"
         if unreal.EditorAssetLibrary.does_asset_exist(path):
+            mat = unreal.load_asset(path)
+        else:
+            mat = tools.create_asset(f"M_{name}", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+            c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 0)
+            c.set_editor_property("constant", unreal.LinearColor(*colour, 1.0))
+            mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+            r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 200)
+            r.set_editor_property("r", rough)
+            mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+            log(f"made {path}")
+        # Without these flags the game quietly draws Nanite meshes with their low-poly fallback
+        # (and the kit's instances with the default material).
+        if mat.get_editor_property("used_with_nanite") and mat.get_editor_property("used_with_instanced_static_meshes"):
             continue
-        mat = tools.create_asset(f"M_{name}", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
-        c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 0)
-        c.set_editor_property("constant", unreal.LinearColor(*colour, 1.0))
-        mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
-        r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 200)
-        r.set_editor_property("r", rough)
-        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
-        log(f"made {path}")
 
 
 def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
@@ -102,6 +122,11 @@ def main():
         unreal.EditorAssetLibrary.save_loaded_asset(m)
     log(f"{len(meshes)} meshes in {MESHES}")
 
+    # The house kit's parts, rebuilt the same way.
+    if unreal.EditorAssetLibrary.does_directory_exist(KIT):
+        unreal.EditorAssetLibrary.delete_directory(KIT)
+    for m in unreal.AreaMeshLibrary.build_area_meshes(KIT_JSON, KIT, MATERIALS):
+        unreal.EditorAssetLibrary.save_loaded_asset(m)
 
     # Sky and light, as in make_bench_level.py.
     sun = spawn(unreal.DirectionalLight, (0, 0, 5000), (-SUN_ELEVATION, -90.0, 0.0), "Sun")
@@ -119,6 +144,8 @@ def main():
     for m in meshes:
         actor = spawn(unreal.StaticMeshActor, label=m.get_name())
         actor.static_mesh_component.set_static_mesh(m)
+    kit = spawn(unreal.StaticMeshActor, label="Kit")
+    log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
 
     spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView")
 

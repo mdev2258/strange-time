@@ -3,6 +3,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "AreaMeshLibrary.generated.h"
 
+class AActor;
 class UStaticMesh;
 
 /** Editor only: turns an area's meshes (tools/ue/build_area.py) into Nanite static meshes. */
@@ -20,4 +21,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "StrangeTime|Area")
 	static TArray<UStaticMesh*> BuildAreaMeshes(const FString& JsonPath, const FString& PackageFolder,
 		const FString& MaterialFolder);
+
+	/**
+	 * Adds the kit parts listed in JsonPath's "instances" ({"part", "t": [x, y, z, yaw, scale x]})
+	 * to Owner, one instanced mesh component per part, using <MeshFolder>/Kit_<part>.
+	 * Returns how many instances were added.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "StrangeTime|Area")
+	static int32 AddKitInstances(AActor* Owner, const FString& JsonPath, const FString& MeshFolder);
 };

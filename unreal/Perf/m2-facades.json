@@ -1,0 +1,18 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad: street walls with real window and door holes, filled by 18,111 instances of the house kit (windows, doors, sills, lintels, steps); materials now flagged for Nanite, so the area meshes really draw as Nanite (before, the game quietly drew their low-poly fallbacks). Project default quality, no clouds, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "frames": 2244,
+  "avg_fps": 112.2,
+  "low_1pct_fps": 91.5,
+  "frame_ms": {"avg": 8.91, "p50": 8.88, "p99": 10.93, "max": 12.40},
+  "gpu_ms": {"avg": 8.23, "p50": 8.04, "p99": 9.31},
+  "pct_frames_at_60": 100.0,
+  "gpu_passes_ms": {"tsr": 2.15, "lumen_diffuse_indirect": 1.78, "sun": 0.40, "shadow_depths": 0.53, "nanite_visbuffer": 0.59, "nanite_basepass": 0.57},
+  "before_ms": {"m2_scalability_flat_walls": 7.61}
+}

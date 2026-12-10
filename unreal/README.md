@@ -86,9 +86,14 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    the geometry: roads, pavements and kerbs, every building's walls, roofs and chimneys, in
    50 m cells. Terrace rows (often one OSM outline for a whole street's worth) are cut into
    houses a style's width apart (`UNIT` in `tools/pompey/kit_place.py`), each with its own
-   pitched roof and stacks on the party walls; other buildings get a flat roof behind a parapet. It writes
-   `Saved/Area/walmer_road.mesh.json`.
+   pitched roof and stacks on the party walls; other buildings get a flat roof behind a parapet.
+   Street walls get real holes for windows and doors, and a list of the house kit's parts
+   (`assets/kit/house_kit.glb`) that fill them. It writes `Saved/Area/walmer_road.mesh.json`
+   and the kit's parts as `Saved/Area/kit.mesh.json`.
 2. `Python/make_area_level.py`, in the editor, hands that to the C++ `UAreaMeshLibrary`, which
-   makes one Nanite mesh per cell in `/Game/Area/walmer_road`, then builds the level round them.
+   makes one Nanite mesh per cell in `/Game/Area/walmer_road` and one per kit part in
+   `/Game/Area/Kit`, then builds the level round them, the kit parts as instances. Its
+   materials must be flagged for Nanite and instancing: without that the game quietly draws
+   the meshes' low-poly fallbacks (look for `missing usage flag` in the log).
 
 Nothing in the level is placed by hand: delete it and the script makes it again from the data.
