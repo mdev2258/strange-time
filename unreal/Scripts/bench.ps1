@@ -2,12 +2,13 @@
 #   .\Scripts\bench.ps1 [-Map /Game/Maps/Bench] [-Seconds 20] [-Res 1920x1080] [-View X,Y,Z,Pitch,Yaw] [-Exec "..."] [-Engine ...]
 #                       [-Path "X,Y,Z;X,Y,Z;..." -Speed <cm/s>]   (moving: see Scripts/street_path.py)
 #                       [-Walker <character class> [-WalkerLook <actor class>]]   (someone walks -Path)
+#                       [-Game <game mode class>]   (e.g. /Script/StrangeTime.StrangeTimeGameMode: play as Neil)
 # -View (cm, degrees) puts the camera somewhere other than the level's PlayerStart.
 # -Exec adds console commands, e.g. -Exec "r.ScreenPercentage 67".
 # Writes Bench\<map>-<time>\report.json and shot.png, and prints the report.
 param([string]$Engine, [string]$Map = "/Game/Maps/Bench", [int]$Seconds = 20, [int]$Warmup = 5,
       [string]$Res = "1920x1080", [string]$View, [string]$Exec, [string]$Path, [double]$Speed = 1340,
-      [string]$Walker, [string]$WalkerLook)
+      [string]$Walker, [string]$WalkerLook, [string]$Game)
 . "$PSScriptRoot\common.ps1"
 $UE = Get-Engine $Engine
 
@@ -21,7 +22,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 Remove-Item (Join-Path $ProjectDir "Saved\Config\WindowsEditor\GameUserSettings.ini") -ErrorAction SilentlyContinue
 
 # No vsync or frame cap, so the numbers are what the PC can actually do.
-$argList = @("`"$Project`"", $Map, "-game", "-windowed", "-ResX=$w", "-ResY=$h",
+$argList = @("`"$Project`"", "$Map$(if ($Game) { "?game=$Game" })", "-game", "-windowed", "-ResX=$w", "-ResY=$h",
           "-BenchSeconds=$Seconds", "-BenchWarmup=$Warmup", "-BenchOut=`"$out`"",
           "-ExecCmds=`"r.VSync 0, t.MaxFPS 0$(if ($Exec) { ", $Exec" })`"", "-unattended", "-nosplash", "-nop4")
 if ($View) { $argList += "-BenchView=$View" }
