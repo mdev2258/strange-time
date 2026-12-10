@@ -80,9 +80,9 @@ have no volumetric clouds: Walmer Road is **7.6 ms GPU**, leaving 9 ms for conte
 
 **Done when:** one command builds the project and writes a screenshot plus a perf log.
 
-### M2: Fidelity test on Walmer Road (the go / no-go gate)
+### M2: Fidelity test on Walmer Road (the go / no-go gate): passed, 10 December 2026
 A few hundred metres of Walmer Road and its side streets, day and night, dry and wet.
-- [ ] PCG graph: OSM footprints → terraced houses from a modular Nanite kit (bays, sills,
+- [x] PCG graph: OSM footprints → terraced houses from a modular Nanite kit (bays, sills,
       lintels, doors, chimneys, gutters, the clutter: dishes, alarm boxes, wheelie bins).
       Housing style from `data/housing_zones.json`.
   - [x] Data → Nanite meshes, with nothing hand-placed: `Scripts/make_area.ps1` builds
@@ -205,6 +205,11 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
    Todd/Soren can't tell at a glance which one is the game (daytime, overcast).
 2. **Pipeline proven:** nothing on the street is hand-placed; delete it and PCG rebuilds it
    from the JSON.
+
+**Result:** passed on Max's call, 10 December 2026, without the Todd/Soren side-by-side
+(the shots are in `unreal/Bench/gate/`; do the blind test when the M3 street is ready, as a
+check, not a gate). The pipeline is Python and C++ (`make_area.ps1` rebuilds the street from
+the JSON in about four minutes), not Unreal's PCG graphs; that holds for M5's rollout.
 
 **Check (not a gate):** record fps at 1080p while running and driving the street at night in
 rain. If it's well under 60 here, fix it now; it only gets worse with the whole island.
