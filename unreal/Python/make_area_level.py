@@ -59,6 +59,9 @@ MATS.update({f"paint_{k}": (tuple(c ** 2.2 for c in v), 0.35) for k, v in DOOR_P
 CAR_PAINT = [(0.62, 0.63, 0.65), (0.08, 0.08, 0.09), (0.85, 0.85, 0.84), (0.35, 0.05, 0.06),
              (0.08, 0.14, 0.32), (0.32, 0.34, 0.36), (0.15, 0.25, 0.18), (0.55, 0.42, 0.18)]
 MATS.update({f"carpaint_{i}": (tuple(c ** 2.2 for c in v), 0.25) for i, v in enumerate(CAR_PAINT)})
+# Street furniture (build_area.py's street_furniture).
+MATS.update({"pole_wood": ((0.075, 0.06, 0.045), 0.85), "postbox_red": ((0.45, 0.012, 0.01), 0.35),
+             "cabinet_green": ((0.025, 0.06, 0.035), 0.5)})
 MATS.update({"taillamp": ((0.35, 0.01, 0.01), 0.1), "indicator": ((0.6, 0.2, 0.01), 0.1),
              "tyre": ((0.012, 0.012, 0.012), 0.9), "plate_yellow": ((0.9, 0.55, 0.005), 0.4),
              "lamp_steel": ((0.033, 0.036, 0.04), 0.5), "lamp_glow": ((0.9, 0.85, 0.75), 0.2),

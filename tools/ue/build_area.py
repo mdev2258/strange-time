@@ -220,21 +220,28 @@ def puddle(m, road, c, u, n, k):
             m.flat(cell_of(p.centroid.x, p.centroid.y), "puddle", p, PUDDLE_Z)
 
 
-def road_markings(m, area, road, r):
+def junctions(area):
+    """The roads as lines, the junctions (road ends that meet others), and the mouths: a side
+    road's end where it joins another road part-way along, as (line, road, end, the other road)."""
     lines = [(LineString(rd["points"]), rd) for rd in area["roads"] if len(rd["points"]) >= 2]
-    junctions, mouths = [], []
+    found, mouths = [], []
     for i, (ls, rd) in enumerate(lines):
         for end in (0, -1):
             e = Point(rd["points"][end])
             touch = [j for j, (ls2, _) in enumerate(lines) if j != i and ls2.distance(e) < 50.0]
             inner = [j for j in touch if min(Point(lines[j][1]["points"][k]).distance(e) for k in (0, -1)) > 50.0]
             if inner or len(touch) >= 2:
-                junctions.append(e)
+                found.append(e)
             if inner and rd["type"] != "service":
                 mouths.append((ls, rd, end, lines[inner[0]][1]))
-    if not junctions:
+    return lines, found, mouths
+
+
+def road_markings(m, area, road, r):
+    lines, junctions_, mouths = junctions(area)
+    if not junctions_:
         return
-    zone = unary_union([j.buffer(1000.0, 8) for j in junctions])
+    zone = unary_union([j.buffer(1000.0, 8) for j in junctions_])
 
     for p in polys(road):
         run, count = 0.0, 0
@@ -422,6 +429,8 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None):
             put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
     if doors:
         wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
+        for j in range(nh):              # where a phone line would come in: under the eaves, door end
+            DROPS.append((*at((j + (0.85 if side else 0.15)) * L / nh, 2.0), h - 55.0, b["id"], j))
         for j in range(nh):              # wheelie bins by the wall, away from the door (or by the bay)
             r = h01("bins", b["id"], j)
             if r >= 0.7:
@@ -887,10 +896,144 @@ def street_lamps(m, area):
         box(m, cell, "lamp_glow", rect(90.0, 20.0, 20.0), z + 510.0, z + 515.0)
 
 
+# Street furniture, all simple shapes built into the cells like the lamps. Telegraph poles
+# every ~40 m down one side of each residential street, each feeding drop wires to the houses
+# near it (about half have a line) at a bracket under the eaves, sagging a little; none that
+# would pass through a building. At the corners of side roads: now and then a pillar box, a
+# green telecom cabinet, a pair of bollards. The data's litter bins.
+DROPS = []                 # (x, y, z, building id, house): filled in by facade()
+POLE_EVERY, POLE_H, POLE_REACH = 4000.0, 850.0, 2600.0
+
+
+def cylinder(m, mat, x, y, r, z0, z1, sides=3):
+    box(m, cell_of(x, y), mat, Point(x, y).buffer(r, sides), z0, z1)
+
+
+def cable(m, a, b, mat="iron", w=0.9):
+    """A drop wire from a to b (3D, cm): a thin three-sided tube sagging like a catenary. (Long
+    thin triangles are Nanite's slow path: six segments, three sides, ~0.3 ms for them all.)"""
+    sag = 10.0 + 0.02 * math.dist(a, b)
+    n = 6
+    pts = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t))
+           for t in (i / n for i in range(n + 1))]
+    hx, hy = b[0] - a[0], b[1] - a[1]
+    k = math.hypot(hx, hy) or 1.0
+    sx, sy = -hy / k, hx / k                                 # across the wire, level
+    ring = [(sx * w * math.cos(t), sy * w * math.cos(t), w * math.sin(t))
+            for t in (math.pi / 2, math.pi / 2 + 2 * math.pi / 3, math.pi / 2 + 4 * math.pi / 3)]
+    cell = cell_of((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    for p, q in zip(pts, pts[1:]):
+        for c0, c1 in zip(ring, ring[1:] + ring[:1]):
+            nn = ((c0[0] + c1[0]) / w, (c0[1] + c1[1]) / w, (c0[2] + c1[2]) / w)
+            m.quad(cell, mat, (p[0] + c1[0], p[1] + c1[1], p[2] + c1[2]), (q[0] + c1[0], q[1] + c1[1], q[2] + c1[2]),
+                   (q[0] + c0[0], q[1] + c0[1], q[2] + c0[2]), (p[0] + c0[0], p[1] + c0[1], p[2] + c0[2]),
+                   nn, [(0, 0), (1, 0), (1, 1), (0, 1)])
+
+
+def street_furniture(m, area, houses):
+    pave_h = area["pave_h_cm"]
+    tree = shapely.STRtree(houses)
+    clear = lambda x, y, r=40.0: not tree.query(Point(x, y).buffer(r), predicate="intersects").size
+    lines, junctions_, mouths = junctions(area)
+    near_junction = unary_union([j.buffer(800.0) for j in junctions_]) if junctions_ else Point(0, 0).buffer(0)
+
+    poles = []
+    for ls, rd in lines:
+        if rd["type"] != "residential" or ls.length < POLE_EVERY:
+            continue
+        sd = 1.0 if h01("pside", rd["name"], round(ls.length)) < 0.5 else -1.0
+        s = POLE_EVERY / 2
+        while s < ls.length - 600.0:
+            c, c2 = ls.interpolate(s), ls.interpolate(s + 1.0)
+            v = (c2.x - c.x, c2.y - c.y)
+            k = math.hypot(*v) or 1.0
+            o = rd["width_cm"] / 2.0 + 45.0
+            x, y = c.x - v[1] / k * o * sd, c.y + v[0] / k * o * sd
+            if clear(x, y) and not near_junction.contains(Point(x, y)):
+                poles.append((x, y))
+                cylinder(m, "pole_wood", x, y, 12.0, pave_h, pave_h + 300.0)
+                cylinder(m, "pole_wood", x, y, 10.5, pave_h + 300.0, pave_h + 600.0)
+                cylinder(m, "pole_wood", x, y, 9.0, pave_h + 600.0, pave_h + POLE_H)
+                cylinder(m, "iron", x, y, 10.0, pave_h + POLE_H, pave_h + POLE_H + 4.0)
+                cylinder(m, "iron", x, y, 13.0, pave_h + POLE_H - 90.0, pave_h + POLE_H - 60.0, 2)  # the DP
+                for z in range(260, 760, 45):                                            # steps
+                    a = math.radians(h01("step", round(x), z) * 360)
+                    box(m, cell_of(x, y), "iron", LineString([(x, y), (x + 22 * math.cos(a), y + 22 * math.sin(a))])
+                        .buffer(1.2, 1), pave_h + z, pave_h + z + 2.4)
+            s += POLE_EVERY * (0.9 + 0.2 * h01("pgap", round(x), round(y)))
+    if poles:
+        ptree = shapely.STRtree([Point(p) for p in poles])
+        for x, y, z, bid, j in DROPS:
+            if h01("drop", bid, j) > 0.55:
+                continue
+            i = int(ptree.nearest(Point(x, y)))
+            px, py = poles[i]
+            d = math.hypot(x - px, y - py)
+            if d > POLE_REACH or d < 200.0:
+                continue
+            tip = (px + (x - px) / d * 10.0, py + (y - py) / d * 10.0, pave_h + POLE_H - 75.0)
+            end = (x - (x - px) / d * 60.0, y - (y - py) / d * 60.0)
+            if tree.query(LineString([tip[:2], end]), predicate="intersects").size:
+                continue
+            cable(m, tip, (x, y, z))
+
+    for ls, rd, end, major in mouths:
+        e = ls.interpolate(0.0 if end == 0 else ls.length)
+        hk = h01("mouth", round(e.x), round(e.y))
+        back = major["width_cm"] / 2.0 + PAVE_W + 80.0
+        if ls.length < back + 300.0:
+            continue
+        c = ls.interpolate(back if end == 0 else ls.length - back)
+        c2 = ls.interpolate(back + 1.0 if end == 0 else ls.length - back - 1.0)
+        v = (c2.x - c.x, c2.y - c.y)                       # away from the junction
+        k = math.hypot(*v) or 1.0
+        v = (v[0] / k, v[1] / k)
+        w = (-v[1], v[0])
+        o = rd["width_cm"] / 2.0 + 55.0
+        corner = lambda sd, t=0.0: (c.x + w[0] * o * sd + v[0] * t, c.y + w[1] * o * sd + v[1] * t)
+        if hk < 0.14:                                       # pillar box
+            x, y = corner(1.0)
+            if clear(x, y):
+                cylinder(m, "iron", x, y, 31.0, pave_h, pave_h + 8.0)
+                cylinder(m, "postbox_red", x, y, 28.0, pave_h + 8.0, pave_h + 140.0)
+                cylinder(m, "postbox_red", x, y, 32.0, pave_h + 140.0, pave_h + 150.0)
+                cylinder(m, "postbox_red", x, y, 26.0, pave_h + 150.0, pave_h + 160.0)
+                cylinder(m, "postbox_red", x, y, 16.0, pave_h + 160.0, pave_h + 164.0)
+                sx, sy = x - v[0] * 26.0, y - v[1] * 26.0      # the slot faces the main road
+                box(m, cell_of(x, y), "iron", Polygon([(sx + w[0] * 13 - v[0] * 3, sy + w[1] * 13 - v[1] * 3),
+                                                       (sx - w[0] * 13 - v[0] * 3, sy - w[1] * 13 - v[1] * 3),
+                                                       (sx - w[0] * 13 + v[0] * 2, sy - w[1] * 13 + v[1] * 2),
+                                                       (sx + w[0] * 13 + v[0] * 2, sy + w[1] * 13 + v[1] * 2)]),
+                    pave_h + 118.0, pave_h + 122.0)
+        elif hk < 0.4:                                      # telecom cabinet, at the back of the pavement
+            ob = (rd["width_cm"] / 2.0 + PAVE_W - 28.0) / o
+            x, y = corner(-ob, 400.0)
+            rect = lambda hl, hw: Polygon([(x + v[0] * a + w[0] * b, y + v[1] * a + w[1] * b)
+                                           for a, b in ((-hl, -hw), (hl, -hw), (hl, hw), (-hl, hw))])
+            if not tree.query(rect(60.0, 25.0), predicate="intersects").size:
+                box(m, cell_of(x, y), "cabinet_green", rect(55.0, 20.0), pave_h, pave_h + 120.0)
+                box(m, cell_of(x, y), "cabinet_green", rect(58.0, 23.0), pave_h + 120.0, pave_h + 125.0)
+        if h01("bollards", round(e.x), round(e.y)) < 0.3:   # a pair on each corner
+            for sd in (1.0, -1.0):
+                for t in (-60.0, -150.0):
+                    x, y = corner(sd, t)
+                    if clear(x, y, 15.0):
+                        cylinder(m, "iron", x, y, 7.0, pave_h, pave_h + 90.0)
+                        cylinder(m, "iron", x, y, 8.5, pave_h + 90.0, pave_h + 96.0)
+                        cylinder(m, "paint_white", x, y, 7.3, pave_h + 72.0, pave_h + 80.0)
+
+    for f in area["furniture"]:
+        if f["kind"] == "bin":                              # litter bin
+            x, y, _ = f["pos"]
+            cylinder(m, "iron", x, y, 24.0, pave_h, pave_h + 95.0)
+            cylinder(m, "iron", x, y, 26.0, pave_h + 95.0, pave_h + 100.0)
+
+
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
     chimneys, instances = set(), []
+    DROPS.clear()
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
             build_house(m, b, chimneys, area["pave_h_cm"], instances)
@@ -898,6 +1041,7 @@ def build(area):
     garden_walls(area, instances)
     parked_cars(area, instances)
     street_lamps(m, area)
+    street_furniture(m, area, houses)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
