@@ -203,6 +203,23 @@ def paint(m, mat, pts):
         m.flat(cell_of(c.x, c.y), mat, poly, LINE_Z)
 
 
+# Puddles: ovals of water lying in the gutter, kept to the road. Their material (M_Puddle in
+# make_area_level.py) shows them only as the street gets wet, growing from ragged middles.
+PUDDLE_Z = 0.8
+
+
+def puddle(m, road, c, u, n, k):
+    """A puddle beside the kerb at c (u along the kerb, n into the road), sized by k in 0..1."""
+    a, b = 80.0 + 220.0 * k, 35.0 + 50.0 * k                    # half length, half width
+    o = b + 5.0
+    pts = [(c[0] + u[0] * a * math.cos(t) + n[0] * (o + b * math.sin(t)),
+            c[1] + u[1] * a * math.cos(t) + n[1] * (o + b * math.sin(t)))
+           for t in (i * math.pi / 8 for i in range(16))]
+    for p in polys(Polygon(pts).intersection(road)):
+        if p.geom_type == "Polygon" and p.area > 1.0:
+            m.flat(cell_of(p.centroid.x, p.centroid.y), "puddle", p, PUDDLE_Z)
+
+
 def road_markings(m, area, road, r):
     lines = [(LineString(rd["points"]), rd) for rd in area["roads"] if len(rd["points"]) >= 2]
     junctions, mouths = [], []
@@ -220,7 +237,7 @@ def road_markings(m, area, road, r):
     zone = unary_union([j.buffer(1000.0, 8) for j in junctions])
 
     for p in polys(road):
-        run = 0.0
+        run, count = 0.0, 0
         for a, b in ccw_edges(p):
             if Point(a).distance(Point(0, 0)) > r + 2900.0:
                 continue
@@ -237,12 +254,18 @@ def road_markings(m, area, road, r):
                 q0, q1 = piece.coords[0], piece.coords[-1]
                 for o0 in (10.0, 25.0):                           # two 75 mm lines, 75 mm apart
                     paint(m, "line_yellow", [at(q0, o0), at(q1, o0), at(q1, o0 + 7.5), at(q0, o0 + 7.5)])
-            # A gully every 25 m along the kerb.
-            while run + L >= 2500.0:
-                s = 2500.0 - run
+            # Every 12.5 m along the kerb: a gully (every other one), and maybe a puddle in the
+            # gutter (more often at a gully, where the water runs to).
+            while run + L >= 1250.0:
+                s = 1250.0 - run
                 c = (a[0] + u[0] * s, a[1] + u[1] * s)
-                g0, g1 = (c[0] - u[0] * 25, c[1] - u[1] * 25), (c[0] + u[0] * 25, c[1] + u[1] * 25)
-                paint(m, "gully", [at(g0, 5.0), at(g1, 5.0), at(g1, 40.0), at(g0, 40.0)])
+                k = h01("gully", round(c[0]), round(c[1]))
+                gully, count = count % 2 == 0, count + 1
+                if gully:
+                    g0, g1 = (c[0] - u[0] * 25, c[1] - u[1] * 25), (c[0] + u[0] * 25, c[1] + u[1] * 25)
+                    paint(m, "gully", [at(g0, 5.0), at(g1, 5.0), at(g1, 40.0), at(g0, 40.0)])
+                if k < (0.6 if gully else 0.3):
+                    puddle(m, road, c, u, n, k)
                 a, L, run = c, L - s, 0.0
             run += L
 

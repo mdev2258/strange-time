@@ -13,6 +13,7 @@ StrangeTime.uproject
 Config/                    # engine and game settings (Lumen, virtual shadows, TSR, DX12)
 Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
+  Weather.*                # AWeather: wet streets and falling rain, live (st.Wetness, st.Rain 0..1)
 Python/                    # editor scripts (run inside Unreal)
   make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
   make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad), --night/--rain variants, from the map data
@@ -79,6 +80,10 @@ PlayerStart: for overviews, and for matching a Street View photo's spot.
 bench running or driving; `python Scripts/street_path.py "Walmer Road" [--side 350 --z 170]`
 prints a street from the map data as one.
 
+`.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
+`Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),
+with the Street View link for the same spot and heading in `Bench\gate\spots.txt`.
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
@@ -102,6 +107,8 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate),
    the meshes use an `MI_<name>` instance of it, tiled to its real size and its textures capped
    at 2K; everything else is a flat `M_<name>` stand-in. A kit part named with a full asset path
-  (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is.
+   (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is.
+   Surfaces that get wet have an `MI_<name>_wet` child (the flat ones are `MI_<name>` of
+   `M_Flat` so they can blend); each level's Weather actor blends between the two.
 
 Nothing in the level is placed by hand: delete it and the script makes it again from the data.
