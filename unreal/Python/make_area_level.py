@@ -214,7 +214,10 @@ def flag_instance_meshes():
 def make_surfaces():
     """MI_<name> for each of SURFACES: the Megascans instance, tiled to its real size (the area
     meshes' UVs are in metres). Flags the Megascans master for Nanite and instancing, and caps
-    the textures at MAX_TEXTURE."""
+    the textures at MAX_TEXTURE. Road and pavement go on M_Ground instead, with the Megascans
+    textures and the Fab instance's settings."""
+    ground = make_ground_material()
+    mel = unreal.MaterialEditingLibrary
     for name, (src, metres, params) in SURFACES.items():
         parent = unreal.load_asset(src)
         if parent is None:
@@ -222,7 +225,175 @@ def make_surfaces():
             continue
         cap_textures(parent)
         flag_master(parent)
-        instance(f"MI_{name}", parent, {"Tiling": 1.0 / metres, **params})
+        if name in GROUND_MODES:
+            fab = {p: mel.get_material_instance_scalar_parameter_value(parent, p) for p in GROUND_FAB_PARAMS}
+            log(f"{name}: Fab settings {fab}")
+            instance(f"MI_{name}", ground, {"Tiling": 1.0 / metres, "Mode": GROUND_MODES[name], **fab, **params},
+                     textures=scan_textures(src.replace("/Materials/MI_", "/Textures/T_") + "_8K"))
+        else:
+            instance(f"MI_{name}", parent, {"Tiling": 1.0 / metres, **params})
+
+
+# Road and pavement (M_Ground): the Megascans asphalt or concrete, sampled in the meshes' road
+# frame (build_area.py's along_roads: U along the road, V across, metres), and drawn over it:
+# Mode 1, the pavement's flags, by the road's pattern (V's hundreds: 600 x 600, 450 x 450,
+# 600 x 450 half-bond) from the kerb out, each a shade different, now and then a newer one or a
+# block of them dug up and tarmacked over, with dark joints and worn arrises; Mode 0, the road's
+# patching, saw-cut squares and trench reinstatements square to the road, each sealed round
+# with bitumen. Out picks what's returned: 0 colour, 1 tangent-space normal, 2 (roughness, AO).
+GROUND_MODES = {"road": 0.0, "pavement": 1.0}
+GROUND_FAB_PARAMS = ("Brightness", "Min Roughness", "Max Roughness", "Normal Intensity")
+GROUND_HLSL = """
+struct G {
+    // Not the usual frac(sin()) hash: on the GPU it came out nearly constant for these inputs.
+    float h(float2 i) { float3 p = frac(i.xyx * 0.1031); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float n(float2 p) {
+        float2 i = floor(p);
+        float2 f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + float2(1, 1)), f.x), f.y);
+    }
+    // A road patch in cell i of a run along the road (cells of Len m): (box SDF, its hash), or 1e3 if none.
+    float2 cut(float2 uv, float len, float odds, float2 hx, float2 hy, float spread, float salt) {
+        float i = floor(uv.x / len);
+        if (h(float2(i, salt)) > odds) return float2(1e3, 0);
+        float2 c = float2((i + 0.2 + 0.6 * h(float2(i, salt + 1))) * len, (h(float2(i, salt + 2)) - 0.5) * spread);
+        float2 r = float2(lerp(hx.x, hx.y, h(float2(i, salt + 3))), lerp(hy.x, hy.y, h(float2(i, salt + 4))));
+        float2 q = abs(uv - c) - r;
+        return float2(max(q.x, q.y), h(float2(i, salt + 5)));
+    }
+};
+G g;
+float3 c = C * Bright;
+float3 nt = lerp(float3(0, 0, 1), T, NInt);
+float rough = lerp(RMin, RMax, R.g);
+float ao = R.r;
+float w = max(fwidth(UV.x) + fwidth(UV.y), 1e-4);
+if (Mode > 0.5) {
+    float k = round(UV.y / 100);
+    float2 p = float2(UV.x, UV.y - 100 * k);
+    float2 size = k < 0.5 ? float2(0.6, 0.6) : k < 1.5 ? float2(0.45, 0.45) : float2(0.6, 0.45);
+    float row = floor(p.y / size.y);
+    p.x += k > 1.5 ? frac(row * 0.5) * size.x : 0;
+    float2 id = floor(p / size);
+    float2 f = p - id * size;
+    float2 e = min(f, size - f);
+    float edge = min(e.x, e.y);
+    float joint = 1 - smoothstep(0.004 - 0.5 * w, 0.004 + 0.5 * w, edge);
+    float hs = g.h(id + k * 17.3);
+    float hn = g.h(id * 1.7 + 3.1);
+    c = lerp(dot(c, float3(0.3, 0.59, 0.11)).xxx, c, 0.35) * (0.93 + 0.12 * hs);
+    if (hn > 0.95) c = c * 1.15 + 0.01;
+    if (g.h(floor(id / float2(3, 2)) + k + 9.1) > 0.96) {
+        c = float3(0.035, 0.034, 0.033) * (0.8 + 0.4 * g.n(p * 3)) * Bright;
+        rough = lerp(0.7, RMax, 0.3);
+        joint = 0;
+    } else {
+        float bevel = (1 - smoothstep(0, 0.015, edge)) * 0.6;
+        float2 out2 = e.x < e.y ? float2(sign(f.x - 0.5 * size.x), 0) : float2(0, sign(f.y - 0.5 * size.y));
+        nt.xy += out2 * bevel + (float2(hs, hn) - 0.5) * 0.05;
+    }
+    c *= 1 - 0.12 * saturate(1 - p.y / 0.35) * g.n(p * 2 + 5);
+    c *= 1 - 0.6 * joint;
+    ao *= 1 - 0.5 * joint;
+    rough = lerp(rough, 1, joint);
+} else {
+    float2 a = g.cut(UV, 9, 0.45, float2(0.5, 1.6), float2(0.4, 1.1), 5, 1.3);
+    float2 b = g.cut(UV + float2(4.5, 0), 23, 0.3, float2(1.5, 4), float2(0.7, 1.8), 4, 7.7);
+    float2 t = g.cut(UV, 60, 0.35, float2(6, 18), float2(0.25, 0.35), 5, 3.3);
+    float2 d = a.x < b.x ? a : b;
+    d = d.x < t.x ? d : t;
+    float lum = dot(c, float3(0.3, 0.59, 0.11));
+    float v = abs(abs(UV.y) - 1.5);                       // from the middle of each lane
+    c *= 1 + 0.07 * (1 - smoothstep(0.1, 0.35, abs(v - 0.8))) - 0.08 * (1 - smoothstep(0.15, 0.5, v)) * g.n(UV * float2(0.5, 4));
+    if (d.x < 0) {                                         // newer and blacker, or old and washed out
+        c = d.y > 0.4 ? lerp(lum.xxx, c, 0.6) * 0.55 : lerp(lum.xxx, c, 0.4) * 1.12;
+        rough = lerp(rough, d.y > 0.4 ? 0.5 : 0.85, 0.5);
+    }
+    float seal = 1 - smoothstep(0.06 - w, 0.06 + w, abs(d.x + 0.03 * (g.n(UV * 6) - 0.5)));
+    c = lerp(c, float3(0.01, 0.01, 0.01) * Bright, seal * 0.85);
+    rough = lerp(rough, 0.3, seal);
+}
+return Out < 0.5 ? c : Out < 1.5 ? normalize(nt) : float3(rough, ao, 0);
+"""
+
+
+def sampler(mat, name, tex, x, y):
+    """A texture sample parameter of tex, with the sampler type its compression wants."""
+    s = unreal.MaterialEditingLibrary.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+    s.set_editor_property("parameter_name", name)
+    s.set_editor_property("texture", tex)
+    cs = tex.get_editor_property("compression_settings")
+    s.set_editor_property("sampler_type",
+        unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL if cs == unreal.TextureCompressionSettings.TC_NORMALMAP else
+        unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if cs == unreal.TextureCompressionSettings.TC_MASKS else
+        unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if tex.get_editor_property("srgb") else
+        unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    return s
+
+
+def make_ground_material():
+    """M_Ground (see GROUND_HLSL), its graph made afresh each time."""
+    path = f"{MATERIALS}/M_Ground"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Ground", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+
+    def scalar(name, default, x, y):
+        p = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+        p.set_editor_property("parameter_name", name)
+        p.set_editor_property("default_value", default)
+        return p
+
+    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -1500, 0)
+    tiled = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -1300, 0)
+    mel.connect_material_expressions(uv, "", tiled, "A")
+    mel.connect_material_expressions(scalar("Tiling", 0.5, -1500, 100), "", tiled, "B")
+    tex = scan_textures(f"{FAB}/Asphalt_Road_tiggcjdo/Raw/tiggcjdo_tier_0/Textures/T_tiggcjdo_8K")
+    samples = {}
+    for i, (k, t) in enumerate(tex.items()):
+        samples[k] = sampler(mat, k, t, -1100, -300 + 300 * i)
+        mel.connect_material_expressions(tiled, "", samples[k], "UVs")
+    pins = {"Mode": scalar("Mode", 0.0, -900, 400), "Bright": scalar("Brightness", 1.0, -900, 450),
+            "RMin": scalar("Min Roughness", 0.0, -900, 500), "RMax": scalar("Max Roughness", 1.0, -900, 550),
+            "NInt": scalar("Normal Intensity", 1.0, -900, 600)}
+    outs = []
+    for j, prop in enumerate((unreal.MaterialProperty.MP_BASE_COLOR, unreal.MaterialProperty.MP_NORMAL, None)):
+        code = custom(mat, GROUND_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                      ("UV", "C", "T", "R", *pins, "Out"), -600, -300 + 350 * j)
+        mel.connect_material_expressions(uv, "", code, "UV")
+        mel.connect_material_expressions(samples["B"], "RGB", code, "C")
+        mel.connect_material_expressions(samples["N"], "RGB", code, "T")
+        mel.connect_material_expressions(samples["ORM"], "RGB", code, "R")
+        for pin, p in pins.items():
+            mel.connect_material_expressions(p, "", code, pin)
+        out = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -800, -300 + 350 * j)
+        out.set_editor_property("r", float(j))
+        mel.connect_material_expressions(out, "", code, "Out")
+        if prop:
+            mel.connect_material_property(code, "", prop)
+        outs.append(code)
+    mask = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -300, 400)
+    mask.set_editor_property("r", True)
+    mask.set_editor_property("g", False)
+    mask.set_editor_property("b", False)
+    mask.set_editor_property("a", False)
+    mel.connect_material_expressions(outs[2], "", mask, "")
+    mel.connect_material_property(mask, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    ao = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -300, 500)
+    for ch, on in zip("rgba", (False, True, False, False)):
+        ao.set_editor_property(ch, on)
+    mel.connect_material_expressions(outs[2], "", ao, "")
+    mel.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
 
 
 def make_sky_material():
@@ -503,11 +674,11 @@ def custom(mat, hlsl, out, names, x, y):
     return code
 
 
-def scan_textures(name):
-    """A scan's B, N and ORM textures, capped at MAX_TEXTURE."""
+def scan_textures(base):
+    """A Megascans surface's B, N and ORM textures (base: their path up to _B), capped at MAX_TEXTURE."""
     out = {}
     for k in ("B", "N", "ORM"):
-        tex = unreal.load_asset(f"{SCAN_TEX[name]}_{k}")
+        tex = unreal.load_asset(f"{base}_{k}")
         if tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
             tex.set_editor_property("max_texture_size", MAX_TEXTURE)
             unreal.EditorAssetLibrary.save_loaded_asset(tex)
@@ -545,16 +716,8 @@ def make_scan_material():
     mel.connect_material_expressions(nrm, "", uv, "N")
     mel.connect_material_expressions(size, "", uv, "Size")
     samples = {}
-    for i, (k, tex) in enumerate(scan_textures("brick").items()):
-        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, -300 + 300 * i)
-        s.set_editor_property("parameter_name", k)
-        s.set_editor_property("texture", tex)
-        cs = tex.get_editor_property("compression_settings")
-        s.set_editor_property("sampler_type",
-            unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL if cs == unreal.TextureCompressionSettings.TC_NORMALMAP else
-            unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if cs == unreal.TextureCompressionSettings.TC_MASKS else
-            unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if tex.get_editor_property("srgb") else
-            unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    for i, (k, tex) in enumerate(scan_textures(SCAN_TEX["brick"]).items()):
+        s = sampler(mat, k, tex, -800, -300 + 300 * i)
         mel.connect_material_expressions(uv, "", s, "UVs")
         samples[k] = s
     colour = custom(mat, SCAN_COLOUR_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
@@ -589,7 +752,7 @@ def make_scans(ground):
     """MI_brick, MI_render and MI_render_<n> (one per house paint) of M_Scan."""
     mat = make_scan_material()
     for name, (width, params) in SCANS.items():
-        tex = scan_textures(name)
+        tex = scan_textures(SCAN_TEX[name])
         b = tex["B"]
         height = width * b.blueprint_get_size_y() / b.blueprint_get_size_x()
         scalars = {"Size X": width, "Size Y": height, "Ground": ground, "Brightness": 1.0,

@@ -109,7 +109,13 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Front gardens and bins: the data's 926 garden walls and hedges (brick dwarf walls,
         copings, piers, some railings) with gates cut where our doors are; one or two wheelie
         bins outside most terraced houses. 9.15 ms GPU (`unreal/Perf/m2-gardens.json`).
-- [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
+- [x] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
+  - [x] Pavement flags and road patching (`M_Ground`): roads and pavements carry UVs in their
+        road's frame (`build_area.py`'s `along_roads`), so flags run square to the kerb, in one of
+        three patterns per street (600 x 600, 450 x 450, 600 x 450 half-bond), each a shade off,
+        with the odd newer flag and blocks dug up and tarmacked over; the road gets saw-cut patches
+        and trench reinstatements sealed round with bitumen. 10.2 ms GPU, no change
+        (`unreal/Perf/m2-slabs-patching.json`).
   - [x] Render, slate and asphalt from Fab, as `MI_<name>` instances tiled to real size (2K
         textures, not 8K). 8.5 ms GPU, 2.8 GB of the 5.2 GB VRAM budget, which the bench now
         reports (`unreal/Perf/m2-megascans.json`).

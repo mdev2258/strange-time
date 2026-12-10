@@ -97,8 +97,9 @@ class Mesh:
         self.tri_list(cell, mat, [(a[0] + u[0] * s, a[1] + u[1] * s, z) for s, z in pts], [n] * len(pts),
                       [((u0 + s) / 100, -z / 100) for s, z in pts], idx)
 
-    def flat(self, cell, mat, poly, z, up=True):
-        """A horizontal polygon (holes allowed) at height z."""
+    def flat(self, cell, mat, poly, z, up=True, uv=None):
+        """A horizontal polygon (holes allowed) at height z. uv maps (x, y) to UVs; by default
+        world metres."""
         if poly.is_empty or poly.area < 1.0:
             return
         tris = shapely.constrained_delaunay_triangles(poly)
@@ -108,7 +109,8 @@ class Mesh:
                 idx.append(len(pts))
                 pts.append((x, y, z))
         n = (0.0, 0.0, 1.0 if up else -1.0)
-        self.tri_list(cell, mat, pts, [n] * len(pts), [(p[0] / 100, p[1] / 100) for p in pts], idx)
+        uv = uv or (lambda x, y: (x / 100, y / 100))
+        self.tri_list(cell, mat, pts, [n] * len(pts), [uv(p[0], p[1]) for p in pts], idx)
 
 
 def cell_of(x, y):
@@ -138,6 +140,53 @@ KERBS = ["/Game/Fab/Megascans/3D/Street_Curbs_sepxW/Raw/sepxW_tier_0/StaticMeshe
 KERB_L, KERB_HALF, KERB_TOP = 104.0, 8.7, 10.2
 
 
+# Roads and pavements carry UVs in their road's frame, in metres: U along the road, V across it
+# (the road: from its centre line; the pavement: out from the kerb, plus 100 x the road's flag
+# pattern, which M_Ground reads back), so slab joints run square to the kerb and road patches
+# line up with the road. Each segment claims the ground in its own strip; at bends and corners
+# what's left takes the nearest segment's frame, like the cut slabs there.
+SLAB_PATTERNS = 3        # M_Ground's: 600 x 600 stack bond, 450 x 450, 600 x 450 half-bond
+
+
+def along_roads(area, geom, pavement):
+    """geom cut into pieces, each with the uv function of its road segment: [(polygon, uv)]."""
+    segs = []
+    for i, rd in enumerate(sorted(area["roads"], key=lambda rd: -rd["width_cm"])):
+        if pavement and rd["type"] == "service":
+            continue
+        half = rd["width_cm"] / 2.0
+        k = int(h01("slabs", rd["name"] or i) * SLAB_PATTERNS)
+        s0 = 0.0
+        for a, b in zip(rd["points"], rd["points"][1:]):
+            L = math.dist(a, b)
+            if L < 1.0:
+                continue
+            segs.append((a, b, L, s0, half, k))
+            s0 += L
+
+    def frame(a, b, L, s0, half, k):
+        u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+        if pavement:
+            return lambda x, y: ((s0 + (x - a[0]) * u[0] + (y - a[1]) * u[1]) / 100,
+                                 (abs((x - a[0]) * u[1] - (y - a[1]) * u[0]) - half) / 100 + 100 * k)
+        return lambda x, y: ((s0 + (x - a[0]) * u[0] + (y - a[1]) * u[1]) / 100,
+                             ((x - a[0]) * u[1] - (y - a[1]) * u[0]) / 100)
+
+    out, taken = [], Polygon()
+    for sg in segs:
+        a, b, L, s0, half, k = sg
+        rect = LineString([a, b]).buffer(half + (PAVE_W + 100.0 if pavement else 50.0), cap_style="flat")
+        piece = geom.intersection(rect).difference(taken)
+        taken = taken.union(rect)
+        out += [(p, frame(*sg)) for p in polys(piece) if isinstance(p, Polygon)]
+    lines = [LineString([sg[0], sg[1]]) for sg in segs]
+    for p in polys(geom.difference(taken)):
+        if isinstance(p, Polygon) and segs:
+            c = p.centroid
+            out.append((p, frame(*segs[min(range(len(segs)), key=lambda j: lines[j].distance(c))])))
+    return out
+
+
 def build_ground(m, area, buildings_geom, instances):
     """Roads at z = 0; everything else at pavement height, with kerbs between."""
     pave_h = area["pave_h_cm"]
@@ -157,7 +206,7 @@ def build_ground(m, area, buildings_geom, instances):
     rest = bound.difference(road).difference(pave).difference(buildings_geom)
 
     for geom, mat, z in ((road, "road", 0.0), (pave, "pavement", pave_h), (rest, "yard", pave_h)):
-        for p in polys(geom):
+        for p, uv in (along_roads(area, geom, mat == "pavement") if mat != "yard" else [(g, None) for g in polys(geom)]):
             # Cut into cells, so each mesh stays local.
             x0, y0, x1, y1 = p.bounds
             for cx in range(math.floor(x0 / CELL), math.floor(x1 / CELL) + 1):
@@ -165,7 +214,7 @@ def build_ground(m, area, buildings_geom, instances):
                     box = shapely.box(cx * CELL, cy * CELL, (cx + 1) * CELL, (cy + 1) * CELL)
                     for q in polys(p.intersection(box)):
                         if isinstance(q, Polygon):
-                            m.flat((cx, cy), mat, q, z)
+                            m.flat((cx, cy), mat, q, z, uv=uv)
 
     # Kerbs: the edge of the road surface, facing into the road (the road is on each edge's left,
     # and Mesh.wall faces right, so walk each edge backwards).
