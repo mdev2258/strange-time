@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoadNightRain: the night level with wet surfaces (Megascans road, slate, render as darker glossy child instances; flat pavement, kerbs, yards, brick wet twins), haze 0.06. Lumen reflections of the lamps and lit windows in the road. No falling rain yet. At a lamp (view -12886,6931,250 yaw 72.9), static camera",
+  "map": "WalmerRoadNightRain",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 100.9,
+  "low_1pct_fps": 85.2,
+  "gpu_ms": {"avg": 9.23, "p50": 8.99, "p99": 10.38},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2766, "budget": 5187},
+  "before_ms": {"m2_night_dry_same_view": 8.96}
+}

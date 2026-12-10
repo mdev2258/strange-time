@@ -15,7 +15,7 @@ Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
 Python/                    # editor scripts (run inside Unreal)
   make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
-  make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad), --night <Area>Night, from the map data
+  make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad), --night/--rain variants, from the map data
 Scripts/                   # PowerShell, run from this folder
   check.ps1                # build + make the bench level + bench it: the one command
   make_area.ps1            # map data -> meshes -> level, for an area (default walmer_road)
@@ -81,7 +81,7 @@ PlayerStart: for overviews, and for matching a Street View photo's spot.
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
 flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](Data/README.md).
 
-`.\Scripts\make_area.ps1 -Area walmer_road` turns that into the levels `/Game/Maps/WalmerRoad` and `WalmerRoadNight` (same meshes, lamps and windows lit):
+`.\Scripts\make_area.ps1 -Area walmer_road` turns that into the levels `/Game/Maps/WalmerRoad` and `WalmerRoadNight` (same meshes, lamps and windows lit) and `WalmerRoadNightRain` (wet):
 
 1. `../tools/ue/build_area.py` (plain Python, needs `pip install shapely numpy`) works out
    the geometry: roads, pavements and kerbs, every building's walls, roofs and chimneys, in

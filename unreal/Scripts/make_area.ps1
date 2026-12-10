@@ -10,7 +10,7 @@ python (Join-Path $ProjectDir "..\tools\ue\build_area.py") --area $Area
 if ($LASTEXITCODE -ne 0) { throw "build_area.py failed" }
 
 $started = Get-Date
-foreach ($time in "", " --night") {     # the day level, then the night one from the same meshes
+foreach ($time in "", " --night", " --night --rain") {     # day, then night and night in rain from the same meshes
     $script = (Join-Path $ProjectDir "Python\make_area_level.py") + " --area $Area$time"
     & "$UE\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$Project" "-ExecutePythonScript=`"$script`"" `
         -unattended -nosplash -nop4 -stdout -FullStdOutLogOutput | Select-String "make_area_level|Area:|Error" | ForEach-Object { $_.Line }
