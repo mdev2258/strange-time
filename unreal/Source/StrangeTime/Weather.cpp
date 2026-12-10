@@ -1,17 +1,38 @@
 #include "Weather.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/MeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Kismet/GameplayStatics.h"
+#include "UObject/ConstructorHelpers.h"
 
 static TAutoConsoleVariable<float> CVarWetness(TEXT("st.Wetness"), -1.f,
 	TEXT("The street's wetness, 0 dry to 1 soaked, over the level's Weather actor. -1: the level's own."));
+static TAutoConsoleVariable<float> CVarRain(TEXT("st.Rain"), -1.f,
+	TEXT("How hard it rains, 0 to 1, over the level's Weather actor. -1: the level's own."));
 
 AWeather::AWeather()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Movable);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	for (const float Radius : {400.f, 900.f})       // cm; the engine's cylinder is 100 across and tall
+	{
+		UStaticMeshComponent* Sheet = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Rain%.0f"), Radius));
+		Sheet->SetupAttachment(RootComponent);
+		Sheet->SetStaticMesh(Cylinder.Object);
+		Sheet->SetRelativeScale3D(FVector(Radius / 50.f, Radius / 50.f, 20.f));
+		Sheet->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Sheet->SetCastShadow(false);
+		Sheet->SetVisibility(false);
+		Sheet->bVisibleInRayTracing = false;
+		RainSheets.Add(Sheet);
+	}
 }
 
 void AWeather::BeginPlay()
@@ -62,6 +83,15 @@ void AWeather::BeginPlay()
 		}
 	}
 	UE_LOG(LogTemp, Log, TEXT("Weather: %d surfaces in %d slots"), Live.Num(), Slots);
+
+	if (RainMaterial)
+	{
+		RainLive = UMaterialInstanceDynamic::Create(RainMaterial, this);
+		for (UStaticMeshComponent* Sheet : RainSheets)
+		{
+			Sheet->SetMaterial(0, RainLive);
+		}
+	}
 }
 
 void AWeather::Tick(float DeltaSeconds)
@@ -72,6 +102,28 @@ void AWeather::Tick(float DeltaSeconds)
 	if (!FMath::IsNearlyEqual(W, Applied, 1e-4f))
 	{
 		Apply(W);
+	}
+
+	const float OverRain = CVarRain.GetValueOnGameThread();
+	const float R = RainLive ? FMath::Clamp(OverRain >= 0.f ? OverRain : Rain, 0.f, 1.f) : 0.f;
+	if (R != RainApplied)
+	{
+		RainApplied = R;
+		if (RainLive)
+		{
+			RainLive->SetScalarParameterValue(TEXT("Rain"), R);
+		}
+		for (UStaticMeshComponent* Sheet : RainSheets)
+		{
+			Sheet->SetVisibility(R > 0.f);
+		}
+	}
+	if (R > 0.f)
+	{
+		if (const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0))
+		{
+			SetActorLocation(Cam->GetCameraLocation());
+		}
 	}
 }
 

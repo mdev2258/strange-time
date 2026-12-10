@@ -15,6 +15,9 @@ class UMaterialInstanceDynamic;
  * BeginPlay both the dry and the wet one are swapped everywhere for one shared dynamic instance,
  * and Wetness lerps its parameters between them. The console's st.Wetness overrides Wetness
  * (st.Wetness -1 hands it back), so the bench can try any weather on any level.
+ *
+ * Rain is the falling rain: streaks in RainMaterial on two cylinders round the camera (4 and
+ * 9 m out, 20 m tall), the material lit by the scene so it shows under lamps and fades in the dark.
  */
 UCLASS()
 class STRANGETIME_API AWeather : public AActor
@@ -32,6 +35,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Weather")
 	TArray<TObjectPtr<UMaterialInstance>> Wet;
 
+	/** 0 none, 1 a downpour. st.Rain overrides it like st.Wetness. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weather", meta = (ClampMin = 0, ClampMax = 1))
+	float Rain = 0.f;
+
+	/** The falling rain: a material with a "Rain" parameter, drawn on sheets round the camera. */
+	UPROPERTY(EditAnywhere, Category = "Weather")
+	TObjectPtr<UMaterialInterface> RainMaterial;
+
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -48,4 +59,11 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> Live;         // one per Wet, same order
 	TArray<FBlend> Blends;
 	float Applied = -1.f;
+
+	// Rain: two open cylinders (near and far) that follow the camera, streaks in their material.
+	UPROPERTY(VisibleAnywhere, Category = "Weather")
+	TArray<TObjectPtr<class UStaticMeshComponent>> RainSheets;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RainLive;
+	float RainApplied = -1.f;
 };

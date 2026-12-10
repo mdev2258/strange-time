@@ -335,6 +335,69 @@ def make_wet():
     return wet
 
 
+# Falling rain's streaks, on the Weather actor's cylinders (UV x round, y down; 20 m tall):
+# three layers of columns, each column a drop of random phase falling at 9 m/s.
+RAIN_HLSL = """
+float r = 0;
+for (int i = 0; i < 3; i++) {
+    float2 s = float2(90 + 60 * i, 8 + 4 * i);           // columns round, rows down
+    float2 p = UV * s;
+    float col = floor(p.x);
+    float h = frac(sin(col * 12.9898 + i * 78.233) * 43758.5453);
+    float y = frac(p.y - Time * 900 * s.y / 2000 + h * 7);
+    float x = abs(frac(p.x) - 0.5);
+    r += smoothstep(0.04, 0, x) * smoothstep(0, 0.03, y) * smoothstep(0.18, 0.04, y) * (0.5 + 0.5 * h);
+}
+return saturate(r);
+"""
+RAIN_OPACITY = 0.35
+
+
+def make_rain_material():
+    """M_Rain: lit translucent streaks (so they catch the lamps and vanish in the dark), their
+    opacity times the "Rain" parameter."""
+    path = f"{MATERIALS}/M_Rain"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):      # keep its streaks up to date
+        mat = unreal.load_asset(path)
+        for e in mel.get_material_expressions(mat):
+            if isinstance(e, unreal.MaterialExpressionCustom) and e.get_editor_property("code") != RAIN_HLSL:
+                e.set_editor_property("code", RAIN_HLSL)
+                mel.recompile_material(mat)
+                unreal.EditorAssetLibrary.save_loaded_asset(mat)
+        return mat
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Rain", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -200)
+    c.set_editor_property("constant", unreal.LinearColor(0.7, 0.72, 0.75, 1.0))
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -500, 100)
+    code.set_editor_property("code", RAIN_HLSL)
+    code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    ins = [unreal.CustomInput(), unreal.CustomInput()]
+    for i, n in zip(ins, ("UV", "Time")):
+        i.set_editor_property("input_name", n)
+    code.set_editor_property("inputs", ins)
+    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -800, 50)
+    tm = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -800, 150)
+    mel.connect_material_expressions(uv, "", code, "UV")
+    mel.connect_material_expressions(tm, "", code, "Time")
+    rain = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, 250)
+    rain.set_editor_property("parameter_name", "Rain")
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 100)
+    mel.connect_material_expressions(code, "", k, "A")
+    mel.connect_material_expressions(rain, "", k, "B")
+    o = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -150, 100)
+    o.set_editor_property("const_b", RAIN_OPACITY)
+    mel.connect_material_expressions(k, "", o, "A")
+    mel.connect_material_property(o, "", unreal.MaterialProperty.MP_OPACITY)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
 def wet_level(cells, wet):
     """Put the wet surfaces in the cells' slots (the Weather actor soaks the game; this shows it
     soaked in the editor too)."""
@@ -537,6 +600,8 @@ def main():
     weather = spawn(unreal.Weather, label="Weather")
     weather.set_editor_property("wet", list(wet.values()))
     weather.set_editor_property("wetness", 1.0 if RAIN else 0.0)
+    weather.set_editor_property("rain_material", make_rain_material())
+    weather.set_editor_property("rain", 1.0 if RAIN else 0.0)
 
     spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView")
 
