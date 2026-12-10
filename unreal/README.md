@@ -13,7 +13,7 @@ StrangeTime.uproject
 Config/                    # engine and game settings (Lumen, virtual shadows, TSR, DX12)
 Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
-  Weather.*                # AWeather: blends the street dry to wet live (st.Wetness 0..1)
+  Weather.*                # AWeather: wet streets and falling rain, live (st.Wetness, st.Rain 0..1)
 Python/                    # editor scripts (run inside Unreal)
   make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
   make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad), --night/--rain variants, from the map data
