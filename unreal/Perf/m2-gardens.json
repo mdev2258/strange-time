@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad with kerbs and wall clutter, plus front gardens from the data (781 dwarf wall pieces, 1,220 piers, 363 railings, 485 hedges, gates at our doors) and 1,590 wheelie bins (42,621 kit instances). Project default quality, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 102.3,
+  "low_1pct_fps": 88.1,
+  "gpu_ms": {"avg": 9.15, "p50": 8.89, "p99": 10.31},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2764, "budget": 5187},
+  "before_ms": {"m2_clutter": 9.08}
+}
