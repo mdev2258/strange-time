@@ -1029,6 +1029,110 @@ def street_furniture(m, area, houses):
             cylinder(m, "iron", x, y, 26.0, pave_h + 95.0, pave_h + 100.0)
 
 
+# Signs, textured from one atlas made here from the road data (Saved/Area/signs.png, imported as
+# T_signs): a street name plate on two legs at the mouth of each named side road, at the back of
+# its pavement, facing the road it leaves; and Portsmouth's 20 mph repeaters, back to back on
+# about half the lamp columns of the residential streets. (One-way and parking-zone signs wait
+# for those tags in the map data.)
+SIGNS_PNG = os.path.join(ROOT, "unreal", "Saved", "Area", "signs.png")
+PLATE_PX, PLATE_H, ROUNDEL_R = 112, 25.0, 15.0
+
+
+def sign_atlas(names):
+    """Draw the atlas; return the UV rect (u0, v0, u1, v1) of the 20 roundel and of each name's plate."""
+    from PIL import Image, ImageDraw, ImageFont
+    size, pad = 2048, 8
+    img = Image.new("RGB", (size, size), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.ellipse((pad, pad, 256 - pad, 256 - pad), fill=(200, 16, 30))
+    d.ellipse((pad + 26, pad + 26, 256 - pad - 26, 256 - pad - 26), fill=(255, 255, 255))
+    d.text((128, 128), "20", font=ImageFont.truetype("arialbd.ttf", 120), fill=(0, 0, 0), anchor="mm")
+    rects = {"20": (0, 0, 256, 256)}
+    font = ImageFont.truetype("arialbd.ttf", 64)
+    x, y = 256 + pad, pad
+    for n in sorted(names):
+        w = int(d.textlength(n.upper(), font=font)) + 2 * 44
+        if x + w > size - pad:
+            x, y = pad, y + PLATE_PX + 2 * pad
+            if y < 256:
+                y = 256 + pad
+        d.rectangle((x, y, x + w - 1, y + PLATE_PX - 1), fill=(255, 255, 255), outline=(0, 0, 0), width=6)
+        d.text((x + w / 2, y + PLATE_PX / 2), n.upper(), font=font, fill=(0, 0, 0), anchor="mm")
+        rects[n] = (x, y, x + w, y + PLATE_PX)
+        x += w + 2 * pad
+    assert y + PLATE_PX <= size, "sign atlas full"
+    os.makedirs(os.path.dirname(SIGNS_PNG), exist_ok=True)
+    img.save(SIGNS_PNG)
+    return {k: (a / size, b / size, c / size, e / size) for k, (a, b, c, e) in rects.items()}
+
+
+def street_signs(m, area, houses):
+    pave_h = area["pave_h_cm"]
+    tree = shapely.STRtree(houses)
+    lines, _, mouths = junctions(area)
+    mouths = [mo for mo in mouths if mo[1]["name"]]
+    uv = sign_atlas({mo[1]["name"] for mo in mouths})
+
+    def face(cell, c, f, half_w, z0, z1, r):
+        """A textured quad centred on c (2D), facing f, half_w wide, showing atlas rect r."""
+        w = (-f[1], f[0])                                  # the viewer's left, looking at it (Y is south)
+        a = (c[0] + w[0] * half_w, c[1] + w[1] * half_w)  # (Unreal faces are clockwise from the front)
+        b = (c[0] - w[0] * half_w, c[1] - w[1] * half_w)
+        m.quad(cell, "signs", (a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1),
+               (f[0], f[1], 0.0), [(r[0], r[3]), (r[2], r[3]), (r[2], r[1]), (r[0], r[1])])
+
+    def disc(cell, c, z, f, r):
+        """The 20 roundel, a 16-gon, centred on c (3D) at height z, facing f."""
+        w = (-f[1], f[0])
+        cu, cv, hu, hv = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, (r[2] - r[0]) / 2, (r[3] - r[1]) / 2
+        ring = [(math.sin(t), math.cos(t)) for t in (2 * math.pi * i / 16 for i in range(16))]
+        pts = [(c[0], c[1], z)] + [(c[0] + w[0] * s * ROUNDEL_R, c[1] + w[1] * s * ROUNDEL_R, z + k * ROUNDEL_R)
+                                   for s, k in ring]
+        m.tri_list(cell, "signs", pts, [(f[0], f[1], 0.0)] * 17,
+                   [(cu, cv)] + [(cu - s * hu, cv - k * hv) for s, k in ring],
+                   [i for j in range(16) for i in (0, 1 + j, 1 + (j + 1) % 16)])
+
+    for ls, rd, end, major in mouths:
+        e = ls.interpolate(0.0 if end == 0 else ls.length)
+        t = major["width_cm"] / 2.0 + PAVE_W + 60.0
+        if ls.length < t + 300.0 or h01("plate", round(e.x), round(e.y)) > 0.85:
+            continue
+        c = ls.interpolate(t if end == 0 else ls.length - t)
+        c2 = ls.interpolate(t + 1.0 if end == 0 else ls.length - t - 1.0)
+        v = ((c2.x - c.x), (c2.y - c.y))
+        k = math.hypot(*v) or 1.0
+        v = (v[0] / k, v[1] / k)                           # into the side road
+        r = uv[rd["name"]]
+        half = PLATE_H * (r[2] - r[0]) / (r[3] - r[1]) / 2
+        o = rd["width_cm"] / 2.0 + PAVE_W - 20.0           # the back of its pavement
+        for sd in ((1.0, -1.0) if h01("pside", round(e.x)) < 0.5 else (-1.0, 1.0)):
+            x, y = c.x - v[1] * o * sd, c.y + v[0] * o * sd
+            plate = LineString([(x - v[1] * half, y + v[0] * half), (x + v[1] * half, y - v[0] * half)])
+            if tree.query(plate.buffer(15.0), predicate="intersects").size:
+                continue
+            cell, z0 = cell_of(x, y), pave_h + 65.0
+            back = plate.buffer(1.5, cap_style="flat")
+            box(m, cell, "iron", back, z0, z0 + PLATE_H)
+            face(cell, (x - v[0] * 1.6, y - v[1] * 1.6), (-v[0], -v[1]), half, z0, z0 + PLATE_H, r)
+            for s in (-0.8, 0.8):                          # the legs, behind it
+                cylinder(m, "iron", x - v[1] * half * s + v[0] * 4.5, y + v[0] * half * s + v[1] * 4.5,
+                         3.0, pave_h, z0 + PLATE_H - 2.0, 4)
+            break
+
+    rlines = [ls for ls, rd in lines if rd["type"] == "residential"]
+    rtree = shapely.STRtree(rlines)
+    for l in area["lamps"]:
+        x, y, z = l["pos"]
+        if h01("repeater", round(x), round(y)) > 0.5 or not rlines:
+            continue
+        if rlines[int(rtree.nearest(Point(x, y)))].distance(Point(x, y)) > 900.0:
+            continue
+        a = math.radians(l["yaw"])                          # the arm reaches over the road
+        f = (-math.sin(a), math.cos(a))                     # along it
+        for sd in (1.0, -1.0):
+            disc(cell_of(x, y), (x + f[0] * sd * 8.6, y + f[1] * sd * 8.6), z + 250.0, (f[0] * sd, f[1] * sd), uv["20"])
+
+
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
@@ -1042,6 +1146,7 @@ def build(area):
     parked_cars(area, instances)
     street_lamps(m, area)
     street_furniture(m, area, houses)
+    street_signs(m, area, houses)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",

@@ -303,6 +303,37 @@ def make_glow_material():
     return mat
 
 
+def make_signs_material():
+    """M_signs: the sign atlas build_area.py draws from the road data (Saved/Area/signs.png),
+    imported afresh each time as T_signs."""
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", os.path.join(PROJECT, "Saved", "Area", "signs.png"))
+    task.set_editor_property("destination_path", f"{MATERIALS}/Textures")
+    task.set_editor_property("destination_name", "T_signs")
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", True)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    tex = unreal.load_asset(f"{MATERIALS}/Textures/T_signs")
+    path = f"{MATERIALS}/M_signs"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_signs", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+    s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -400, 0)
+    s.set_editor_property("texture", tex)
+    mel.connect_material_property(s, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, 300)
+    r.set_editor_property("r", 0.4)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mat.set_editor_property("used_with_nanite", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+
+
 def instance(name, parent, scalars={}, vectors={}, textures={}):
     """MATERIALS/<name>, a material instance of parent with these parameters (made or updated)."""
     tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -923,6 +954,7 @@ def main():
         ground = json.load(f)["pave_h_cm"]
     make_scans(ground)
     make_garage_doors(ground)
+    make_signs_material()
     make_puddle_material()
     wet = make_wet()
     sky_mat = make_sky_material()
