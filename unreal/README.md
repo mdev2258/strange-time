@@ -13,9 +13,10 @@ StrangeTime.uproject
 Config/                    # engine and game settings (Lumen, virtual shadows, TSR, DX12)
 Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
+  Weather.*                # AWeather: wet streets and falling rain, live (st.Wetness, st.Rain 0..1)
 Python/                    # editor scripts (run inside Unreal)
   make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
-  make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad) from the map data
+  make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad), --night/--rain variants, from the map data
 Scripts/                   # PowerShell, run from this folder
   check.ps1                # build + make the bench level + bench it: the one command
   make_area.ps1            # map data -> meshes -> level, for an area (default walmer_road)
@@ -75,13 +76,20 @@ Every run starts from the project's quality settings (`Config/DefaultGameUserSet
 
 `-View X,Y,Z,Pitch,Yaw` (cm, degrees) puts the camera somewhere other than the level's
 PlayerStart: for overviews, and for matching a Street View photo's spot.
+`-Path "X,Y,Z;X,Y,Z;..." -Speed <cm/s>` moves it along a line instead, looking ahead, to
+bench running or driving; `python Scripts/street_path.py "Walmer Road" [--side 350 --z 170]`
+prints a street from the map data as one.
+
+`.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
+`Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),
+with the Street View link for the same spot and heading in `Bench\gate\spots.txt`.
 
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
 flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](Data/README.md).
 
-`.\Scripts\make_area.ps1 -Area walmer_road` turns that into the level `/Game/Maps/WalmerRoad`:
+`.\Scripts\make_area.ps1 -Area walmer_road` turns that into the levels `/Game/Maps/WalmerRoad` and `WalmerRoadNight` (same meshes, lamps and windows lit) and `WalmerRoadNightRain` (wet):
 
 1. `../tools/ue/build_area.py` (plain Python, needs `pip install shapely numpy`) works out
    the geometry: roads, pavements and kerbs, every building's walls, roofs and chimneys, in
@@ -96,8 +104,14 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
    `/Game/Area/Kit`, then builds the level round them, the kit parts as instances. Its
    materials must be flagged for Nanite and instancing: without that the game quietly draws
    the meshes' low-poly fallbacks (look for `missing usage flag` in the log).
-   Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate),
+   Where Fab has a real surface (`SURFACES` in the script: Megascans asphalt, render, slate; brick is `M_BrickScan`, world-projected),
    the meshes use an `MI_<name>` instance of it, tiled to its real size and its textures capped
-   at 2K; everything else is a flat `M_<name>` stand-in.
+   at 2K; everything else is a flat `M_<name>` stand-in. A kit part named with a full asset path
+   (`/Game/...`, e.g. the Megascans kerb stones) is placed as that mesh as it is; a
+   `__<slot>=<material>` suffix swaps one of its slots (the Fab cars get our paints that way),
+   and the script switches Nanite on for such meshes and copies any engine-side master
+   material into `/Game/Fab/Materials` with the flags it needs.
+   Surfaces that get wet have an `MI_<name>_wet` child (the flat ones are `MI_<name>` of
+   `M_Flat` so they can blend); each level's Weather actor blends between the two.
 
 Nothing in the level is placed by hand: delete it and the script makes it again from the data.

@@ -9,6 +9,7 @@ again from the JSON. The lighting is the bench level's, less the volumetric clou
 Axes: X east, Y south, Z up, centimetres.
 """
 import json
+import math
 import os
 import sys
 
@@ -45,7 +46,8 @@ KIT_SRGB = {
     "rubbed": (0.62, 0.28, 0.17), "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56),
     "plastic": (0.85, 0.85, 0.83), "alu": (0.7, 0.72, 0.74), "mortar": (0.55, 0.54, 0.5),
     "reveal": (0.5, 0.25, 0.18), "frame": (0.86, 0.85, 0.8), "upvc": (0.88, 0.88, 0.86),
-    "brass": (0.62, 0.47, 0.2), "wood": (0.35, 0.24, 0.15),
+    "brass": (0.62, 0.47, 0.2), "wood": (0.35, 0.24, 0.15), "foliage": (0.12, 0.22, 0.08),
+    "binbody": (0.08, 0.08, 0.08), "lid_green": (0.1, 0.35, 0.12), "binbag": (0.02, 0.02, 0.02),
 }
 MATS.update({k: (tuple(c ** 2.2 for c in v), 0.6) for k, v in KIT_SRGB.items()})
 MATS["glass"] = ((0.005, 0.006, 0.008), 0.05)
@@ -53,11 +55,21 @@ MATS["glass"] = ((0.005, 0.006, 0.008), 0.05)
 DOOR_PAINT = {"maroon": (0.4, 0.05, 0.05), "navy": (0.07, 0.13, 0.3), "green": (0.07, 0.2, 0.12),
               "black": (0.05, 0.05, 0.05), "white": (0.85, 0.85, 0.83), "wood": (0.45, 0.3, 0.12)}
 MATS.update({f"paint_{k}": (tuple(c ** 2.2 for c in v), 0.35) for k, v in DOOR_PAINT.items()})
+# Parked cars' paints (the Godot game's props.gd PAINTS, sRGB) and lamps.
+CAR_PAINT = [(0.62, 0.63, 0.65), (0.08, 0.08, 0.09), (0.85, 0.85, 0.84), (0.35, 0.05, 0.06),
+             (0.08, 0.14, 0.32), (0.32, 0.34, 0.36), (0.15, 0.25, 0.18), (0.55, 0.42, 0.18)]
+MATS.update({f"carpaint_{i}": (tuple(c ** 2.2 for c in v), 0.25) for i, v in enumerate(CAR_PAINT)})
+MATS.update({"taillamp": ((0.35, 0.01, 0.01), 0.1), "indicator": ((0.6, 0.2, 0.01), 0.1),
+             "tyre": ((0.012, 0.012, 0.012), 0.9),
+             "lamp_steel": ((0.033, 0.036, 0.04), 0.5), "lamp_glow": ((0.9, 0.85, 0.75), 0.2),
+             # Road paint and ironwork (build_area.py's road_markings).
+             "line_white": ((0.6, 0.6, 0.57), 0.6), "line_yellow": ((0.62, 0.36, 0.02), 0.6),
+             "gully": ((0.015, 0.015, 0.015), 0.5), "manhole": ((0.05, 0.05, 0.048), 0.45)})
 
 # Real surfaces from Fab (Megascans), where we have them: area material -> (material instance,
 # its texture's size in metres, parameter tweaks). Each becomes MI_<name>, which the meshes use
 # over M_<name>.
-# Still to come: brick, pavement slabs.
+# Still to come: pavement slabs. (Brick is make_brick_material's.)
 FAB = "/Game/Fab/Megascans/Surfaces"
 SURFACES = {
     "road": (f"{FAB}/Asphalt_Road_tiggcjdo/Raw/tiggcjdo_tier_0/Materials/MI_tiggcjdo", 2.0, {}),
@@ -75,6 +87,38 @@ SKY_ZENITH = (0.48, 0.52, 0.58)
 SKY_BRIGHTNESS = 3.0
 SUN_LUX = 1.5
 SUN_ANGLE = 12.0               # degrees across: shadows as soft as under thin cloud
+
+# Night (--night makes /Game/Maps/<Area>Night from the same meshes): a dark sky with the town's
+# sodium glow low down, a faint moon, and the street lamps lit: LED heads, 4000 K.
+NIGHT = "--night" in ARGS
+if NIGHT:
+    MAP_NAME += "Night"
+    MAP += "Night"
+    SKY_HORIZON, SKY_ZENITH, SKY_BRIGHTNESS = (0.5, 0.33, 0.2), (0.06, 0.06, 0.07), 1.5
+    SUN_LUX, SUN_ANGLE, SUN_ELEVATION = 0.03, 1.0, 35.0
+
+# Wet: MI_<name>_wet, a child of each surface's MI_<name> that overrides what rain changes.
+# Ground and roofs go dark and glossy (water in the texture's pores), walls only a little. Every
+# level gets a Weather actor (C++) that blends between the two live; --rain (with or without
+# --night) makes <Area>[Night]Rain, soaked, with the wet ones in its slots and denser haze.
+RAIN = "--rain" in ARGS
+if RAIN:
+    MAP_NAME += "Rain"
+    MAP += "Rain"
+WET_SURFACES = {"road": {"Brightness": 0.5, "Min Roughness": 0.03, "Max Roughness": 0.18, "Normal Intensity": 0.5},
+                "slate": {"Brightness": 0.6, "Min Roughness": 0.05, "Max Roughness": 0.3},
+                "render": {"Brightness": 0.85, "Max Roughness": 0.6},
+                "brick": {"Brightness": 0.7, "Roughness Scale": 0.5},
+                "puddle": {"Water": 1.0}}
+# Flat stand-ins that get wet: MI_<name> of M_Flat (so their colour and roughness can blend).
+WET_FLAT = {"pavement": (0.55, 0.1), "kerb": (0.55, 0.15), "yard": (0.5, 0.12), "roof_flat": (0.6, 0.08),
+            "fascia": (0.9, 0.3)}                                  # colour scale, roughness
+LAMP_LUMENS = 4000.0
+LAMP_KELVIN = 4000.0
+LAMP_GLOW = 60.0               # the lens's emissive, against night exposure
+WINDOWS_LIT = 0.35             # share of windows lit at night
+WINDOW_GLOW = 3.0              # their emissive (warm, behind curtains)
+NIGHT_EV = 3.0                 # night exposure, EV100: a lamp-lit street, exposed like a photo
 
 def log(msg):
     unreal.log(f"make_area_level: {msg}")
@@ -106,42 +150,78 @@ def make_materials():
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
 
 
+def cap_textures(mi):
+    """Megascans textures come at 8K: cap a Fab material instance's at MAX_TEXTURE."""
+    mel = unreal.MaterialEditingLibrary
+    for t in mel.get_texture_parameter_names(mi):
+        tex = mel.get_material_instance_texture_parameter_value(mi, t)
+        if tex and "/Fab/Megascans/" in tex.get_path_name() and tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
+            tex.set_editor_property("max_texture_size", MAX_TEXTURE)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+
+def flag_master(material):
+    """Flag the master material under an instance for Nanite and instancing (see make_materials)."""
+    m = material
+    while isinstance(m, unreal.MaterialInstance):
+        m = m.get_editor_property("parent")
+    if m and not (m.get_editor_property("used_with_nanite") and m.get_editor_property("used_with_instanced_static_meshes")):
+        m.set_editor_property("used_with_nanite", True)
+        m.set_editor_property("used_with_instanced_static_meshes", True)
+        unreal.MaterialEditingLibrary.recompile_material(m)
+        unreal.EditorAssetLibrary.save_loaded_asset(m)
+
+
+def localise(mi):
+    """A Fab import's instance whose master is engine content without our flags (the glTF
+    importer's M_Default): point it at a copy in /Game/Fab/Materials, which flag_master can save."""
+    parent = mi.get_editor_property("parent")
+    if not isinstance(parent, unreal.Material) or parent.get_path_name().startswith("/Game/") or \
+            (parent.get_editor_property("used_with_nanite") and parent.get_editor_property("used_with_instanced_static_meshes")):
+        return
+    path = f"/Game/Fab/Materials/{parent.get_name()}_flagged"
+    copy = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
+        unreal.EditorAssetLibrary.duplicate_asset(parent.get_path_name(), path)
+    unreal.MaterialEditingLibrary.set_material_instance_parent(mi, copy)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi)
+
+
+def flag_instance_meshes():
+    """The instances that name a mesh of their own (Megascans kerbs, Fab cars): Nanite on, and
+    their materials flagged."""
+    with open(MESH_JSON) as f:
+        paths = {i["part"].split("__")[0] if "=" in i["part"] else i["part"]
+                 for i in json.load(f)["instances"] if i["part"].startswith("/")}
+    for p in paths:
+        mesh = unreal.load_asset(p)
+        if mesh is None:
+            unreal.log_warning(f"make_area_level: no {p}")
+            continue
+        meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        nanite = meshes.get_nanite_settings(mesh)
+        if not nanite.enabled:
+            nanite.enabled = True
+            meshes.set_nanite_settings(mesh, nanite, True)
+            log(f"Nanite on for {p}: {'saved' if unreal.EditorAssetLibrary.save_loaded_asset(mesh, False) else 'NOT SAVED'}")
+        for sm in mesh.get_editor_property("static_materials"):
+            if sm.material_interface:
+                if isinstance(sm.material_interface, unreal.MaterialInstance):
+                    localise(sm.material_interface)
+                    cap_textures(sm.material_interface)
+                flag_master(sm.material_interface)
+
 def make_surfaces():
     """MI_<name> for each of SURFACES: the Megascans instance, tiled to its real size (the area
     meshes' UVs are in metres). Flags the Megascans master for Nanite and instancing, and caps
     the textures at MAX_TEXTURE."""
-    tools = unreal.AssetToolsHelpers.get_asset_tools()
-    mel = unreal.MaterialEditingLibrary
-    masters = set()
     for name, (src, metres, params) in SURFACES.items():
         parent = unreal.load_asset(src)
         if parent is None:
             unreal.log_warning(f"make_area_level: no {src}: {name} stays flat")
             continue
-        for t in mel.get_texture_parameter_names(parent):
-            tex = mel.get_material_instance_texture_parameter_value(parent, t)
-            if tex and "/Fab/Megascans/" in tex.get_path_name() and tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
-                tex.set_editor_property("max_texture_size", MAX_TEXTURE)
-                unreal.EditorAssetLibrary.save_loaded_asset(tex)
-        m = parent
-        while isinstance(m, unreal.MaterialInstance):
-            m = m.get_editor_property("parent")
-        masters.add(m)
-        path = f"{MATERIALS}/MI_{name}"
-        mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
-            tools.create_asset(f"MI_{name}", MATERIALS, unreal.MaterialInstanceConstant,
-                               unreal.MaterialInstanceConstantFactoryNew())
-        mel.set_material_instance_parent(mi, parent)
-        for k, v in {"Tiling": 1.0 / metres, **params}.items():
-            mel.set_material_instance_scalar_parameter_value(mi, k, v)
-        mel.update_material_instance(mi)
-        unreal.EditorAssetLibrary.save_loaded_asset(mi)
-    for m in masters:
-        if not (m.get_editor_property("used_with_nanite") and m.get_editor_property("used_with_instanced_static_meshes")):
-            m.set_editor_property("used_with_nanite", True)
-            m.set_editor_property("used_with_instanced_static_meshes", True)
-            mel.recompile_material(m)
-            unreal.EditorAssetLibrary.save_loaded_asset(m)
+        cap_textures(parent)
+        flag_master(parent)
+        instance(f"MI_{name}", parent, {"Tiling": 1.0 / metres, **params})
+
 
 def make_sky_material():
     """M_OvercastSky: unlit, marked as sky (so the real-time sky light captures it), horizon to
@@ -149,6 +229,11 @@ def make_sky_material():
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     mel = unreal.MaterialEditingLibrary
     path = f"{MATERIALS}/M_OvercastSky"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        # Made before the mask was fixed (it passed x and y too, tinting the sky by direction).
+        if any(isinstance(e, unreal.MaterialExpressionComponentMask) and e.get_editor_property("r")
+               for e in mel.get_material_expressions(unreal.load_asset(path))):
+            unreal.EditorAssetLibrary.delete_asset(path)
     if not unreal.EditorAssetLibrary.does_asset_exist(path):
         mat = tools.create_asset("M_OvercastSky", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
         mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -156,6 +241,8 @@ def make_sky_material():
         mat.set_editor_property("is_sky", True)
         cam = mel.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -900, 0)
         up = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -750, 0)
+        for ch in "rga":
+            up.set_editor_property(ch, False)
         up.set_editor_property("b", True)
         mel.connect_material_expressions(cam, "", up, "")
         neg = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, 0)
@@ -180,9 +267,10 @@ def make_sky_material():
         mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
-    mpath = f"{MATERIALS}/MI_OvercastSky"
+    name = "MI_NightSky" if NIGHT else "MI_OvercastSky"
+    mpath = f"{MATERIALS}/{name}"
     mi = unreal.load_asset(mpath) if unreal.EditorAssetLibrary.does_asset_exist(mpath) else \
-        tools.create_asset("MI_OvercastSky", MATERIALS, unreal.MaterialInstanceConstant,
+        tools.create_asset(name, MATERIALS, unreal.MaterialInstanceConstant,
                            unreal.MaterialInstanceConstantFactoryNew())
     mel.set_material_instance_parent(mi, unreal.load_asset(path))
     mel.set_material_instance_vector_parameter_value(mi, "Horizon", unreal.LinearColor(*SKY_HORIZON, 1.0))
@@ -191,6 +279,414 @@ def make_sky_material():
     mel.update_material_instance(mi)
     unreal.EditorAssetLibrary.save_loaded_asset(mi)
     return mi
+
+def make_glow_material():
+    """M_lamp_glow_on: the lamp lens, lit (the night level swaps it in for M_lamp_glow)."""
+    path = f"{MATERIALS}/M_lamp_glow_on"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_lamp_glow_on", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, 0)
+    c.set_editor_property("constant", unreal.LinearColor(1.0, 0.9, 0.78, 1.0))
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 0)
+    k.set_editor_property("const_b", LAMP_GLOW)
+    mel.connect_material_expressions(c, "", k, "A")
+    mel.connect_material_property(k, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def instance(name, parent, scalars={}, vectors={}):
+    """MATERIALS/<name>, a material instance of parent with these parameters (made or updated)."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mel = unreal.MaterialEditingLibrary
+    path = f"{MATERIALS}/{name}"
+    mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
+        tools.create_asset(name, MATERIALS, unreal.MaterialInstanceConstant,
+                           unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, parent)
+    mel.clear_all_material_instance_parameters(mi)     # none left over from an older parent
+    for k, v in scalars.items():
+        mel.set_material_instance_scalar_parameter_value(mi, k, v)
+    for k, v in vectors.items():
+        mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1.0))
+    mel.update_material_instance(mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi)
+    return mi
+
+
+def sync_code(path, hlsl):
+    """Load a material made earlier and bring its Custom node's HLSL up to date with the script's."""
+    mat = unreal.load_asset(path)
+    for e in unreal.MaterialEditingLibrary.get_material_expressions(mat):
+        if isinstance(e, unreal.MaterialExpressionCustom) and e.get_editor_property("code") != hlsl:
+            e.set_editor_property("code", hlsl)
+            unreal.MaterialEditingLibrary.recompile_material(mat)
+            unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def make_flat_surfaces():
+    """M_Flat (a colour and a roughness, as parameters) and MI_<name> of it for WET_FLAT, which
+    the meshes use over M_<name>, so the weather can blend them."""
+    path = f"{MATERIALS}/M_Flat"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+    else:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Flat", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -300, 0)
+        c.set_editor_property("parameter_name", "Colour")
+        mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        r = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -300, 200)
+        r.set_editor_property("parameter_name", "Roughness")
+        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    for k in WET_FLAT:
+        if k not in SURFACES:       # a real surface's MI_<name> is make_surfaces'
+            colour, rough = MATS[k]
+            instance(f"MI_{k}", mat, {"Roughness": rough}, {"Colour": colour})
+    instance("MI_brick", make_brick_material(), {"Brightness": 1.0, "Roughness Scale": 1.0})
+
+
+# Brick: Max's Megascans scan (Brick Wall Worn, 2 x 1 m), laid at UK size (75 mm courses, so
+# 2.5 x 1.25 m) from world position (cm) along the face, so courses stay level from house to
+# house and the kit's parts (which have no UVs) get it too. The normal map is turned to world
+# space with the same axes. "Brightness" and "Roughness Scale" are what rain changes.
+BRICK = f"{FAB}/Brick_Wall_Worn_sexkaitb/Raw/sexkaitb_tier_0/Textures/T_sexkaitb_8K"
+BRICK_SIZE = (250.0, 125.0)
+BRICK_UV_HLSL = """
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+float2 w = abs(N.z) > 0.7 ? Pos.xy : float2(dot(Pos.xy, a), -Pos.z);
+return w / Size;
+"""
+BRICK_NORMAL_HLSL = """
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+float3 t = abs(N.z) > 0.7 ? float3(1, 0, 0) : float3(a, 0);
+float3 b = abs(N.z) > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
+return normalize(t * T.x + b * T.y + N * T.z);
+"""
+
+
+def custom(mat, hlsl, out, names, x, y):
+    mel = unreal.MaterialEditingLibrary
+    code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, x, y)
+    code.set_editor_property("code", hlsl)
+    code.set_editor_property("output_type", out)
+    ins = []
+    for n in names:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        ins.append(i)
+    code.set_editor_property("inputs", ins)
+    return code
+
+
+def make_brick_material():
+    path = f"{MATERIALS}/M_BrickScan"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):      # its graph is made afresh each time
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BrickScan", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+    mat.set_editor_property("tangent_space_normal", False)
+    pos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1300, 0)
+    nrm = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1300, 100)
+    size = mel.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -1300, 200)
+    size.set_editor_property("r", BRICK_SIZE[0])
+    size.set_editor_property("g", BRICK_SIZE[1])
+    uv = custom(mat, BRICK_UV_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT2, ("Pos", "N", "Size"), -1100, 100)
+    mel.connect_material_expressions(pos, "", uv, "Pos")
+    mel.connect_material_expressions(nrm, "", uv, "N")
+    mel.connect_material_expressions(size, "", uv, "Size")
+    samples = {}
+    for i, k in enumerate("B N ORM".split()):
+        tex = unreal.load_asset(f"{BRICK}_{k}")
+        if tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
+            tex.set_editor_property("max_texture_size", MAX_TEXTURE)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -800, -300 + 300 * i)
+        s.set_editor_property("texture", tex)
+        cs = tex.get_editor_property("compression_settings")
+        s.set_editor_property("sampler_type",
+            unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL if cs == unreal.TextureCompressionSettings.TC_NORMALMAP else
+            unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if cs == unreal.TextureCompressionSettings.TC_MASKS else
+            unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if tex.get_editor_property("srgb") else
+            unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        mel.connect_material_expressions(uv, "", s, "UVs")
+        samples[k] = s
+    bright = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, -400)
+    bright.set_editor_property("parameter_name", "Brightness")
+    bright.set_editor_property("default_value", 1.0)
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, -300)
+    mel.connect_material_expressions(samples["B"], "RGB", col, "A")
+    mel.connect_material_expressions(bright, "", col, "B")
+    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    wn = custom(mat, BRICK_NORMAL_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("N", "T"), -400, 0)
+    mel.connect_material_expressions(nrm, "", wn, "N")
+    mel.connect_material_expressions(samples["N"], "RGB", wn, "T")
+    mel.connect_material_property(wn, "", unreal.MaterialProperty.MP_NORMAL)
+    rs = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, 400)
+    rs.set_editor_property("parameter_name", "Roughness Scale")
+    rs.set_editor_property("default_value", 1.0)
+    rough = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 300)
+    mel.connect_material_expressions(samples["ORM"], "G", rough, "A")
+    mel.connect_material_expressions(rs, "", rough, "B")
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(samples["ORM"], "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+# Puddles (build_area.py lays them in the gutters): smooth value noise on the ground, 90 cm
+# across; a puddle shows where the noise is under its "Water" (0 dry, 1 full), so it grows from
+# ragged middles as the street gets wet.
+PUDDLE_HLSL = """
+float2 p = Pos.xy / 90.0;
+float2 i = floor(p);
+float2 f = frac(p);
+f = f * f * (3 - 2 * f);
+float a = frac(sin(dot(i, float2(127.1, 311.7))) * 43758.5453);
+float b = frac(sin(dot(i + float2(1, 0), float2(127.1, 311.7))) * 43758.5453);
+float c = frac(sin(dot(i + float2(0, 1), float2(127.1, 311.7))) * 43758.5453);
+float d = frac(sin(dot(i + float2(1, 1), float2(127.1, 311.7))) * 43758.5453);
+return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+"""
+
+
+def make_puddle_material():
+    """M_Puddle (masked water: dark, mirror-smooth) and MI_puddle, dry, which the meshes use."""
+    path = f"{MATERIALS}/M_Puddle"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = sync_code(path, PUDDLE_HLSL)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Puddle", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -200)
+        c.set_editor_property("constant", unreal.LinearColor(0.01, 0.01, 0.011, 1.0))
+        mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -100)
+        r.set_editor_property("r", 0.03)
+        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -600, 100)
+        code.set_editor_property("code", PUDDLE_HLSL)
+        code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", "Pos")
+        code.set_editor_property("inputs", [pin])
+        wp = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -800, 100)
+        mel.connect_material_expressions(wp, "", code, "Pos")
+        water = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, 250)
+        water.set_editor_property("parameter_name", "Water")
+        full = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, 250)
+        full.set_editor_property("const_b", 1.25)              # 1: nearly all of the oval
+        mel.connect_material_expressions(water, "", full, "A")
+        mask = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -200, 150)
+        mel.connect_material_expressions(full, "", mask, "A")
+        mel.connect_material_expressions(code, "", mask, "B")
+        mel.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    instance("MI_puddle", mat, {"Water": 0.0})
+
+
+def make_wet():
+    """MI_<name>_wet for every surface that gets wet: slot name -> wet instance."""
+    wet = {}
+    for name, params in WET_SURFACES.items():
+        parent = unreal.load_asset(f"{MATERIALS}/MI_{name}") \
+            if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_{name}") else None
+        if parent:
+            wet[name] = instance(f"MI_{name}_wet", parent, params)
+    for name, (s, rough) in WET_FLAT.items():
+        if name not in SURFACES:
+            wet[name] = instance(f"MI_{name}_wet", unreal.load_asset(f"{MATERIALS}/MI_{name}"),
+                                 {"Roughness": rough}, {"Colour": tuple(c * s for c in MATS[name][0])})
+    return wet
+
+
+# Falling rain's streaks, on the Weather actor's cylinders (UV x round, y down; 20 m tall):
+# three layers of columns, each column a drop of random phase falling at 9 m/s.
+RAIN_HLSL = """
+float r = 0;
+for (int i = 0; i < 3; i++) {
+    float2 s = float2(90 + 60 * i, 8 + 4 * i);           // columns round, rows down
+    float2 p = UV * s;
+    float col = floor(p.x);
+    float h = frac(sin(col * 12.9898 + i * 78.233) * 43758.5453);
+    float y = frac(p.y - Time * 900 * s.y / 2000 + h * 7);
+    float x = abs(frac(p.x) - 0.5);
+    r += smoothstep(0.04, 0, x) * smoothstep(0, 0.03, y) * smoothstep(0.18, 0.04, y) * (0.5 + 0.5 * h);
+}
+return saturate(r);
+"""
+RAIN_OPACITY = 0.35
+
+
+def make_rain_material():
+    """M_Rain: lit translucent streaks (so they catch the lamps and vanish in the dark), their
+    opacity times the "Rain" parameter."""
+    path = f"{MATERIALS}/M_Rain"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return sync_code(path, RAIN_HLSL)
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Rain", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mat.set_editor_property("two_sided", True)
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -200)
+    c.set_editor_property("constant", unreal.LinearColor(0.7, 0.72, 0.75, 1.0))
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -500, 100)
+    code.set_editor_property("code", RAIN_HLSL)
+    code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    ins = [unreal.CustomInput(), unreal.CustomInput()]
+    for i, n in zip(ins, ("UV", "Time")):
+        i.set_editor_property("input_name", n)
+    code.set_editor_property("inputs", ins)
+    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -800, 50)
+    tm = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -800, 150)
+    mel.connect_material_expressions(uv, "", code, "UV")
+    mel.connect_material_expressions(tm, "", code, "Time")
+    rain = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, 250)
+    rain.set_editor_property("parameter_name", "Rain")
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 100)
+    mel.connect_material_expressions(code, "", k, "A")
+    mel.connect_material_expressions(rain, "", k, "B")
+    o = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -150, 100)
+    o.set_editor_property("const_b", RAIN_OPACITY)
+    mel.connect_material_expressions(k, "", o, "A")
+    mel.connect_material_property(o, "", unreal.MaterialProperty.MP_OPACITY)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def wet_level(cells, wet):
+    """Put the wet surfaces in the cells' slots (the Weather actor soaks the game; this shows it
+    soaked in the editor too)."""
+    n = 0
+    for actor in cells:
+        comp = actor.static_mesh_component
+        for slot in [str(s) for s in comp.get_material_slot_names()]:
+            if slot in wet:
+                comp.set_material_by_name(slot, wet[slot])
+                n += 1
+    log(f"{n} wet surfaces")
+
+
+def make_night_glass():
+    """M_glass_night: the kit's glass with a third of the windows lit behind the curtains, warm
+    and a bit uneven (picked per instance, so the same window stays lit)."""
+    path = f"{MATERIALS}/M_glass_night"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.load_asset(path)
+    mel = unreal.MaterialEditingLibrary
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_glass_night", MATERIALS, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    base, rough = MATS["glass"]
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, -200)
+    c.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, -100)
+    r.set_editor_property("r", rough)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    rnd = mel.create_material_expression(mat, unreal.MaterialExpressionPerInstanceRandom, -700, 100)
+    add = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -550, 100)
+    add.set_editor_property("const_b", WINDOWS_LIT)
+    mel.connect_material_expressions(rnd, "", add, "A")
+    lit = mel.create_material_expression(mat, unreal.MaterialExpressionFloor, -400, 100)   # 1 for the lit ones
+    mel.connect_material_expressions(add, "", lit, "")
+    warm = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, 250)
+    warm.set_editor_property("constant", unreal.LinearColor(1.0, 0.55, 0.25, 1.0))
+    k = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -250, 100)
+    mel.connect_material_expressions(lit, "", k, "A")
+    mel.connect_material_expressions(warm, "", k, "B")
+    # Brightness 1.3..2x WINDOW_GLOW by the same random, so the lit ones differ.
+    var = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -250, 250)
+    var.set_editor_property("const_b", 2.0 * WINDOW_GLOW)
+    mel.connect_material_expressions(rnd, "", var, "A")
+    out = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 150)
+    mel.connect_material_expressions(k, "", out, "A")
+    mel.connect_material_expressions(var, "", out, "B")
+    mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return mat
+
+
+def light_windows(kit):
+    glass = make_night_glass()
+    n = 0
+    for comp in kit.get_components_by_class(unreal.InstancedStaticMeshComponent):
+        mesh = comp.get_editor_property("static_mesh")
+        if mesh and not mesh.get_name().startswith("Kit_car") and \
+                "glass" in [str(s) for s in comp.get_material_slot_names()]:
+            comp.set_material_by_name("glass", glass)
+            n += comp.get_instance_count()
+    log(f"{n} windows and doors with night glass")
+
+
+def light_lamps(meshes, actors):
+    """A spot light under each lamp head (pointing down, no shadows: 87 shadowed lights would
+    cost more than the street), and the lenses lit."""
+    with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
+        lamps = json.load(f)["lamps"]
+    for i, l in enumerate(lamps):
+        x, y, z = l["pos"]
+        a = math.radians(l["yaw"])
+        light = spawn(unreal.SpotLight, (x + 90.0 * math.cos(a), y + 90.0 * math.sin(a), z + 505.0), (-90.0, 0.0, 0.0),
+                      f"Lamp_{i}")
+        c = light.get_component_by_class(unreal.SpotLightComponent)
+        c.set_mobility(unreal.ComponentMobility.MOVABLE)
+        c.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+        c.set_editor_property("intensity", LAMP_LUMENS)
+        c.set_editor_property("use_temperature", True)
+        c.set_editor_property("temperature", LAMP_KELVIN)
+        c.set_editor_property("outer_cone_angle", 80.0)
+        c.set_editor_property("inner_cone_angle", 55.0)
+        c.set_editor_property("attenuation_radius", 2200.0)
+        c.set_editor_property("source_radius", 20.0)
+        c.set_editor_property("cast_shadows", False)
+    # Exposure pinned (auto exposure would lift the night into a green dusk): manual, with no
+    # physical camera, so the compensation is the exposure in stops off EV100 0.
+    ppv = spawn(unreal.PostProcessVolume, label="NightExposure")
+    ppv.set_editor_property("unbound", True)
+    s = ppv.get_editor_property("settings")
+    s.set_editor_property("override_auto_exposure_method", True)
+    s.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL)
+    s.set_editor_property("override_auto_exposure_apply_physical_camera_exposure", True)
+    s.set_editor_property("auto_exposure_apply_physical_camera_exposure", False)
+    s.set_editor_property("override_auto_exposure_bias", True)
+    s.set_editor_property("auto_exposure_bias", -NIGHT_EV)
+    ppv.set_editor_property("settings", s)
+    glow = make_glow_material()
+    for actor in actors:
+        comp = actor.static_mesh_component
+        if "lamp_glow" in [str(n) for n in comp.get_material_slot_names()]:
+            comp.set_material_by_name("lamp_glow", glow)
+    log(f"{len(lamps)} lamps lit")
+
 
 def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
     """Spawn an actor at loc (cm) with rot (pitch, yaw, roll in degrees)."""
@@ -210,7 +706,11 @@ def main():
 
     make_materials()
     make_surfaces()
+    make_flat_surfaces()
+    make_puddle_material()
+    wet = make_wet()
     sky_mat = make_sky_material()
+    flag_instance_meshes()
 
     # The level: emptied if it's there (deleting a map in use fails), else made.
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -224,21 +724,24 @@ def main():
         unreal.log_error(f"make_area_level: couldn't create {MAP}")
         return
 
-    # The meshes: always rebuilt, so they match the data.
-    if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
-        unreal.EditorAssetLibrary.delete_directory(MESHES)
-    meshes = unreal.AreaMeshLibrary.build_area_meshes(MESH_JSON, MESHES, MATERIALS)
+    # The meshes: always rebuilt, so they match the data (the night level reuses the day's).
+    if NIGHT:
+        meshes = [unreal.load_asset(p) for p in unreal.EditorAssetLibrary.list_assets(MESHES, recursive=False)]
+    else:
+        if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
+            unreal.EditorAssetLibrary.delete_directory(MESHES)
+        meshes = unreal.AreaMeshLibrary.build_area_meshes(MESH_JSON, MESHES, MATERIALS)
+        for m in meshes:
+            unreal.EditorAssetLibrary.save_loaded_asset(m)
     if not meshes:
         unreal.log_error("make_area_level: no meshes built")
         return
-    for m in meshes:
-        unreal.EditorAssetLibrary.save_loaded_asset(m)
     log(f"{len(meshes)} meshes in {MESHES}")
 
     # The house kit's parts, rebuilt the same way.
-    if unreal.EditorAssetLibrary.does_directory_exist(KIT):
+    if not NIGHT and unreal.EditorAssetLibrary.does_directory_exist(KIT):
         unreal.EditorAssetLibrary.delete_directory(KIT)
-    for m in unreal.AreaMeshLibrary.build_area_meshes(KIT_JSON, KIT, MATERIALS):
+    for m in [] if NIGHT else unreal.AreaMeshLibrary.build_area_meshes(KIT_JSON, KIT, MATERIALS):
         unreal.EditorAssetLibrary.save_loaded_asset(m)
 
     # Overcast: the sky dome lights the scene through the sky light; the sun only adds a little
@@ -263,12 +766,25 @@ def main():
     fog = spawn(unreal.ExponentialHeightFog, label="Fog")
     fog_c = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     fog_c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*(c * SKY_BRIGHTNESS * 0.3 for c in SKY_HORIZON), 1.0))
-    fog_c.set_editor_property("fog_density", 0.03)
+    fog_c.set_editor_property("fog_density", 0.06 if RAIN else 0.03)
+    cells = []
     for m in meshes:
         actor = spawn(unreal.StaticMeshActor, label=m.get_name())
         actor.static_mesh_component.set_static_mesh(m)
+        cells.append(actor)
+    if NIGHT:
+        light_lamps(meshes, cells)
+    if RAIN:
+        wet_level(cells, wet)
     kit = spawn(unreal.StaticMeshActor, label="Kit")
     log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
+    if NIGHT:
+        light_windows(kit)
+    weather = spawn(unreal.Weather, label="Weather")
+    weather.set_editor_property("wet", list(wet.values()))
+    weather.set_editor_property("wetness", 1.0 if RAIN else 0.0)
+    weather.set_editor_property("rain_material", make_rain_material())
+    weather.set_editor_property("rain", 1.0 if RAIN else 0.0)
 
     spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView")
 

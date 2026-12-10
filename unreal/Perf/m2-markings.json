@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad (day) with road markings and ironwork as area geometry: double yellows 10 m round each junction along the kerb, give-way lines at side-road mouths, a gully every 25 m along kerbs, manhole covers every 40 m",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 99.4,
+  "low_1pct_fps": 85.6,
+  "gpu_ms": {"avg": 9.42, "p50": 9.16, "p99": 10.72},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2798, "budget": 5187},
+  "before_ms": {"m2_lamps": 9.42}
+}

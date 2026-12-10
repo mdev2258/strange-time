@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad with kerbs, plus wall clutter from the kit: 2,720 gutters, 333 downpipes and hoppers, 440 alarm boxes, 236 dishes (37,784 kit instances). Project default quality, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 102.7,
+  "low_1pct_fps": 88.2,
+  "gpu_ms": {"avg": 9.08, "p50": 8.84, "p99": 10.30},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2765, "budget": 5187},
+  "before_ms": {"m2_kerbs": 9.09}
+}

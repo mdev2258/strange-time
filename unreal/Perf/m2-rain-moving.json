@@ -1,0 +1,15 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "The M2 check, redone with rain falling: WalmerRoadNightRain (soaked by the Weather actor, rain 1, lamps and windows lit) with the camera moving. drive: down the middle of Walmer Road at 11 m/s, 1.3 m eye height. run: along its pavement at 5.5 m/s, 1.7 m. bench.ps1 -Path (Scripts/street_path.py) -Speed, 20 s recorded",
+  "map": "WalmerRoadNightRain",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "drive": {"avg_fps": 84.5, "low_1pct_fps": 72.9, "frame_ms": {"avg": 11.83, "p99": 13.72, "max": 16.00},
+            "gpu_ms": {"avg": 11.09, "p50": 10.98, "p99": 12.44}, "pct_frames_at_60": 100.0},
+  "run": {"avg_fps": 86.5, "low_1pct_fps": 75.1, "frame_ms": {"avg": 11.56, "p99": 13.31, "max": 15.37},
+            "gpu_ms": {"avg": 10.81, "p50": 10.63, "p99": 12.25}, "pct_frames_at_60": 100.0},
+  "vram_mb": {"used": 2802, "budget": 5187},
+  "before_ms": {"m2_night_rain_moving_drive": 10.87, "m2_night_rain_moving_run": 10.63}
+}

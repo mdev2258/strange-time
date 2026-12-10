@@ -99,18 +99,57 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Bay windows: 663 canted bays (one or two storeys, the Godot map's odds per style) with
         the kit's sill bands, corner posts and lead-roofed caps; front doors in six paints.
         8.4 ms GPU (`unreal/Perf/m2-bays.json`).
+  - [x] Wall clutter: gutters on every eave, downpipes and hoppers on the party walls, alarm
+        boxes between the upstairs windows, dishes only on walls that face the satellite.
+        No GPU cost: 9.1 ms (`unreal/Perf/m2-clutter.json`).
+  - [x] Front gardens and bins: the data's 926 garden walls and hedges (brick dwarf walls,
+        copings, piers, some railings) with gates cut where our doors are; one or two wheelie
+        bins outside most terraced houses. 9.15 ms GPU (`unreal/Perf/m2-gardens.json`).
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
   - [x] Render, slate and asphalt from Fab, as `MI_<name>` instances tiled to real size (2K
         textures, not 8K). 8.5 ms GPU, 2.8 GB of the 5.2 GB VRAM budget, which the bench now
         reports (`unreal/Perf/m2-megascans.json`).
-  - [ ] Brick and pavement slabs: waiting on the assets.
-- [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
-- [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
+  - [x] Kerbs: Megascans kerb stones (two variants) laid along every road edge, 12,894 of
+        them. 9.1 ms GPU, +0.55 ms (`unreal/Perf/m2-kerbs.json`).
+  - [x] Brick: Megascans Brick Wall Worn (`M_BrickScan`), laid from world position at UK course
+        height so the kit's parts get it and courses line up house to house; it wets like the rest.
+        (Before it, `M_BrickBond` drew the bond procedurally: 9.1 ms, `unreal/Perf/m2-brick.json`.)
+  - [ ] Pavement slabs: waiting on the asset.
+- [x] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
+  - [x] Lines and ironwork from the road data: double yellows round every junction (following
+        the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole
+        covers every 40 m. 9.4 ms GPU, no change (`unreal/Perf/m2-markings.json`).
+  - [x] Wet, live: every level has a Weather actor (C++) whose Wetness (0 to 1, or `st.Wetness`
+        at the console) blends the street's surfaces from dry to wet as the game runs. The flat
+        stand-ins are instances of one master now so they blend too. Soaked costs 0.4 ms at
+        night (9.3 against 8.9, `unreal/Perf/m2-weather.json`).
+- [x] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
         real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
         (`unreal/Perf/m2-overcast.json`).
-- [ ] Parked unbranded cars from Fab.
+  - [x] Street lamps: the data's 87, built like the Godot game's (steel column, arm, flat LED
+        head with a lens for night). 9.4 ms GPU (`unreal/Perf/m2-lamps.json`).
+  - [x] Night: `make_area.ps1` also builds `WalmerRoadNight` from the same meshes: a murky
+        town-glow sky, the lamps lit (spot lights, 4000 K, no shadows), a third of the
+        windows lit, exposure pinned. 9.0 ms GPU at a lamp (`unreal/Perf/m2-night.json`).
+        Also fixed the sky material, which tinted the sky by compass direction.
+  - [x] Wet: `WalmerRoadNightRain`, the night level with every surface swapped for a wet one
+        (dark and glossy ground and roofs, damp walls), so the road mirrors the lamps and
+        windows. 9.2 ms GPU (`unreal/Perf/m2-night-rain.json`). Wetness is live now (Road
+        surface, above).
+  - [x] Falling rain: the Weather actor's Rain (or `st.Rain`) draws streaks on two see-through
+        cylinders that follow the camera, lit by the scene, so rain shows under the lamps and
+        fades into the dark. +0.3 ms.
+  - [x] Puddles: ovals in the gutters (more at the gullies, where water runs), from the road
+        data. Their material shows them only as the street gets wet, growing from ragged
+        middles. No measurable cost: 9.6 ms GPU raining at a lamp (`unreal/Perf/m2-rain.json`).
+- [x] Parked unbranded cars from Fab: a generic saloon (85%) and coupé (15%) in our eight
+      paints; vans stay ours. Nanite, anisotropy off, out of Lumen's indirect: 9.9 ms GPU at
+      Renny Road, +1.0 (`unreal/Perf/m2-fab-cars.json`).
+  - [x] Stand-ins before that: the data's 466 parked cars as our own generated models
+        (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,
+        +0.3 (`unreal/Perf/m2-cars.json`).
 - [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
       whether people sit right in the scene).
 
@@ -122,6 +161,11 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 
 **Check (not a gate):** record fps at 1080p while running and driving the street at night in
 rain. If it's well under 60 here, fix it now; it only gets worse with the whole island.
+- [x] Done on the wet night level (no falling rain yet), the bench now moving the camera along
+      the street: driving 86 fps (10.9 ms GPU, 1% lows 73), running 88 fps (10.6 ms). Every
+      frame over 60 (`unreal/Perf/m2-night-rain-moving.json`).
+- [x] Redone with rain falling: driving 84.5 fps (11.1 ms GPU, 1% lows 73), running 86.5 fps
+      (10.8 ms). Still every frame over 60 (`unreal/Perf/m2-rain-moving.json`).
 
 **Budget for an RTX 2060 (6 GB):**
 - Render below 1080p and upscale (DLSS works on RTX 20-series; TSR otherwise). Already upscaling

@@ -12,7 +12,9 @@
  * for shaders and streaming to settle), records every frame's time and GPU time for N
  * seconds, takes a screenshot, writes report.json next to it and quits. Output goes to
  * -BenchOut=<dir>, or Saved/Bench if that's not given. -BenchView=X,Y,Z,Pitch,Yaw (cm, degrees)
- * puts the camera there instead of at the PlayerStart. Without -BenchSeconds it does nothing.
+ * puts the camera there instead of at the PlayerStart. -BenchPath="X,Y,Z;X,Y,Z;..." with
+ * -BenchSpeed=<cm/s> moves it along that line instead (from the start of the warmup, looking
+ * the way it goes), to bench running or driving. Without -BenchSeconds it does nothing.
  *
  * Scripts/bench.ps1 runs it.
  */
@@ -41,5 +43,7 @@ private:
 	bool bShotRequested = false;
 	int32 FramesSinceShot = 0;
 	TArray<double> View;          // X, Y, Z, Pitch, Yaw, or empty
+	TArray<FVector> Path;         // -BenchPath, or empty
+	double Speed = 0.0;           // cm/s along Path
 	bool bViewLogged = false;
 };

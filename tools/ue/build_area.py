@@ -131,7 +131,14 @@ def ccw_edges(poly):
                 yield a, b
 
 
-def build_ground(m, area, buildings_geom):
+# Megascans kerb stones (Fab "Street Curbs"): 104 cm long, 17 cm deep, 10 cm tall, origin at the
+# bottom centre. Laid along every road edge, a 1 cm lip above the pavement so they cover the flat kerb.
+KERBS = ["/Game/Fab/Megascans/3D/Street_Curbs_sepxW/Raw/sepxW_tier_0/StaticMeshes/sepxW_LOD0_TIER0_000",
+         "/Game/Fab/Megascans/3D/Street_Curbs_sepxW/Raw/sepxW_tier_0/StaticMeshes/sepxW_LOD0_TIER0_001"]
+KERB_L, KERB_HALF, KERB_TOP = 104.0, 8.7, 10.2
+
+
+def build_ground(m, area, buildings_geom, instances):
     """Roads at z = 0; everything else at pavement height, with kerbs between."""
     pave_h = area["pave_h_cm"]
     r = area["radius_m"] * 100.0
@@ -167,7 +174,133 @@ def build_ground(m, area, buildings_geom):
             if Point(a).distance(Point(0, 0)) > r + 2900.0:
                 continue      # the cut edge of the area, not a kerb
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-            m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)
+            m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)      # fills the gaps on curves
+            L = math.dist(a, b)
+            if L < 30.0:
+                continue
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            side = (u[1], -u[0])                                   # the pavement's side
+            k = max(1, round(L / KERB_L))
+            yaw = math.degrees(math.atan2(u[1], u[0]))
+            for i in range(k):
+                s, o = (i + 0.5) * L / k, KERB_HALF - 3.0         # face 3 cm proud of the flat kerb wall
+                xy = (a[0] + u[0] * s + side[0] * o, a[1] + u[1] * s + side[1] * o)
+                put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + 1.0 - KERB_TOP,
+                       yaw, L / k / KERB_L)
+    road_markings(m, area, road, r)
+
+
+# Road markings and ironwork (UK sizes): double yellows 10 m round each junction, following the
+# kerb; give-way lines across the mouth of each side road; a gully by the kerb every 25 m and a
+# manhole cover down the middle every 40 m. Painted on 4 mm above the road.
+LINE_Z = 0.4
+
+
+def paint(m, mat, pts):
+    poly = Polygon(pts)
+    if poly.area > 1.0:
+        c = poly.centroid
+        m.flat(cell_of(c.x, c.y), mat, poly, LINE_Z)
+
+
+# Puddles: ovals of water lying in the gutter, kept to the road. Their material (M_Puddle in
+# make_area_level.py) shows them only as the street gets wet, growing from ragged middles.
+PUDDLE_Z = 0.8
+
+
+def puddle(m, road, c, u, n, k):
+    """A puddle beside the kerb at c (u along the kerb, n into the road), sized by k in 0..1."""
+    a, b = 80.0 + 220.0 * k, 35.0 + 50.0 * k                    # half length, half width
+    o = b + 5.0
+    pts = [(c[0] + u[0] * a * math.cos(t) + n[0] * (o + b * math.sin(t)),
+            c[1] + u[1] * a * math.cos(t) + n[1] * (o + b * math.sin(t)))
+           for t in (i * math.pi / 8 for i in range(16))]
+    for p in polys(Polygon(pts).intersection(road)):
+        if p.geom_type == "Polygon" and p.area > 1.0:
+            m.flat(cell_of(p.centroid.x, p.centroid.y), "puddle", p, PUDDLE_Z)
+
+
+def road_markings(m, area, road, r):
+    lines = [(LineString(rd["points"]), rd) for rd in area["roads"] if len(rd["points"]) >= 2]
+    junctions, mouths = [], []
+    for i, (ls, rd) in enumerate(lines):
+        for end in (0, -1):
+            e = Point(rd["points"][end])
+            touch = [j for j, (ls2, _) in enumerate(lines) if j != i and ls2.distance(e) < 50.0]
+            inner = [j for j in touch if min(Point(lines[j][1]["points"][k]).distance(e) for k in (0, -1)) > 50.0]
+            if inner or len(touch) >= 2:
+                junctions.append(e)
+            if inner and rd["type"] != "service":
+                mouths.append((ls, rd, end, lines[inner[0]][1]))
+    if not junctions:
+        return
+    zone = unary_union([j.buffer(1000.0, 8) for j in junctions])
+
+    for p in polys(road):
+        run, count = 0.0, 0
+        for a, b in ccw_edges(p):
+            if Point(a).distance(Point(0, 0)) > r + 2900.0:
+                continue
+            L = math.dist(a, b)
+            if L < 1.0:
+                continue
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            n = (-u[1], u[0])                                    # into the road (it's on the left)
+            at = lambda q, o: (q[0] + n[0] * o, q[1] + n[1] * o)
+            seg = LineString([a, b]).intersection(zone)
+            for piece in getattr(seg, "geoms", [seg]):
+                if piece.is_empty or piece.length < 20.0:
+                    continue
+                q0, q1 = piece.coords[0], piece.coords[-1]
+                for o0 in (10.0, 25.0):                           # two 75 mm lines, 75 mm apart
+                    paint(m, "line_yellow", [at(q0, o0), at(q1, o0), at(q1, o0 + 7.5), at(q0, o0 + 7.5)])
+            # Every 12.5 m along the kerb: a gully (every other one), and maybe a puddle in the
+            # gutter (more often at a gully, where the water runs to).
+            while run + L >= 1250.0:
+                s = 1250.0 - run
+                c = (a[0] + u[0] * s, a[1] + u[1] * s)
+                k = h01("gully", round(c[0]), round(c[1]))
+                gully, count = count % 2 == 0, count + 1
+                if gully:
+                    g0, g1 = (c[0] - u[0] * 25, c[1] - u[1] * 25), (c[0] + u[0] * 25, c[1] + u[1] * 25)
+                    paint(m, "gully", [at(g0, 5.0), at(g1, 5.0), at(g1, 40.0), at(g0, 40.0)])
+                if k < (0.6 if gully else 0.3):
+                    puddle(m, road, c, u, n, k)
+                a, L, run = c, L - s, 0.0
+            run += L
+
+    # Give way: two broken lines across the side road's left half, where it meets the main road.
+    for ls, rd, end, major in mouths:
+        d = major["width_cm"] / 2.0 + 30.0
+        if ls.length < d + 100.0:
+            continue
+        c = ls.interpolate(d if end == 0 else ls.length - d)
+        e = ls.interpolate(0.0 if end == 0 else ls.length)
+        v = ((e.x - c.x) / d, (e.y - c.y) / d)                    # towards the junction
+        w = (v[1], -v[0])                                         # the driver's left (Unreal's Y is south)
+        half = rd["width_cm"] / 2.0 - 20.0
+        P = lambda s, t: (c.x + w[0] * s + v[0] * t, c.y + w[1] * s + v[1] * t)
+        s = 0.0
+        while s < half:
+            s1 = min(s + 60.0, half)
+            for t0 in (0.0, -40.0):                              # 200 mm lines, 200 mm apart
+                paint(m, "line_white", [P(s, t0), P(s1, t0), P(s1, t0 + 20.0), P(s, t0 + 20.0)])
+            s += 90.0
+
+    # Manhole covers down the middle.
+    for ls, rd in lines:
+        if rd["type"] == "service":
+            continue
+        s = 1500.0
+        while s < ls.length - 500.0:
+            c, c2 = ls.interpolate(s), ls.interpolate(s + 1.0)
+            v = (c2.x - c.x, c2.y - c.y)
+            k = math.hypot(*v) or 1.0
+            v, w = (v[0] / k, v[1] / k), (-v[1] / k, v[0] / k)
+            off = (h01("mh", round(c.x), round(c.y)) - 0.5) * 120.0
+            P = lambda s_, t: (c.x + v[0] * t + w[0] * (s_ + off), c.y + v[1] * t + w[1] * (s_ + off))
+            paint(m, "manhole", [P(-33, -33), P(33, -33), P(33, 33), P(-33, 33)])
+            s += 4000.0
 
 
 # Facades: holes in the street walls, filled by the house kit's pockets (tools/kit/make_kit.py),
@@ -262,7 +395,44 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances):
             put(win, sc, z0)
             put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
             put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
+    if doors:
+        wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
+        for j in range(nh):              # wheelie bins by the wall, away from the door (or by the bay)
+            r = h01("bins", b["id"], j)
+            if r >= 0.7:
+                continue
+            o = 45.0 + (BAY_D if bays else 0.0)
+            far = (j + 1) * L / nh - 45.0 if side == 0 else j * L / nh + 45.0
+            for i in range(2 if r < 0.4 else 1):
+                put_at(instances, "st_bin_green_L0" if i else "st_bin_L0", at(far + (75.0 * i if side else -75.0 * i), o),
+                       pave_h, yaw + (h01("ba", b["id"], j, i) - 0.5) * 16.0)
     return holes
+
+
+# Clutter on the terraces' fronts: downpipes on the party walls, alarm boxes between the
+# upstairs windows, dishes on walls that face the satellite (south-south-east: Astra at 28E).
+DISH_DIR = (math.sin(math.radians(145)), -math.cos(math.radians(145)))   # Unreal X east, Y south
+ALARM_PAINT = [("white", 0.45), ("navy", 0.2), ("maroon", 0.2), ("black", 0.15)]
+
+
+def wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, zf_top, floors):
+    hw = L / nh
+    pipe_top = h - 45.0                  # the hopper's 23 cm reach the gutter (see pitched_roof)
+    for k in range(1, nh):
+        if h01("dp", b["id"], k) < 0.5:
+            put_at(instances, "downpipe_L0", at(k * hw, 10.0), pave_h, yaw, 1.0, (pipe_top - pave_h) / 100.0)
+            put_at(instances, "hopper_L0", at(k * hw, 10.0), pipe_top, yaw)
+    if floors < 2:
+        return
+    sunny = out[0] * DISH_DIR[0] + out[1] * DISH_DIR[1] > 0.3
+    for j in range(nh):
+        if h01("alarm", b["id"], j) < 0.3:
+            put_at(instances, "alarm_box_L0____" + pick(ALARM_PAINT, "ap", b["id"], j), at((j + 0.5) * hw),
+                   zf_top + SILL_Z + WIN_H - 38.0, yaw)
+        if sunny and h01("dish", b["id"], j) < 0.35:
+            end = 1 if h01("de", b["id"], j) < 0.5 else 0
+            put_at(instances, "satellite_L0", at((j + end) * hw + (35.0 if end == 0 else -35.0)),
+                   zf_top + 120.0, yaw)
 
 
 def put_at(instances, part, xy, z, yaw, sx=1.0, sz=1.0):
@@ -300,8 +470,41 @@ def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, in
     for corner, side in ((fa, -1.0), (fb, 1.0)):
         put_at(instances, "bay_post_L0", corner, pave_h, yaw - side * 30.0, 1.0, (top - 30.0 - pave_h) / 100.0)
 
-def read_glb(path):
-    """The meshes in a .glb: {node name: [(material, positions, normals, uvs, indices)]}."""
+
+# Parked cars: our own unbranded models (tools/cars), picked by the Godot game's weights, in its
+# eight paints (make_area_level.py's CAR_PAINT). Their materials, onto the area's.
+CAR_WEIGHTS = [("supermini", 4), ("hatch", 5), ("saloon", 3), ("estate", 3), ("suv", 3), ("van", 2)]
+CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "TailLamp": "taillamp",
+            "Indicator": "indicator", "Tyre": "tyre"}         # the rest (trim, arches, interior): black
+
+
+# Fab's unbranded cars, used for every car but the vans: key -> (mesh, paint slot, lift (cm),
+# share). Their paint is our M_carpaint_<variant>, put in the paint slot (AreaMeshLibrary's
+# "<mesh>__<slot>=<material>"): theirs has a flake texture that turns every colour near black.
+# The coupe is a sporty one for Fratton, so it's rare.
+FAB_CARS = {"sedan": ("/Game/Fab/Generic_Sedan_Car/generic_sedan_car/StaticMeshes/generic_sedan_car",
+                      "Car_Paint_-_All_Colors", 1.2, 0.85),
+            "coupe": ("/Game/Fab/Generic_Sport_Coupé_Car/generic_sport_coupe_car/StaticMeshes/generic_sport_coupe_car",
+                      "car-body", 0.0, 0.15)}
+
+
+def parked_cars(area, instances):
+    total = sum(w for _, w in CAR_WEIGHTS)
+    for c in area["parked"]:
+        x, y = c["pos"][:2]
+        model = c.get("model") or pick([(n, w / total) for n, w in CAR_WEIGHTS], "car", round(x), round(y))
+        # The models face +Y; the data's yaw is the way the car faces.
+        if model == "van":
+            put_at(instances, f"car_van__{c['variant'] % 8}", (x, y), 0.0, c["yaw"] - 90.0)
+            continue
+        key = pick([(k, v[3]) for k, v in FAB_CARS.items()], "fabcar", round(x), round(y))
+        mesh, slot, dz, _ = FAB_CARS[key]
+        put_at(instances, f"{mesh}__{slot}=M_carpaint_{c['variant'] % 8}", (x, y), dz, c["yaw"] - 90.0)
+
+
+def read_glb(path, world=False):
+    """The meshes in a .glb: {node name: [(material, positions, normals, uvs, indices)]}. With
+    world, positions are moved by their node's translation (the cars; the kit's are all at 0)."""
     with open(path, "rb") as f:
         d = f.read()
     jlen = struct.unpack_from("<I", d, 12)[0]
@@ -324,7 +527,11 @@ def read_glb(path):
         prims = []
         for pr in g["meshes"][node["mesh"]]["primitives"]:
             at = pr["attributes"]
-            prims.append((g["materials"][pr["material"]]["name"], acc(at["POSITION"]), acc(at["NORMAL"]),
+            pos = acc(at["POSITION"])
+            if world and "translation" in node:      # ponytail: translation only, which is all the cars use
+                tx, ty, tz = node["translation"]
+                pos = [(x + tx, y + ty, z + tz) for x, y, z in pos]
+            prims.append((g["materials"][pr["material"]]["name"], pos, acc(at["NORMAL"]),
                           acc(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None, [i[0] for i in acc(pr["indices"])]))
         out[node["name"]] = prims
     return out
@@ -341,7 +548,14 @@ def kit_meshes(parts):
     for part in sorted(parts):
         secs = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "idx": []})
         name, wall, paint = (part.split("__") + ["", ""])[:3]
-        for mat, pos, nrm, uv, idx in glb[name]:
+        if name.startswith("car_"):          # car_<model>__<paint>: every node of the model, merged
+            glb_car = read_glb(os.path.join(ROOT, "assets", "cars", "gen", name[4:] + ".glb"), True)
+            prims = [("carpaint_" + wall if m == "Paint" else CAR_MATS.get(m, "iron"), *rest)
+                     for v in glb_car.values() for m, *rest in v]
+            wall = ""
+        else:
+            prims = glb[name]
+        for mat, pos, nrm, uv, idx in prims:
             s = secs[wall if wall and mat == "reveal" else ("paint_" + paint if paint and mat == "paint" else mat)]
             base = len(s["pos"]) // 3
             for k, (x, y, z) in enumerate(pos):
@@ -431,7 +645,7 @@ def flat_roof(m, cell, poly, h, wall_mat, parapet):
         m.flat(cell, wall_mat, poly.exterior.buffer(12.0, 1, join_style=2).intersection(poly), h + 55.0)
 
 
-def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys):
+def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys, instances):
     """A gable roof over the frame's rectangle, ridge along it, with chimney stacks at the ends
     (on the party walls). chimneys holds the stacks already built, so neighbours share one."""
     (rx, ry), ua, ub, ha, hb = frame
@@ -459,6 +673,10 @@ def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys):
         # The soffit: the gap under the overhang between the wall top and the fascia.
         m.quad(cell, "fascia", P(-ha, side * hb, h), P(ha, side * hb, h), P(ha, side * hb_eave, ze),
                P(-ha, side * hb_eave, ze), (0.0, 0.0, -1.0), [(0, 0), (1, 0), (1, 1), (0, 1)])
+        # A gutter on the fascia (the kit's faces right of its yaw, so turn it to face out).
+        o = (ub[0] * side, ub[1] * side)
+        put_at(instances, "gutter_L0", P(0, side * hb_eave, 0)[:2], ze - 2.0,
+               math.degrees(math.atan2(o[0], -o[1])), 2 * ha / 100.0)
 
     # Chimney stacks on the party walls at each end of the ridge, centred on the wall.
     w, l, up = CHIMNEY
@@ -522,7 +740,7 @@ def build_house(m, b, chimneys, pave_h, instances):
         if f is None:
             flat_roof(m, qcell, q, h, wall_mat, not rows)
         else:
-            pitched_roof(m, qcell, f, h, rise, wall_mat, b["id"], chimneys)
+            pitched_roof(m, qcell, f, h, rise, wall_mat, b["id"], chimneys, instances)
 
 
 def view_point(area):
@@ -547,6 +765,80 @@ def view_point(area):
             "yaw": round(math.degrees(math.atan2(d[1], d[0])), 2)}
 
 
+def garden_walls(area, instances):
+    """Front garden boundaries from the data: a clipped hedge, or a dwarf brick wall with a
+    stone coping, piers at the ends and sometimes railings (the Godot map's kit_place.py).
+    A gate is cut wherever one of our front doors faces the wall, with piers either side."""
+    z = area["pave_h_cm"]
+    doors = [i["t"][:2] for i in instances if i["part"].startswith("pk_door")]
+    for g in area["garden_walls"]:
+        x, y = g["pos"][:2]
+        L, yaw = g["length_cm"], g["yaw"]
+        u = (math.cos(math.radians(yaw)), math.sin(math.radians(yaw)))
+        at = lambda d: (x + u[0] * d, y + u[1] * d)
+        k = (round(x), round(y))
+        # The wall as pieces [a, b] along u, with gates cut out; ends flagged as gate sides.
+        cuts = sorted(a for a, p in ((u[0] * (dx - x) + u[1] * (dy - y), abs(u[0] * (dy - y) - u[1] * (dx - x)))
+                                     for dx, dy in doors) if p < 600.0 and -L / 2 - 50.0 < a < L / 2 + 50.0)
+        pieces, a0, gate0 = [], -L / 2, False
+        for c in cuts:
+            if c - 55.0 > a0 + 20.0:
+                pieces.append((a0, c - 55.0, gate0, True))
+            a0, gate0 = max(a0, c + 55.0), True
+        if L / 2 > a0 + 20.0:
+            pieces.append((a0, L / 2, gate0, False))
+        for pi, (a, b, ga, gb) in enumerate(pieces):
+            pl, mid = b - a, at((a + b) / 2)
+            if g["hedge"]:
+                n = max(1, round(pl / 115.0))
+                hh = 0.85 + 0.45 * h01("hh", *k)
+                for i in range(n):
+                    put_at(instances, "st_hedge_L0" if i % 2 else "st_hedge2_L0", at(a + pl / n * (i + 0.5)), z,
+                           yaw + (180.0 if h01("hf", *k, pi, i) < 0.5 else 0.0), (pl / n + 12.0) / 125.0, hh)
+                continue
+            put_at(instances, "st_wall_L0", mid, z, yaw, pl / 100.0)
+            put_at(instances, "st_coping_L0", mid, z, yaw, (pl + 4.0) / 100.0)
+            if h01("rail", *k) < 0.3:
+                n = max(1, round(pl / 100.0))
+                for i in range(n):
+                    put_at(instances, "st_railing_L0", at(a + pl / n * (i + 0.5)), z, yaw, pl / n / 100.0)
+            if pl < 110.0:                       # room for one pier: on the gate side
+                if ga or gb:
+                    put_at(instances, "st_pier_L0", at(a + 21.0 if ga else b - 21.0), z, yaw)
+                continue
+            for end, gate, s in ((-1, ga, a + 12.0), (1, gb, b - 12.0)):
+                if gate or h01("pier", *k, end) < 0.75:
+                    put_at(instances, "st_pier_L0", at(s), z, yaw)
+
+def box(m, cell, mat, poly, z0, z1):
+    """A prism on a footprint polygon: sides, top, and a bottom (seen from below)."""
+    for a, c in ccw_edges(poly):
+        m.wall(cell, mat, a, c, z0, z1)
+    m.flat(cell, mat, poly, z1)
+    if z0 > 1.0:
+        pts = list(poly.exterior.coords)[:-1]
+        if poly.exterior.is_ccw:
+            pts.reverse()                              # clockwise from above = facing down
+        m.tri_list(cell, mat, [(x, y, z0) for x, y in pts], [(0.0, 0.0, -1.0)] * len(pts),
+                   [(x / 100, y / 100) for x, y in pts], [i for k in range(1, len(pts) - 1) for i in (0, k, k + 1)])
+
+
+def street_lamps(m, area):
+    """The data's lamps as the Godot game builds them: a steel column, a short arm over the
+    road, a flat LED head with its glowing lens underneath (lamp_glow, lit at night)."""
+    for l in area["lamps"]:
+        x, y, z = l["pos"]
+        t = (math.cos(math.radians(l["yaw"])), math.sin(math.radians(l["yaw"])))
+        cell = cell_of(x, y)
+        rect = lambda d, hl, hw: Polygon([(x + t[0] * (d + a) - t[1] * b, y + t[1] * (d + a) + t[0] * b)
+                                          for a, b in ((-hl, -hw), (hl, -hw), (hl, hw), (-hl, hw))])
+        box(m, cell, "lamp_steel", Point(x, y).buffer(13.0, 2), z, z + 60.0)
+        box(m, cell, "lamp_steel", Point(x, y).buffer(8.0, 2), z + 60.0, z + 520.0)
+        box(m, cell, "lamp_steel", rect(45.0, 45.0, 4.0), z + 511.0, z + 519.0)
+        box(m, cell, "lamp_steel", rect(90.0, 25.0, 25.0), z + 515.0, z + 527.0)
+        box(m, cell, "lamp_glow", rect(90.0, 20.0, 20.0), z + 510.0, z + 515.0)
+
+
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
@@ -554,7 +846,10 @@ def build(area):
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
             build_house(m, b, chimneys, area["pave_h_cm"], instances)
-    build_ground(m, area, unary_union([p for p in houses if p.is_valid]))
+    build_ground(m, area, unary_union([p for p in houses if p.is_valid]), instances)
+    garden_walls(area, instances)
+    parked_cars(area, instances)
+    street_lamps(m, area)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
@@ -579,7 +874,8 @@ def main():
           f"({os.path.getsize(path) // 1024} KB)")
     kit_path = os.path.join(ROOT, "unreal", "Saved", "Area", "kit.mesh.json")
     with open(kit_path, "w") as f:
-        json.dump(kit_meshes({i["part"] for i in out["instances"]}), f, separators=(",", ":"))
+        json.dump(kit_meshes({i["part"] for i in out["instances"] if not i["part"].startswith("/")}), f,
+                  separators=(",", ":"))
     print(f"{kit_path}: {os.path.getsize(kit_path) // 1024} KB")
 
 
