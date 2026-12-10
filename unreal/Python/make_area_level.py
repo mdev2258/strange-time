@@ -97,10 +97,10 @@ if NIGHT:
     SKY_HORIZON, SKY_ZENITH, SKY_BRIGHTNESS = (0.5, 0.33, 0.2), (0.06, 0.06, 0.07), 1.5
     SUN_LUX, SUN_ANGLE, SUN_ELEVATION = 0.03, 1.0, 35.0
 
-# Rain (--rain, with or without --night, makes <Area>[Night]Rain): the same level with its
-# surfaces swapped for wet ones by material slot. Ground and roofs go dark and glossy (water
-# in the texture's pores), walls only a little; denser haze.
-# ponytail: a wet level, not a live weather parameter; blend these in at runtime when there's weather.
+# Wet: MI_<name>_wet, a child of each surface's MI_<name> that overrides what rain changes.
+# Ground and roofs go dark and glossy (water in the texture's pores), walls only a little. Every
+# level gets a Weather actor (C++) that blends between the two live; --rain (with or without
+# --night) makes <Area>[Night]Rain, soaked, with the wet ones in its slots and denser haze.
 RAIN = "--rain" in ARGS
 if RAIN:
     MAP_NAME += "Rain"
@@ -108,9 +108,9 @@ if RAIN:
 WET_SURFACES = {"road": {"Brightness": 0.5, "Min Roughness": 0.03, "Max Roughness": 0.18, "Normal Intensity": 0.5},
                 "slate": {"Brightness": 0.6, "Min Roughness": 0.05, "Max Roughness": 0.3},
                 "render": {"Brightness": 0.85, "Max Roughness": 0.6}}
+# Flat stand-ins that get wet: MI_<name> of M_Flat (so their colour and roughness can blend).
 WET_FLAT = {"pavement": (0.55, 0.1), "kerb": (0.55, 0.15), "yard": (0.5, 0.12), "roof_flat": (0.6, 0.08),
             "brick": (0.7, 0.45), "fascia": (0.9, 0.3)}            # colour scale, roughness
-MATS.update({f"{k}_wet": (tuple(c * s for c in MATS[k][0]), r) for k, (s, r) in WET_FLAT.items()})
 LAMP_LUMENS = 4000.0
 LAMP_KELVIN = 4000.0
 LAMP_GLOW = 60.0               # the lens's emissive, against night exposure
@@ -188,26 +188,14 @@ def make_surfaces():
     """MI_<name> for each of SURFACES: the Megascans instance, tiled to its real size (the area
     meshes' UVs are in metres). Flags the Megascans master for Nanite and instancing, and caps
     the textures at MAX_TEXTURE."""
-    tools = unreal.AssetToolsHelpers.get_asset_tools()
-    mel = unreal.MaterialEditingLibrary
     for name, (src, metres, params) in SURFACES.items():
         parent = unreal.load_asset(src)
         if parent is None:
             unreal.log_warning(f"make_area_level: no {src}: {name} stays flat")
             continue
         cap_textures(parent)
-
         flag_master(parent)
-
-        path = f"{MATERIALS}/MI_{name}"
-        mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
-            tools.create_asset(f"MI_{name}", MATERIALS, unreal.MaterialInstanceConstant,
-                               unreal.MaterialInstanceConstantFactoryNew())
-        mel.set_material_instance_parent(mi, parent)
-        for k, v in {"Tiling": 1.0 / metres, **params}.items():
-            mel.set_material_instance_scalar_parameter_value(mi, k, v)
-        mel.update_material_instance(mi)
-        unreal.EditorAssetLibrary.save_loaded_asset(mi)
+        instance(f"MI_{name}", parent, {"Tiling": 1.0 / metres, **params})
 
 
 def make_sky_material():
@@ -288,26 +276,68 @@ def make_glow_material():
     return mat
 
 
-def wet_level(cells):
-    """Swap the cells' surfaces for wet ones: MI_<name>_wet over the Megascans instances, and
-    the flat stand-ins' M_<name>_wet."""
+def instance(name, parent, scalars={}, vectors={}):
+    """MATERIALS/<name>, a material instance of parent with these parameters (made or updated)."""
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     mel = unreal.MaterialEditingLibrary
-    wet = {k: unreal.load_asset(f"{MATERIALS}/M_{k}_wet") for k in WET_FLAT}
+    path = f"{MATERIALS}/{name}"
+    mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
+        tools.create_asset(name, MATERIALS, unreal.MaterialInstanceConstant,
+                           unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, parent)
+    for k, v in scalars.items():
+        mel.set_material_instance_scalar_parameter_value(mi, k, v)
+    for k, v in vectors.items():
+        mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1.0))
+    mel.update_material_instance(mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi)
+    return mi
+
+
+def make_flat_surfaces():
+    """M_Flat (a colour and a roughness, as parameters) and MI_<name> of it for WET_FLAT, which
+    the meshes use over M_<name>, so the weather can blend them."""
+    path = f"{MATERIALS}/M_Flat"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+    else:
+        mel = unreal.MaterialEditingLibrary
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Flat", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -300, 0)
+        c.set_editor_property("parameter_name", "Colour")
+        mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        r = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -300, 200)
+        r.set_editor_property("parameter_name", "Roughness")
+        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    for k in WET_FLAT:
+        if k not in SURFACES:       # a real surface's MI_<name> is make_surfaces'
+            colour, rough = MATS[k]
+            instance(f"MI_{k}", mat, {"Roughness": rough}, {"Colour": colour})
+
+
+def make_wet():
+    """MI_<name>_wet for every surface that gets wet: slot name -> wet instance."""
+    wet = {}
     for name, params in WET_SURFACES.items():
-        parent = f"{MATERIALS}/MI_{name}"
-        if not unreal.EditorAssetLibrary.does_asset_exist(parent):
-            continue
-        path = f"{parent}_wet"
-        mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
-            tools.create_asset(f"MI_{name}_wet", MATERIALS, unreal.MaterialInstanceConstant,
-                               unreal.MaterialInstanceConstantFactoryNew())
-        mel.set_material_instance_parent(mi, unreal.load_asset(parent))
-        for k, v in params.items():
-            mel.set_material_instance_scalar_parameter_value(mi, k, v)
-        mel.update_material_instance(mi)
-        unreal.EditorAssetLibrary.save_loaded_asset(mi)
-        wet[name] = mi
+        parent = unreal.load_asset(f"{MATERIALS}/MI_{name}") \
+            if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_{name}") else None
+        if parent:
+            wet[name] = instance(f"MI_{name}_wet", parent, params)
+    for name, (s, rough) in WET_FLAT.items():
+        if name not in SURFACES:
+            wet[name] = instance(f"MI_{name}_wet", unreal.load_asset(f"{MATERIALS}/MI_{name}"),
+                                 {"Roughness": rough}, {"Colour": tuple(c * s for c in MATS[name][0])})
+    return wet
+
+
+def wet_level(cells, wet):
+    """Put the wet surfaces in the cells' slots (the Weather actor soaks the game; this shows it
+    soaked in the editor too)."""
     n = 0
     for actor in cells:
         comp = actor.static_mesh_component
@@ -431,6 +461,8 @@ def main():
 
     make_materials()
     make_surfaces()
+    make_flat_surfaces()
+    wet = make_wet()
     sky_mat = make_sky_material()
     flag_instance_meshes()
 
@@ -497,11 +529,14 @@ def main():
     if NIGHT:
         light_lamps(meshes, cells)
     if RAIN:
-        wet_level(cells)
+        wet_level(cells, wet)
     kit = spawn(unreal.StaticMeshActor, label="Kit")
     log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
     if NIGHT:
         light_windows(kit)
+    weather = spawn(unreal.Weather, label="Weather")
+    weather.set_editor_property("wet", list(wet.values()))
+    weather.set_editor_property("wetness", 1.0 if RAIN else 0.0)
 
     spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView")
 

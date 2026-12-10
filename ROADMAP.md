@@ -116,7 +116,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Lines and ironwork from the road data: double yellows round every junction (following
         the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole
         covers every 40 m. 9.4 ms GPU, no change (`unreal/Perf/m2-markings.json`).
-  - [x] Wet: see Lighting below (a wet level for now, not yet a live parameter).
+  - [x] Wet, live: every level has a Weather actor (C++) whose Wetness (0 to 1, or `st.Wetness`
+        at the console) blends the street's surfaces from dry to wet as the game runs. The flat
+        stand-ins are instances of one master now so they blend too. Soaked costs 0.4 ms at
+        night (9.3 against 8.9, `unreal/Perf/m2-weather.json`).
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
@@ -130,8 +133,8 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         Also fixed the sky material, which tinted the sky by compass direction.
   - [x] Wet: `WalmerRoadNightRain`, the night level with every surface swapped for a wet one
         (dark and glossy ground and roofs, damp walls), so the road mirrors the lamps and
-        windows. 9.2 ms GPU (`unreal/Perf/m2-night-rain.json`). Still to do: falling rain,
-        puddles, and blending wetness live from a weather parameter.
+        windows. 9.2 ms GPU (`unreal/Perf/m2-night-rain.json`). Wetness is live now (Road
+        surface, above). Still to do: falling rain, puddles.
 - [ ] Parked unbranded cars from Fab.
   - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,
