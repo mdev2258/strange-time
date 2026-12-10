@@ -5,7 +5,7 @@ Saved/Area/<area>.mesh.json:
     UnrealEditor-Cmd.exe StrangeTime.uproject -ExecutePythonScript="Python/make_area_level.py --area walmer_road"
 
 Nothing in the level is placed by hand: delete it (and /Game/Area/<area>) and this makes it
-again from the JSON. The lighting is the bench level's, so the two benches compare.
+again from the JSON. The lighting is the bench level's, less the volumetric clouds.
 Axes: X east, Y south, Z up, centimetres.
 """
 import json
@@ -114,7 +114,7 @@ def main():
     sky_c.set_mobility(unreal.ComponentMobility.MOVABLE)
     sky_c.set_editor_property("real_time_capture", True)
     spawn(unreal.ExponentialHeightFog, label="Fog")
-    spawn(unreal.VolumetricCloud, label="Clouds")
+    # No volumetric clouds: 1.4 ms on the 2060. The overcast sky comes with the lighting step.
 
     for m in meshes:
         actor = spawn(unreal.StaticMeshActor, label=m.get_name())

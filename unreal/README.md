@@ -67,6 +67,11 @@ what stutter feels like), frame and GPU times (avg / p50 / p99) and the share of
 made 60. The GPU time is what Lumen and Nanite cost; if the frame time is much higher than the
 GPU time, the CPU is the bottleneck. Every milestone's perf check is this script.
 
+It also writes `gpu.txt`: one frame's GPU time per render pass (Unreal's `ProfileGPU`, boiled
+down by `Scripts/gpu_profile.py`). When the GPU time goes up, that says which pass did it.
+Every run starts from the project's quality settings (`Config/DefaultGameUserSettings.ini`);
+`-Exec "<console commands>"` tries something else for one run.
+
 `-View X,Y,Z,Pitch,Yaw` (cm, degrees) puts the camera somewhere other than the level's
 PlayerStart: for overviews, and for matching a Street View photo's spot.
 
