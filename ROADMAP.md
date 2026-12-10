@@ -136,6 +136,14 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         at the console) blends the street's surfaces from dry to wet as the game runs. The flat
         stand-ins are instances of one master now so they blend too. Soaked costs 0.4 ms at
         night (9.3 against 8.9, `unreal/Perf/m2-weather.json`).
+- [ ] Street furniture, placed from the road data (`build_area.py`'s `street_furniture`).
+  - [x] Telegraph poles every ~40 m down one side of each residential street, drop wires sagging
+        to about half the houses (none through a building); at side-road corners now and then a
+        pillar box, a green telecom cabinet or a pair of bollards; the data's litter bins. The
+        wires are thin three-sided tubes: square eight-segment ones cost 0.4 ms in Nanite's slow
+        path, these about nothing (`unreal/Perf/m2-street-furniture.json`, other apps on the GPU).
+  - [ ] Street name plates at the corners and the road signs (one-way, 20 mph zone, parking
+        zone), from a texture atlas made from the road data.
 - [x] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
