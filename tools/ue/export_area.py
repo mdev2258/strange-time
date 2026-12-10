@@ -2,7 +2,8 @@
 
     python3 tools/ue/export_area.py [--area walmer_road] [--centre X,Z | --plot neil_flat] [--radius 300]
 
-Reads data/pompey.json and data/ue/buildings.json.gz (written by tools/pompey/build_map.py)
+Reads data/pompey.json and data/ue/buildings.json.gz (written by tools/pompey/build_map.py),
+and data/ue/road_tags.json (one-way, speed limits: tools/ue/fetch_road_tags.py) if it's there,
 and writes unreal/Data/<area>.json. The schema is in unreal/Data/README.md.
 
 Unreal axes: X east, Y south, Z up, centimetres. The area's centre becomes Unreal's origin
@@ -14,6 +15,9 @@ import gzip
 import json
 import math
 import os
+
+from shapely import STRtree
+from shapely.geometry import LineString
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CM = 100.0
@@ -53,6 +57,30 @@ def main():
     if not os.path.exists(bpath):
         raise SystemExit(f"{bpath} is missing: run tools/pompey/build_map.py (README, 'Rebuilding the map') first")
     buildings = load_json(bpath)["buildings"]
+
+    tpath = os.path.join(ROOT, "data", "ue", "road_tags.json")
+    tagged = [(LineString(w["points"]), w) for w in load_json(tpath)["ways"]] if os.path.exists(tpath) else []
+    ttree = STRtree([ls for ls, _ in tagged])
+
+    def road_tags(ls, name):
+        """OSM's oneway (1 along our points, -1 against) and maxspeed for a road, from the
+        tagged way nearest its middle (fetch_road_tags.py); same name first."""
+        mid = ls.interpolate(0.5, normalized=True)
+        hits = [tagged[i] for i in ttree.query(mid.buffer(3.0)) if tagged[i][0].distance(mid) < 3.0]
+        if not hits:
+            return {}
+        w_ls, w = min(hits, key=lambda h: (h[1]["name"] != name, h[0].distance(mid)))
+        out = {}
+        if w["mph"]:
+            out["mph"] = w["mph"]
+        if w["oneway"]:
+            d = ls.project(mid)
+            a, b = ls.interpolate(max(d - 1.0, 0.0)), ls.interpolate(min(d + 1.0, ls.length))
+            e = w_ls.project(mid)
+            c, f = w_ls.interpolate(max(e - 1.0, 0.0)), w_ls.interpolate(min(e + 1.0, w_ls.length))
+            along = (b.x - a.x) * (f.x - c.x) + (b.y - a.y) * (f.y - c.y)
+            out["oneway"] = w["oneway"] if along >= 0 else -w["oneway"]
+        return out
 
     if a.centre:
         cx, cz = (float(v) for v in a.centre.split(","))
@@ -106,8 +134,10 @@ def main():
         pts = [(p[i], p[i + 1]) for i in range(0, len(p) - 1, 2)]
         if not any(near(x, z, r.get("w", 0.0)) for x, z in pts):
             continue
-        roads.append({"type": r["t"], "name": r.get("n", ""), "width_cm": round(r["w"] * CM, 1),
-                      "points": [ue(x, z)[:2] for x, z in pts]})
+        rec = {"type": r["t"], "name": r.get("n", ""), "width_cm": round(r["w"] * CM, 1),
+               "points": [ue(x, z)[:2] for x, z in pts]}
+        rec.update(road_tags(LineString(pts), rec["name"]))
+        roads.append(rec)
     out["roads"] = roads
 
     # Street lamps: [x, z, toward_x, toward_z, deck height or null, 1 if a seafront lamp].

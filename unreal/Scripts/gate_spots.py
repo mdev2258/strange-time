@@ -1,8 +1,8 @@
 """The M2 gate's spots: where to stand in the game and in Google Street View for a side-by-side.
     python Scripts/gate_spots.py [--area walmer_road]
 Prints one line per spot: name|x,y,z,pitch,yaw (for bench.ps1 -View)|Street View link. The camera
-stands where Google's car does (mid-road, as parked cars fill the lanes; 2.5 m up) and looks
-along the street; both frames are 90 degrees across.
+stands where Google's car does (mid-road, as parked cars fill the lanes; 2.5 m up), not right
+behind a parked car, and looks along the street; both frames are 90 degrees across.
 """
 import argparse
 import json
@@ -27,15 +27,30 @@ for n, (street, t) in enumerate(SPOTS):
     if n % 2:
         pts = pts[::-1]                        # look both ways along the streets
     seg = [math.dist(p, q) for p, q in zip(pts, pts[1:])]
+
+    def at(d):
+        i = 0
+        while d > seg[i] and i < len(seg) - 1:
+            d -= seg[i]
+            i += 1
+        p, q = pts[i], pts[i + 1]
+        u = ((q[0] - p[0]) / seg[i], (q[1] - p[1]) / seg[i])
+        return p[0] + u[0] * d, p[1] + u[1] * d, u
+
+    def blocked(x, y, u):
+        """A parked car just ahead, close enough to fill a corner of the frame (Google's car
+        is never right up behind one)."""
+        for c in data["parked"]:
+            dx, dy = c["pos"][0] - x, c["pos"][1] - y
+            if -300.0 < dx * u[0] + dy * u[1] < 500.0 and abs(dx * u[1] - dy * u[0]) < 300.0:
+                return True
+        return False
+
     d = t * sum(seg)
-    i = 0
-    while d > seg[i]:
-        d -= seg[i]
-        i += 1
-    p, q = pts[i], pts[i + 1]
-    u = ((q[0] - p[0]) / seg[i], (q[1] - p[1]) / seg[i])
-    x = p[0] + u[0] * d
-    y = p[1] + u[1] * d
+    for k in range(20):                        # slide along, either way, till the view is clear
+        x, y, u = at(d + (k + 1) // 2 * 300.0 * (1 if k % 2 else -1))
+        if not blocked(x, y, u):
+            break
     yaw = math.degrees(math.atan2(u[1], u[0]))
     lat = LAT0 - (oz + y / 100) / 110574.0
     lon = LON0 + (ox + x / 100) / (COS0 * 111320.0)

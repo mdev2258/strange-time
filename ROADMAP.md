@@ -136,7 +136,7 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         at the console) blends the street's surfaces from dry to wet as the game runs. The flat
         stand-ins are instances of one master now so they blend too. Soaked costs 0.4 ms at
         night (9.3 against 8.9, `unreal/Perf/m2-weather.json`).
-- [ ] Street furniture, placed from the road data (`build_area.py`'s `street_furniture`).
+- [x] Street furniture, placed from the road data (`build_area.py`'s `street_furniture`).
   - [x] Telegraph poles every ~40 m down one side of each residential street, drop wires sagging
         to about half the houses (none through a building); at side-road corners now and then a
         pillar box, a green telecom cabinet or a pair of bollards; the data's litter bins. The
@@ -145,8 +145,12 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Street name plates on two legs at the mouth of each named side road, and 20 mph
         repeaters back to back on about half the residential lamp columns, from a texture atlas
         drawn from the road data (`signs.png`, `M_signs`).
-  - [ ] One-way and parking-zone signs: need `oneway` (and zones) carried through `pompey.json`
-        and `export_area.py` first.
+  - [x] One-way streets: OSM's `oneway` and `maxspeed` for the island, fetched into
+        `data/ue/road_tags.json` (`tools/ue/fetch_road_tags.py`; `pompey.json` untouched) and
+        matched to the roads by `export_area.py`. A blue one-way arrow where you may turn in, a
+        pair of no-entry signs where you may not; the 20 mph repeaters now only on 20 mph roads.
+        No parking-zone signs: OSM has no zones here, and made-up ones would fail the Street View
+        test. 10.1 ms GPU (`unreal/Perf/m2-one-way.json`).
 - [x] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the

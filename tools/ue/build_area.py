@@ -1031,25 +1031,35 @@ def street_furniture(m, area, houses):
 
 # Signs, textured from one atlas made here from the road data (Saved/Area/signs.png, imported as
 # T_signs): a street name plate on two legs at the mouth of each named side road, at the back of
-# its pavement, facing the road it leaves; and Portsmouth's 20 mph repeaters, back to back on
-# about half the lamp columns of the residential streets. (One-way and parking-zone signs wait
-# for those tags in the map data.)
+# its pavement, facing the road it leaves; at a one-way street's mouth, the blue one-way arrow
+# where you may turn in, or a pair of no-entry signs where you may not; and Portsmouth's 20 mph
+# repeaters, back to back on about half the lamp columns of the 20 mph streets (OSM's maxspeed;
+# residential streets without one count as 20). OSM has no parking zones here, so no zone signs.
 SIGNS_PNG = os.path.join(ROOT, "unreal", "Saved", "Area", "signs.png")
 PLATE_PX, PLATE_H, ROUNDEL_R = 112, 25.0, 15.0
+NO_ENTRY_R, ONE_WAY = 30.0, (60.0, 30.0)            # cm: radius; width, height
+SIGN_Z = 210.0                                      # bottom of a post-mounted sign over the pavement
 
 
 def sign_atlas(names):
-    """Draw the atlas; return the UV rect (u0, v0, u1, v1) of the 20 roundel and of each name's plate."""
+    """Draw the atlas; return the UV rect (u0, v0, u1, v1) of each symbol ("20", "no_entry",
+    "one_way", its arrow pointing right) and of each name's plate."""
     from PIL import Image, ImageDraw, ImageFont
     size, pad = 2048, 8
     img = Image.new("RGB", (size, size), (255, 255, 255))
     d = ImageDraw.Draw(img)
-    d.ellipse((pad, pad, 256 - pad, 256 - pad), fill=(200, 16, 30))
+    red, blue = (200, 16, 30), (0, 48, 135)
+    d.ellipse((pad, pad, 256 - pad, 256 - pad), fill=red)
     d.ellipse((pad + 26, pad + 26, 256 - pad - 26, 256 - pad - 26), fill=(255, 255, 255))
     d.text((128, 128), "20", font=ImageFont.truetype("arialbd.ttf", 120), fill=(0, 0, 0), anchor="mm")
-    rects = {"20": (0, 0, 256, 256)}
+    d.ellipse((256 + pad, pad, 512 - pad, 256 - pad), fill=red)
+    d.rectangle((256 + 44, 128 - 22, 512 - 44, 128 + 22), fill=(255, 255, 255))
+    d.rectangle((512 + pad, pad, 1024 - pad, 256 - pad), fill=blue, outline=(255, 255, 255), width=8)
+    d.rectangle((512 + 70, 128 - 22, 1024 - 150, 128 + 22), fill=(255, 255, 255))
+    d.polygon([(1024 - 160, 128 - 70), (1024 - 60, 128), (1024 - 160, 128 + 70)], fill=(255, 255, 255))
+    rects = {"20": (0, 0, 256, 256), "no_entry": (256, 0, 512, 256), "one_way": (512, 0, 1024, 256)}
     font = ImageFont.truetype("arialbd.ttf", 64)
-    x, y = 256 + pad, pad
+    x, y = 1024 + pad, pad
     for n in sorted(names):
         w = int(d.textlength(n.upper(), font=font)) + 2 * 44
         if x + w > size - pad:
@@ -1070,38 +1080,39 @@ def street_signs(m, area, houses):
     pave_h = area["pave_h_cm"]
     tree = shapely.STRtree(houses)
     lines, _, mouths = junctions(area)
-    mouths = [mo for mo in mouths if mo[1]["name"]]
-    uv = sign_atlas({mo[1]["name"] for mo in mouths})
+    uv = sign_atlas({mo[1]["name"] for mo in mouths if mo[1]["name"]})
 
-    def face(cell, c, f, half_w, z0, z1, r):
+    def face(cell, c, f, half_w, z0, z1, r, mat="signs"):
         """A textured quad centred on c (2D), facing f, half_w wide, showing atlas rect r."""
         w = (-f[1], f[0])                                  # the viewer's left, looking at it (Y is south)
         a = (c[0] + w[0] * half_w, c[1] + w[1] * half_w)  # (Unreal faces are clockwise from the front)
         b = (c[0] - w[0] * half_w, c[1] - w[1] * half_w)
-        m.quad(cell, "signs", (a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1),
+        m.quad(cell, mat, (a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1),
                (f[0], f[1], 0.0), [(r[0], r[3]), (r[2], r[3]), (r[2], r[1]), (r[0], r[1])])
 
-    def disc(cell, c, z, f, r):
-        """The 20 roundel, a 16-gon, centred on c (3D) at height z, facing f."""
+    def disc(cell, c, z, f, r, rad=ROUNDEL_R, mat="signs"):
+        """A roundel, a 16-gon, centred on c (2D) at height z, facing f."""
         w = (-f[1], f[0])
         cu, cv, hu, hv = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, (r[2] - r[0]) / 2, (r[3] - r[1]) / 2
         ring = [(math.sin(t), math.cos(t)) for t in (2 * math.pi * i / 16 for i in range(16))]
-        pts = [(c[0], c[1], z)] + [(c[0] + w[0] * s * ROUNDEL_R, c[1] + w[1] * s * ROUNDEL_R, z + k * ROUNDEL_R)
-                                   for s, k in ring]
-        m.tri_list(cell, "signs", pts, [(f[0], f[1], 0.0)] * 17,
+        pts = [(c[0], c[1], z)] + [(c[0] + w[0] * s * rad, c[1] + w[1] * s * rad, z + k * rad) for s, k in ring]
+        m.tri_list(cell, mat, pts, [(f[0], f[1], 0.0)] * 17,
                    [(cu, cv)] + [(cu - s * hu, cv - k * hv) for s, k in ring],
                    [i for j in range(16) for i in (0, 1 + j, 1 + (j + 1) % 16)])
+
+    def mouth_frame(ls, end, t):
+        """The point t cm into a side road from its mouth, and the unit vector further in."""
+        c = ls.interpolate(t if end == 0 else ls.length - t)
+        c2 = ls.interpolate(t + 1.0 if end == 0 else ls.length - t - 1.0)
+        k = math.hypot(c2.x - c.x, c2.y - c.y) or 1.0
+        return c, ((c2.x - c.x) / k, (c2.y - c.y) / k)
 
     for ls, rd, end, major in mouths:
         e = ls.interpolate(0.0 if end == 0 else ls.length)
         t = major["width_cm"] / 2.0 + PAVE_W + 60.0
-        if ls.length < t + 300.0 or h01("plate", round(e.x), round(e.y)) > 0.85:
+        if not rd["name"] or ls.length < t + 300.0 or h01("plate", round(e.x), round(e.y)) > 0.85:
             continue
-        c = ls.interpolate(t if end == 0 else ls.length - t)
-        c2 = ls.interpolate(t + 1.0 if end == 0 else ls.length - t - 1.0)
-        v = ((c2.x - c.x), (c2.y - c.y))
-        k = math.hypot(*v) or 1.0
-        v = (v[0] / k, v[1] / k)                           # into the side road
+        c, v = mouth_frame(ls, end, t)
         r = uv[rd["name"]]
         half = PLATE_H * (r[2] - r[0]) / (r[3] - r[1]) / 2
         o = rd["width_cm"] / 2.0 + PAVE_W - 20.0           # the back of its pavement
@@ -1119,13 +1130,48 @@ def street_signs(m, area, houses):
                          3.0, pave_h, z0 + PLATE_H - 2.0, 4)
             break
 
-    rlines = [ls for ls, rd in lines if rd["type"] == "residential"]
-    rtree = shapely.STRtree(rlines)
+    for ls, rd, end, major in mouths:                       # one-way streets
+        if not rd.get("oneway"):
+            continue
+        t = major["width_cm"] / 2.0 + PAVE_W + 200.0       # past the pillar box and bollards
+        if ls.length < t + 300.0:
+            continue
+        c, v = mouth_frame(ls, end, t)
+        w = (-v[1], v[0])
+        o = rd["width_cm"] / 2.0 + 40.0                     # by the kerb
+        post = lambda sd: (c.x + w[0] * o * sd, c.y + w[1] * o * sd)
+        if rd["oneway"] == (1 if end == 0 else -1):         # the traffic goes in: an arrow pointing in
+            for sd in (1.0, -1.0):
+                x, y = post(sd)
+                if tree.query(Point(x, y).buffer(ONE_WAY[0] / 2 + 10.0), predicate="intersects").size:
+                    continue
+                cell, z0 = cell_of(x, y), pave_h + SIGN_Z
+                cylinder(m, "lamp_steel", x, y, 3.5, pave_h, z0 + ONE_WAY[1], 4)
+                for s in (1.0, -1.0):                       # both faces, read from the main road
+                    f = (w[0] * s, w[1] * s)
+                    r = uv["one_way"]                       # the arrow points to the face's right
+                    if -f[1] * v[0] + f[0] * v[1] > 0:      # the viewer's left lies into the road: flip it
+                        r = (r[2], r[1], r[0], r[3])
+                    face(cell, (x + f[0] * 4.0, y + f[1] * 4.0), f, ONE_WAY[0] / 2, z0, z0 + ONE_WAY[1], r)
+                break
+        else:                                               # it comes out here: no entry, both sides
+            for sd in (1.0, -1.0):
+                x, y = post(sd)
+                if tree.query(Point(x, y).buffer(NO_ENTRY_R + 10.0), predicate="intersects").size:
+                    continue
+                cell, zc = cell_of(x, y), pave_h + SIGN_Z + NO_ENTRY_R
+                cylinder(m, "lamp_steel", x, y, 3.5, pave_h, zc + NO_ENTRY_R - 5.0, 4)
+                disc(cell, (x - v[0] * 4.0, y - v[1] * 4.0), zc, (-v[0], -v[1]), uv["no_entry"], NO_ENTRY_R)
+                disc(cell, (x - v[0] * 3.6, y - v[1] * 3.6), zc, (v[0], v[1]), uv["no_entry"], NO_ENTRY_R,
+                     "lamp_steel")                         # its grey back
+
+    slow = [ls for ls, rd in lines if rd.get("mph") == 20 or (rd["type"] == "residential" and not rd.get("mph"))]
+    stree = shapely.STRtree(slow)
     for l in area["lamps"]:
         x, y, z = l["pos"]
-        if h01("repeater", round(x), round(y)) > 0.5 or not rlines:
+        if h01("repeater", round(x), round(y)) > 0.5 or not slow:
             continue
-        if rlines[int(rtree.nearest(Point(x, y)))].distance(Point(x, y)) > 900.0:
+        if slow[int(stree.nearest(Point(x, y)))].distance(Point(x, y)) > 900.0:
             continue
         a = math.radians(l["yaw"])                          # the arm reaches over the road
         f = (-math.sin(a), math.cos(a))                     # along it
