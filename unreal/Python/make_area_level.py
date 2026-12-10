@@ -1024,8 +1024,11 @@ def light_windows(kits):
     """Windows get M_Window (what's behind them: curtains, nets, blinds); door glass stays plain
     by day and gets M_glass_night's lit rooms at night."""
     door_glass = make_night_glass() if NIGHT else None
-    window = instance("MI_window_night" if NIGHT else "MI_window", make_window_material(),
-                      {"Night": 1.0 if NIGHT else 0.0})
+    if BOX:     # the Walmer Road build's (see main)
+        window = unreal.load_asset(f"{MATERIALS}/MI_window")
+    else:
+        window = instance("MI_window_night" if NIGHT else "MI_window", make_window_material(),
+                          {"Night": 1.0 if NIGHT else 0.0})
     n = 0
     for comp in [c for kit in kits for c in kit.get_components_by_class(unreal.InstancedStaticMeshComponent)]:
         mesh = comp.get_editor_property("static_mesh")
@@ -1174,18 +1177,28 @@ def main():
     with open(MESH_JSON) as f:
         view = json.load(f)["view"]
 
-    make_materials()
-    make_surfaces()
-    make_flat_surfaces()
-    with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
-        ground = json.load(f)["pave_h_cm"]
-    make_scans(ground)
-    make_garage_doors(ground)
-    make_signs_material()
-    make_puddle_material()
-    wet = make_wet()
-    sky_mat = (None if NIGHT else make_hdri_sky()) or make_sky_material()
-    flag_instance_meshes()
+    ground = AREA_DATA["pave_h_cm"]
+    if BOX and unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_window"):
+        # The shared materials are the Walmer Road build's (it runs with the Unreal lock): a box
+        # area only loads them, so it can build headless (-nullrhi) without the lock. Its own
+        # sign atlas is its own.
+        make_signs_material()
+        wet = {p.split(".")[0].split("/")[-1][3:-4]: unreal.load_asset(p)
+               for p in unreal.EditorAssetLibrary.list_assets(MATERIALS, recursive=False)
+               if p.split(".")[0].split("/")[-1].startswith("MI_") and p.split(".")[0].endswith("_wet")}
+        sky_mat = unreal.load_asset(f"{MATERIALS}/MI_HdriSky") \
+            if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_HdriSky") else unreal.load_asset(f"{MATERIALS}/M_OvercastSky")
+    else:
+        make_materials()
+        make_surfaces()
+        make_flat_surfaces()
+        make_scans(ground)
+        make_garage_doors(ground)
+        make_signs_material()
+        make_puddle_material()
+        wet = make_wet()
+        sky_mat = (None if NIGHT else make_hdri_sky()) or make_sky_material()
+        flag_instance_meshes()
 
     if BOX and (NIGHT or RAIN):
         unreal.log_error("make_area_level: a box area has only the day level (the World agent's day/night is live)")
@@ -1300,6 +1313,10 @@ def main():
     weather.set_editor_property("rain", 1.0 if RAIN else 0.0)
 
     always(spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView"))
+    # The story's starts (export_area.py's STARTS), found by their tag: Neil_Start, Napier_2B.
+    for st in AREA_DATA.get("starts", []):
+        start = always(spawn(unreal.PlayerStart, tuple(st["pos"]), (0.0, st["yaw"], 0.0), st["name"]))
+        start.set_editor_property("player_start_tag", st["name"])
 
     if levels.save_current_level():
         log(f"saved {MAP}")

@@ -34,6 +34,11 @@ AREAS = {
     "fratton_southsea": {"box": [135.0, 1568.0, -1049.0, 794.0], "cell_m": 64.0, "view_road": "Fratton Road"},
 }
 
+# Player starts in a box area: name -> story plot. Each stands on the pavement 0.9 m out from
+# the plot's front door, facing the street. Both flats are "Flat 2B" in the Godot game: Neil's
+# on Walmer Road (where the game starts) and Kane's "squat" on Napier Road.
+STARTS = {"Neil_Start": "neil_flat", "Napier_2B": "kane_flat"}
+
 # Lock-up garages OSM doesn't have, where build_map.py fills the frontage with made-up
 # terraces instead: (x, z) in the game's metres and a radius. Made-up houses inside become a
 # "garages" building (build_area.py gives it a door per bay), and their garden walls go.
@@ -130,6 +135,13 @@ def main():
                          round((box[2] - cz) * CM, 1), round((box[3] - cz) * CM, 1)]
         out["cell_cm"] = preset.get("cell_m", 50.0) * CM
         out["view_road"] = preset.get("view_road", "")
+        out["starts"] = []
+        for name, key in STARTS.items():
+            pl = pompey["plots"][key]
+            (dx, dz), (nx, nz) = pl["door"], pl["door_n"]
+            if near(dx, dz):
+                out["starts"].append({"name": name, "pos": ue(dx + nx * 0.9, dz + nz * 0.9, pl.get("door_y", pave) + 1.0),
+                                      "yaw": yaw(nx, nz)})
 
     # Buildings: in if any corner is inside the circle, so terraces aren't cut in half.
     bl = []
