@@ -118,6 +118,8 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
         real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
         (`unreal/Perf/m2-overcast.json`).
+  - [x] Street lamps: the data's 87, built like the Godot game's (steel column, arm, flat LED
+        head with a lens for night). 9.4 ms GPU (`unreal/Perf/m2-lamps.json`). Not lit yet.
 - [ ] Parked unbranded cars from Fab.
   - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,

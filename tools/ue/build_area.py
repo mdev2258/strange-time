@@ -681,6 +681,35 @@ def garden_walls(area, instances):
                 if gate or h01("pier", *k, end) < 0.75:
                     put_at(instances, "st_pier_L0", at(s), z, yaw)
 
+def box(m, cell, mat, poly, z0, z1):
+    """A prism on a footprint polygon: sides, top, and a bottom (seen from below)."""
+    for a, c in ccw_edges(poly):
+        m.wall(cell, mat, a, c, z0, z1)
+    m.flat(cell, mat, poly, z1)
+    if z0 > 1.0:
+        pts = list(poly.exterior.coords)[:-1]
+        if poly.exterior.is_ccw:
+            pts.reverse()                              # clockwise from above = facing down
+        m.tri_list(cell, mat, [(x, y, z0) for x, y in pts], [(0.0, 0.0, -1.0)] * len(pts),
+                   [(x / 100, y / 100) for x, y in pts], [i for k in range(1, len(pts) - 1) for i in (0, k, k + 1)])
+
+
+def street_lamps(m, area):
+    """The data's lamps as the Godot game builds them: a steel column, a short arm over the
+    road, a flat LED head with its glowing lens underneath (lamp_glow, lit at night)."""
+    for l in area["lamps"]:
+        x, y, z = l["pos"]
+        t = (math.cos(math.radians(l["yaw"])), math.sin(math.radians(l["yaw"])))
+        cell = cell_of(x, y)
+        rect = lambda d, hl, hw: Polygon([(x + t[0] * (d + a) - t[1] * b, y + t[1] * (d + a) + t[0] * b)
+                                          for a, b in ((-hl, -hw), (hl, -hw), (hl, hw), (-hl, hw))])
+        box(m, cell, "lamp_steel", Point(x, y).buffer(13.0, 2), z, z + 60.0)
+        box(m, cell, "lamp_steel", Point(x, y).buffer(8.0, 2), z + 60.0, z + 520.0)
+        box(m, cell, "lamp_steel", rect(45.0, 45.0, 4.0), z + 511.0, z + 519.0)
+        box(m, cell, "lamp_steel", rect(90.0, 25.0, 25.0), z + 515.0, z + 527.0)
+        box(m, cell, "lamp_glow", rect(90.0, 20.0, 20.0), z + 510.0, z + 515.0)
+
+
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
@@ -691,6 +720,7 @@ def build(area):
     build_ground(m, area, unary_union([p for p in houses if p.is_valid]), instances)
     garden_walls(area, instances)
     parked_cars(area, instances)
+    street_lamps(m, area)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
