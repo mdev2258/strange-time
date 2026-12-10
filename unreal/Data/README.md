@@ -31,7 +31,8 @@ centre is the origin; `offset_m` is where that is on the island in the game's me
     "kind": "house",                  // OSM building=*
     "brick": 1.0,                     // 1 brick, 0 render
     "seed": 173,                      // 0-255, for picking variations the same way every time
-    "made_up": true,                  // filled in where OSM has no outline
+    "made_up": true,                  // filled in where OSM has no outline (or "kind": "garages",
+                                      // export_area.py's GARAGES: lock-ups OSM is missing)
     "osm_height": true,               // height or levels came from OSM, not the style
     "shed": true, "gunwharf": true,   // built differently: industrial shed, Gunwharf glass
     "name": "...", "shop": "...", "amenity": "...", "street": "...", "housenumber": "..."

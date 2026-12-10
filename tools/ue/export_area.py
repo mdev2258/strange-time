@@ -24,6 +24,13 @@ AREAS = {
     "walmer_road": {"plot": "neil_flat", "radius": 300.0},
 }
 
+# Lock-up garages OSM doesn't have, where build_map.py fills the frontage with made-up
+# terraces instead: (x, z) in the game's metres and a radius. Made-up houses inside become a
+# "garages" building (build_area.py gives it a door per bay), and their garden walls go.
+GARAGES = [
+    (877.6, -821.1, 15.0),     # Renny Road, by the Street View spot (Max)
+]
+
 
 def load_json(path):
     opener = gzip.open if path.endswith(".gz") else open
@@ -57,6 +64,9 @@ def main():
     def near(x, z, pad=0.0):
         return math.hypot(x - cx, z - cz) <= radius + pad
 
+    def garages(pts):
+        return any(math.hypot(x - gx, z - gz) <= r for x, z in pts for gx, gz, r in GARAGES)
+
     def ue(x, z, y=0.0):
         """Game metres (x east, z south, y up) to Unreal centimetres around the area's centre."""
         return [round((x - cx) * CM, 1), round((z - cz) * CM, 1), round(y * CM, 1)]
@@ -84,6 +94,8 @@ def main():
         rec = {k: v for k, v in b.items() if k not in ("ring", "h")}
         rec["ring"] = [ue(x, z)[:2] for x, z in b["ring"]]
         rec["h_cm"] = round(b["h"] * CM, 1)
+        if b.get("made_up") and garages(b["ring"]):
+            rec.update(kind="garages", style="garages", levels=1, h_cm=240.0)
         bl.append(rec)
     out["buildings"] = bl
 
@@ -115,7 +127,7 @@ def main():
     # of the wall's own direction.
     out["garden_walls"] = [{"pos": ue(g[0], g[1]), "yaw": yaw(math.sin(g[2]), math.cos(g[2])),
                             "length_cm": round(g[3] * CM, 1), "hedge": bool(g[4])}
-                           for g in pompey["garden_walls"] if near(g[0], g[1])]
+                           for g in pompey["garden_walls"] if near(g[0], g[1]) and not garages([g[:2]])]
 
     # Street furniture: [kind, x, z, angle]: bins, benches, bollards, post boxes...
     out["furniture"] = [{"kind": f[0], "pos": ue(f[1], f[2]), "yaw": yaw(math.sin(f[3]), math.cos(f[3]))}
