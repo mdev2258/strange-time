@@ -124,6 +124,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         town-glow sky, the lamps lit (spot lights, 4000 K, no shadows), a third of the
         windows lit, exposure pinned. 9.0 ms GPU at a lamp (`unreal/Perf/m2-night.json`).
         Also fixed the sky material, which tinted the sky by compass direction.
+  - [x] Wet: `WalmerRoadNightRain`, the night level with every surface swapped for a wet one
+        (dark and glossy ground and roofs, damp walls), so the road mirrors the lamps and
+        windows. 9.2 ms GPU (`unreal/Perf/m2-night-rain.json`). Still to do: falling rain,
+        puddles, and blending wetness live from a weather parameter.
 - [ ] Parked unbranded cars from Fab.
   - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,

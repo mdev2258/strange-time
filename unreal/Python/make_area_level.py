@@ -93,6 +93,21 @@ if NIGHT:
     MAP += "Night"
     SKY_HORIZON, SKY_ZENITH, SKY_BRIGHTNESS = (0.5, 0.33, 0.2), (0.06, 0.06, 0.07), 1.5
     SUN_LUX, SUN_ANGLE, SUN_ELEVATION = 0.03, 1.0, 35.0
+
+# Rain (--rain, with or without --night, makes <Area>[Night]Rain): the same level with its
+# surfaces swapped for wet ones by material slot. Ground and roofs go dark and glossy (water
+# in the texture's pores), walls only a little; denser haze.
+# ponytail: a wet level, not a live weather parameter; blend these in at runtime when there's weather.
+RAIN = "--rain" in ARGS
+if RAIN:
+    MAP_NAME += "Rain"
+    MAP += "Rain"
+WET_SURFACES = {"road": {"Brightness": 0.5, "Min Roughness": 0.03, "Max Roughness": 0.18, "Normal Intensity": 0.5},
+                "slate": {"Brightness": 0.6, "Min Roughness": 0.05, "Max Roughness": 0.3},
+                "render": {"Brightness": 0.85, "Max Roughness": 0.6}}
+WET_FLAT = {"pavement": (0.55, 0.1), "kerb": (0.55, 0.15), "yard": (0.5, 0.12), "roof_flat": (0.6, 0.08),
+            "brick": (0.7, 0.45), "fascia": (0.9, 0.3)}            # colour scale, roughness
+MATS.update({f"{k}_wet": (tuple(c * s for c in MATS[k][0]), r) for k, (s, r) in WET_FLAT.items()})
 LAMP_LUMENS = 4000.0
 LAMP_KELVIN = 4000.0
 LAMP_GLOW = 60.0               # the lens's emissive, against night exposure
@@ -270,6 +285,36 @@ def make_glow_material():
     return mat
 
 
+def wet_level(cells):
+    """Swap the cells' surfaces for wet ones: MI_<name>_wet over the Megascans instances, and
+    the flat stand-ins' M_<name>_wet."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mel = unreal.MaterialEditingLibrary
+    wet = {k: unreal.load_asset(f"{MATERIALS}/M_{k}_wet") for k in WET_FLAT}
+    for name, params in WET_SURFACES.items():
+        parent = f"{MATERIALS}/MI_{name}"
+        if not unreal.EditorAssetLibrary.does_asset_exist(parent):
+            continue
+        path = f"{parent}_wet"
+        mi = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
+            tools.create_asset(f"MI_{name}_wet", MATERIALS, unreal.MaterialInstanceConstant,
+                               unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, unreal.load_asset(parent))
+        for k, v in params.items():
+            mel.set_material_instance_scalar_parameter_value(mi, k, v)
+        mel.update_material_instance(mi)
+        unreal.EditorAssetLibrary.save_loaded_asset(mi)
+        wet[name] = mi
+    n = 0
+    for actor in cells:
+        comp = actor.static_mesh_component
+        for slot in [str(s) for s in comp.get_material_slot_names()]:
+            if slot in wet:
+                comp.set_material_by_name(slot, wet[slot])
+                n += 1
+    log(f"{n} wet surfaces")
+
+
 def make_night_glass():
     """M_glass_night: the kit's glass with a third of the windows lit behind the curtains, warm
     and a bit uneven (picked per instance, so the same window stays lit)."""
@@ -440,7 +485,7 @@ def main():
     fog = spawn(unreal.ExponentialHeightFog, label="Fog")
     fog_c = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     fog_c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*(c * SKY_BRIGHTNESS * 0.3 for c in SKY_HORIZON), 1.0))
-    fog_c.set_editor_property("fog_density", 0.03)
+    fog_c.set_editor_property("fog_density", 0.06 if RAIN else 0.03)
     cells = []
     for m in meshes:
         actor = spawn(unreal.StaticMeshActor, label=m.get_name())
@@ -448,6 +493,8 @@ def main():
         cells.append(actor)
     if NIGHT:
         light_lamps(meshes, cells)
+    if RAIN:
+        wet_level(cells)
     kit = spawn(unreal.StaticMeshActor, label="Kit")
     log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
     if NIGHT:
