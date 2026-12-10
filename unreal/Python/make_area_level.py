@@ -334,10 +334,14 @@ def make_flat_surfaces():
 
 
 # Brick until the Megascans one is in: stretcher bond at real size (215 x 65 mm bricks, 10 mm
-# joints; the walls' UVs are metres, v down), each brick's shade varied a little, some burnt
-# darker, and the mortar a dirty grey. Everything scales with "Colour", so rain darkens it.
+# joints), each brick's shade varied a little, some burnt darker, and the mortar a dirty grey.
+# Laid from world position (cm) along the face, so courses stay level from house to house and
+# the kit's parts (which have no UVs) get it too. Everything scales with "Colour", so rain
+# darkens it.
 BRICK_HLSL = """
-float2 p = UV * float2(1 / 0.225, 1 / 0.075);
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+float2 uv = abs(N.z) > 0.7 ? Pos.xy / 100 : float2(dot(Pos.xy, a), -Pos.z) / 100;
+float2 p = uv * float2(1 / 0.225, 1 / 0.075);
 float row = floor(p.y);
 p.x += frac(row * 0.5);
 float col = floor(p.x);
@@ -352,22 +356,26 @@ return float4(lerp(b, Colour * float3(1.7, 4.4, 6.3), m), m);
 
 def make_brick_material():
     path = f"{MATERIALS}/M_BrickBond"    # not M_Brick: names ignore case, and M_brick is the flat one
-    if unreal.EditorAssetLibrary.does_asset_exist(path):
-        return sync_code(path, BRICK_HLSL)
     mel = unreal.MaterialEditingLibrary
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BrickBond", MATERIALS, unreal.Material,
-                                                                  unreal.MaterialFactoryNew())
+    if unreal.EditorAssetLibrary.does_asset_exist(path):      # its graph is made afresh each time
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BrickBond", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
     code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -400, 0)
     code.set_editor_property("code", BRICK_HLSL)
     code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
-    ins = [unreal.CustomInput(), unreal.CustomInput()]
-    for i, n in zip(ins, ("UV", "Colour")):
+    ins = [unreal.CustomInput(), unreal.CustomInput(), unreal.CustomInput()]
+    for i, n in zip(ins, ("Pos", "N", "Colour")):
         i.set_editor_property("input_name", n)
     code.set_editor_property("inputs", ins)
-    uv = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -700, -50)
-    c = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -700, 50)
+    pos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -700, -100)
+    nrm = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -700, 0)
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -700, 100)
     c.set_editor_property("parameter_name", "Colour")
-    mel.connect_material_expressions(uv, "", code, "UV")
+    mel.connect_material_expressions(pos, "", code, "Pos")
+    mel.connect_material_expressions(nrm, "", code, "N")
     mel.connect_material_expressions(c, "", code, "Colour")
     rgb = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -200, 0)
     for ch in "rgb":
