@@ -503,14 +503,20 @@ CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "T
             "Indicator": "indicator", "Tyre": "tyre"}         # the rest (trim, arches, interior): black
 
 
-# Fab's unbranded cars, used for every car but the vans: key -> (mesh, paint slot, lift (cm),
-# share). Their paint is our M_carpaint_<variant>, put in the paint slot (AreaMeshLibrary's
-# "<mesh>__<slot>=<material>"): theirs has a flake texture that turns every colour near black.
-# The coupe is a sporty one for Fratton, so it's rare.
+# Bought-in unbranded cars, used for every car but the vans: key -> (mesh, paint slot, lift (cm),
+# share, the way the model faces (yaw)). Their paint is our M_carpaint_<variant>, put in the
+# paint slot (AreaMeshLibrary's "<mesh>__<slot>=<material>"): the Fab cars' paint has a flake
+# texture that turns every colour near black. The coupe is a sporty one for Fratton, so it's rare.
+# The people carrier (City Sample) is in parts that all go at the same spot: its glass and wheels
+# after the body.
+MPV = "/Game/CitySampleVehicles/vehicle01_Van/Mesh/SM_{}vehVan_vehicle01"
 FAB_CARS = {"sedan": ("/Game/Fab/Generic_Sedan_Car/generic_sedan_car/StaticMeshes/generic_sedan_car",
-                      "Car_Paint_-_All_Colors", 1.2, 0.85),
+                      "Car_Paint_-_All_Colors", 1.2, 0.4, 90.0),
+            "hatch": ("/Game/VehicleVarietyPack/Meshes/SM_Hatchback", "M_Hatchback_BODY", 0.0, 0.35, 0.0),
+            "mpv": (MPV.format("") + "_No_Wheel", "veh_carPaint", 0.0, 0.15, 0.0),
             "coupe": ("/Game/Fab/Generic_Sport_Coupé_Car/generic_sport_coupe_car/StaticMeshes/generic_sport_coupe_car",
-                      "car-body", 0.0, 0.15)}
+                      "car-body", 0.0, 0.1, 90.0)}
+MPV_PARTS = ("All_Trans_", "Wheel_Front_L_", "Wheel_Front_R_", "Wheel_Rear_L_", "Wheel_Rear_R_")
 
 
 def parked_cars(area, instances):
@@ -518,13 +524,16 @@ def parked_cars(area, instances):
     for c in area["parked"]:
         x, y = c["pos"][:2]
         model = c.get("model") or pick([(n, w / total) for n, w in CAR_WEIGHTS], "car", round(x), round(y))
-        # The models face +Y; the data's yaw is the way the car faces.
+        # Our van faces +Y; the data's yaw is the way the car faces.
         if model == "van":
             put_at(instances, f"car_van__{c['variant'] % 8}", (x, y), 0.0, c["yaw"] - 90.0)
             continue
         key = pick([(k, v[3]) for k, v in FAB_CARS.items()], "fabcar", round(x), round(y))
-        mesh, slot, dz, _ = FAB_CARS[key]
-        put_at(instances, f"{mesh}__{slot}=M_carpaint_{c['variant'] % 8}", (x, y), dz, c["yaw"] - 90.0)
+        mesh, slot, dz, _, face = FAB_CARS[key]
+        put_at(instances, f"{mesh}__{slot}=M_carpaint_{c['variant'] % 8}", (x, y), dz, c["yaw"] - face)
+        if key == "mpv":
+            for part in MPV_PARTS:
+                put_at(instances, MPV.format(part), (x, y), 0.0, c["yaw"])
 
 
 def read_glb(path, world=False):
