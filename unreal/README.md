@@ -90,7 +90,8 @@ $p = python Scripts\street_path.py "Renny Road" --side 360 --z 100
 ```
 
 The character is the Game Animation Sample's (motion matching); `Python/make_neil.py` builds
-Neil's MetaHuman (`--rig --textures` the first time: those are Epic cloud services).
+Neil's MetaHuman (`--rig --textures` the first time: those are Epic cloud services), in Epic's free
+Techwear Outfit from Fab; `--kane` builds Kane from Neil's character (same face, STORY.md) with a red jacket.
 The first run after new content compiles shaders for a minute or two, so warm up long.
 
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
