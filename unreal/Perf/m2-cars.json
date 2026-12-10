@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad with kerbs, wall clutter, gardens and bins, plus the data's 466 parked cars as our generated models (six bodies x eight paints, about 23k triangles each, Nanite; 43,087 kit instances). Project default quality, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 99.0,
+  "low_1pct_fps": 84.3,
+  "gpu_ms": {"avg": 9.45, "p50": 9.20, "p99": 10.63},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2797, "budget": 5187},
+  "before_ms": {"m2_gardens": 9.15}
+}
