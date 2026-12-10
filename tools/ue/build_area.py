@@ -187,6 +187,97 @@ def build_ground(m, area, buildings_geom, instances):
                 xy = (a[0] + u[0] * s + side[0] * o, a[1] + u[1] * s + side[1] * o)
                 put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + 1.0 - KERB_TOP,
                        yaw, L / k / KERB_L)
+    road_markings(m, area, road, r)
+
+
+# Road markings and ironwork (UK sizes): double yellows 10 m round each junction, following the
+# kerb; give-way lines across the mouth of each side road; a gully by the kerb every 25 m and a
+# manhole cover down the middle every 40 m. Painted on 4 mm above the road.
+LINE_Z = 0.4
+
+
+def paint(m, mat, pts):
+    poly = Polygon(pts)
+    if poly.area > 1.0:
+        c = poly.centroid
+        m.flat(cell_of(c.x, c.y), mat, poly, LINE_Z)
+
+
+def road_markings(m, area, road, r):
+    lines = [(LineString(rd["points"]), rd) for rd in area["roads"] if len(rd["points"]) >= 2]
+    junctions, mouths = [], []
+    for i, (ls, rd) in enumerate(lines):
+        for end in (0, -1):
+            e = Point(rd["points"][end])
+            touch = [j for j, (ls2, _) in enumerate(lines) if j != i and ls2.distance(e) < 50.0]
+            inner = [j for j in touch if min(Point(lines[j][1]["points"][k]).distance(e) for k in (0, -1)) > 50.0]
+            if inner or len(touch) >= 2:
+                junctions.append(e)
+            if inner and rd["type"] != "service":
+                mouths.append((ls, rd, end, lines[inner[0]][1]))
+    if not junctions:
+        return
+    zone = unary_union([j.buffer(1000.0, 8) for j in junctions])
+
+    for p in polys(road):
+        run = 0.0
+        for a, b in ccw_edges(p):
+            if Point(a).distance(Point(0, 0)) > r + 2900.0:
+                continue
+            L = math.dist(a, b)
+            if L < 1.0:
+                continue
+            u = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+            n = (-u[1], u[0])                                    # into the road (it's on the left)
+            at = lambda q, o: (q[0] + n[0] * o, q[1] + n[1] * o)
+            seg = LineString([a, b]).intersection(zone)
+            for piece in getattr(seg, "geoms", [seg]):
+                if piece.is_empty or piece.length < 20.0:
+                    continue
+                q0, q1 = piece.coords[0], piece.coords[-1]
+                for o0 in (10.0, 25.0):                           # two 75 mm lines, 75 mm apart
+                    paint(m, "line_yellow", [at(q0, o0), at(q1, o0), at(q1, o0 + 7.5), at(q0, o0 + 7.5)])
+            # A gully every 25 m along the kerb.
+            while run + L >= 2500.0:
+                s = 2500.0 - run
+                c = (a[0] + u[0] * s, a[1] + u[1] * s)
+                g0, g1 = (c[0] - u[0] * 25, c[1] - u[1] * 25), (c[0] + u[0] * 25, c[1] + u[1] * 25)
+                paint(m, "gully", [at(g0, 5.0), at(g1, 5.0), at(g1, 40.0), at(g0, 40.0)])
+                a, L, run = c, L - s, 0.0
+            run += L
+
+    # Give way: two broken lines across the side road's left half, where it meets the main road.
+    for ls, rd, end, major in mouths:
+        d = major["width_cm"] / 2.0 + 30.0
+        if ls.length < d + 100.0:
+            continue
+        c = ls.interpolate(d if end == 0 else ls.length - d)
+        e = ls.interpolate(0.0 if end == 0 else ls.length)
+        v = ((e.x - c.x) / d, (e.y - c.y) / d)                    # towards the junction
+        w = (v[1], -v[0])                                         # the driver's left (Unreal's Y is south)
+        half = rd["width_cm"] / 2.0 - 20.0
+        P = lambda s, t: (c.x + w[0] * s + v[0] * t, c.y + w[1] * s + v[1] * t)
+        s = 0.0
+        while s < half:
+            s1 = min(s + 60.0, half)
+            for t0 in (0.0, -40.0):                              # 200 mm lines, 200 mm apart
+                paint(m, "line_white", [P(s, t0), P(s1, t0), P(s1, t0 + 20.0), P(s, t0 + 20.0)])
+            s += 90.0
+
+    # Manhole covers down the middle.
+    for ls, rd in lines:
+        if rd["type"] == "service":
+            continue
+        s = 1500.0
+        while s < ls.length - 500.0:
+            c, c2 = ls.interpolate(s), ls.interpolate(s + 1.0)
+            v = (c2.x - c.x, c2.y - c.y)
+            k = math.hypot(*v) or 1.0
+            v, w = (v[0] / k, v[1] / k), (-v[1] / k, v[0] / k)
+            off = (h01("mh", round(c.x), round(c.y)) - 0.5) * 120.0
+            P = lambda s_, t: (c.x + v[0] * t + w[0] * (s_ + off), c.y + v[1] * t + w[1] * (s_ + off))
+            paint(m, "manhole", [P(-33, -33), P(33, -33), P(33, 33), P(-33, 33)])
+            s += 4000.0
 
 
 # Facades: holes in the street walls, filled by the house kit's pockets (tools/kit/make_kit.py),

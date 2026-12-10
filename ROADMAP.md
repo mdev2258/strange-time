@@ -113,6 +113,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         them. 9.1 ms GPU, +0.55 ms (`unreal/Perf/m2-kerbs.json`).
   - [ ] Brick and pavement slabs: waiting on the assets.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
+  - [x] Lines and ironwork from the road data: double yellows round every junction (following
+        the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole
+        covers every 40 m. 9.4 ms GPU, no change (`unreal/Perf/m2-markings.json`).
+  - [x] Wet: see Lighting below (a wet level for now, not yet a live parameter).
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
