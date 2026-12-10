@@ -13,6 +13,8 @@ StrangeTime.uproject
 Config/                    # engine and game settings (Lumen, virtual shadows, TSR, DX12)
 Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
+  Vehicles/StrangeCar.*    # AStrangeCar: the drivable car (Chaos), tuned against car.gd
+  Vehicles/CarTest.*       # -CarTest / -CarDrive: put a car in the game and measure or bench it
   Weather.*                # AWeather: wet streets and falling rain, live (st.Wetness, st.Rain 0..1)
   World/SkyCycle.*         # day/night and the weather, live: the December sun, st.Hour, st.Weather
 Python/                    # editor scripts (run inside Unreal)
@@ -116,6 +118,27 @@ Kane stands beside Neil and **Tab** switches (`Player/SwitchManager`): `?mode=bu
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
 `Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),
 with the Street View link for the same spot and heading in `Bench\gate\spots.txt`.
+
+## The car
+
+`AStrangeCar` is a Chaos wheeled vehicle on the Vehicle Variety Pack's hatchback (`SK_Hatchback`,
+the same car as the parked "hatch"), tuned against the Godot game's `scripts/car.gd`. Its wheel
+bones are posed in C++ (`UStrangeCarAnim`), because the pack's own Blueprints are UE4 PhysX ones that
+no longer load. The straight-line test needs no GPU, so it doesn't need the lock:
+
+```powershell
+& "<UE>\Engine\Binaries\Win64\UnrealEditor.exe" "<repo>\unreal\StrangeTime.uproject" /Game/Maps/WalmerRoad -game -nullrhi `
+  -BenchSeconds=120 -BenchOut="<dir>" -CarTest       # writes <dir>\car_test.json
+python ..\tools\cars\cargd_ref.py                    # what car.gd does, for comparison
+```
+
+That's 0-60 mph, top speed, the stop from 30, Neil's limiter (30 mph cap, 60% power) and the
+lateral g at full lock, on a runway it lays 5 km up. To bench driving down a street:
+
+```powershell
+$p = python Scripts\street_path.py "Walmer Road" --z 30
+.\Scripts\bench.ps1 -Map /Game/Maps/WalmerRoad -Seconds 18 -Warmup 8 -Extra "-CarDrive=`"$p`" -CarSpeed=900"
+```
 
 ## Map data
 

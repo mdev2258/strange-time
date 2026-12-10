@@ -4,12 +4,13 @@
 #                       [-Walker <character class> [-WalkerLook <actor class>]]   (someone walks -Path)
 #                       [-UI]   (shot.png includes the widgets, e.g. -Exec "st.Minimap 1")
 #                       [-Game <game mode class>]   (e.g. /Script/StrangeTime.StrangeTimeGameMode: play as Neil)
+#                       [-Extra "-CarTest"]   (more game arguments, e.g. Vehicles/CarTest.h's)
 # -View (cm, degrees) puts the camera somewhere other than the level's PlayerStart.
 # -Exec adds console commands, e.g. -Exec "r.ScreenPercentage 67".
 # Writes Bench\<map>-<time>\report.json and shot.png, and prints the report.
 param([string]$Engine, [string]$Map = "/Game/Maps/Bench", [int]$Seconds = 20, [int]$Warmup = 5,
       [string]$Res = "1920x1080", [string]$View, [string]$Exec, [string]$Path, [double]$Speed = 1340,
-      [string]$Walker, [string]$WalkerLook, [string]$Game, [switch]$UI)
+      [string]$Walker, [string]$WalkerLook, [string]$Game, [switch]$UI, [string]$Extra)
 . "$PSScriptRoot\common.ps1"
 $UE = Get-Engine $Engine
 
@@ -31,6 +32,7 @@ if ($Path) { $argList += "-BenchPath=`"$Path`"", "-BenchSpeed=$Speed" }
 if ($UI) { $argList += "-BenchUI" }   # the screenshot includes the HUD/widgets
 if ($Walker) { $argList += "-BenchWalker=$Walker" }
 if ($WalkerLook) { $argList += "-BenchWalkerLook=$WalkerLook" }
+if ($Extra) { $argList += $Extra }
 $p = Start-Process -FilePath "$UE\Engine\Binaries\Win64\UnrealEditor.exe" -ArgumentList $argList -PassThru -Wait
 $report = Join-Path $out "report.json"
 if (-not (Test-Path $report)) { throw "No report: the game exited ($($p.ExitCode)) before the bench finished." }
