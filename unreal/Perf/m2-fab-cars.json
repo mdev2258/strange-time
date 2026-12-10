@@ -1,0 +1,14 @@
+{
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 8.0,
+  "frames": 753,
+  "avg_fps": 94.2,
+  "low_1pct_fps": 80.7,
+  "frame_ms": {"avg": 10.62, "p50": 10.58, "p99": 12.40, "max": 13.92},
+  "gpu_ms": {"avg": 9.94, "p50": 9.68, "p99": 11.12},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2833, "budget": 5187}
+}

@@ -170,20 +170,43 @@ def flag_master(material):
         unreal.EditorAssetLibrary.save_loaded_asset(m)
 
 
+def localise(mi):
+    """A Fab import's instance whose master is engine content without our flags (the glTF
+    importer's M_Default): point it at a copy in /Game/Fab/Materials, which flag_master can save."""
+    parent = mi.get_editor_property("parent")
+    if not isinstance(parent, unreal.Material) or parent.get_path_name().startswith("/Game/") or \
+            (parent.get_editor_property("used_with_nanite") and parent.get_editor_property("used_with_instanced_static_meshes")):
+        return
+    path = f"/Game/Fab/Materials/{parent.get_name()}_flagged"
+    copy = unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else \
+        unreal.EditorAssetLibrary.duplicate_asset(parent.get_path_name(), path)
+    unreal.MaterialEditingLibrary.set_material_instance_parent(mi, copy)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi)
+
+
 def flag_instance_meshes():
-    """The instances that name a mesh of their own (Megascans kerbs): flag their materials."""
+    """The instances that name a mesh of their own (Megascans kerbs, Fab cars): Nanite on, and
+    their materials flagged."""
     with open(MESH_JSON) as f:
-        paths = {i["part"] for i in json.load(f)["instances"] if i["part"].startswith("/")}
+        paths = {i["part"].split("__")[0] if "=" in i["part"] else i["part"]
+                 for i in json.load(f)["instances"] if i["part"].startswith("/")}
     for p in paths:
         mesh = unreal.load_asset(p)
         if mesh is None:
             unreal.log_warning(f"make_area_level: no {p}")
             continue
+        meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        nanite = meshes.get_nanite_settings(mesh)
+        if not nanite.enabled:
+            nanite.enabled = True
+            meshes.set_nanite_settings(mesh, nanite, True)
+            log(f"Nanite on for {p}: {'saved' if unreal.EditorAssetLibrary.save_loaded_asset(mesh, False) else 'NOT SAVED'}")
         for sm in mesh.get_editor_property("static_materials"):
             if sm.material_interface:
-                flag_master(sm.material_interface)
                 if isinstance(sm.material_interface, unreal.MaterialInstance):
+                    localise(sm.material_interface)
                     cap_textures(sm.material_interface)
+                flag_master(sm.material_interface)
 
 def make_surfaces():
     """MI_<name> for each of SURFACES: the Megascans instance, tiled to its real size (the area
