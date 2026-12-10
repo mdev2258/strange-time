@@ -154,7 +154,7 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 		ByPart.FindOrAdd(Inst->GetStringField(TEXT("part"))).Add(FTransform(
 			FRotator(0.0, T[3]->AsNumber(), 0.0),
 			FVector(T[0]->AsNumber(), T[1]->AsNumber(), T[2]->AsNumber()),
-			FVector(T[4]->AsNumber(), 1.0, 1.0)));
+			FVector(T[4]->AsNumber(), 1.0, T.Num() > 5 ? T[5]->AsNumber() : 1.0)));   // [x, y, z, yaw, sx, (sz)]
 	}
 
 	int32 Added = 0;

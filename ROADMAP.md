@@ -96,7 +96,9 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         (18,111 instanced parts). 8.2 ms GPU (`unreal/Perf/m2-facades.json`). Found on the way:
         the generated materials lacked Nanite's usage flag, so until now the game drew every
         area mesh as its low-poly fallback; fixed, and the numbers above were on the fallbacks.
-  - [ ] Bay windows: the `bay_terrace` style's two-storey bays (`tools/kit` has the parts).
+  - [x] Bay windows: 663 canted bays (one or two storeys, the Godot map's odds per style) with
+        the kit's sill bands, corner posts and lead-roofed caps; front doors in six paints.
+        8.4 ms GPU (`unreal/Perf/m2-bays.json`).
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,

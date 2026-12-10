@@ -179,7 +179,13 @@ SILL_Z = 85.0                     # window bottom above its floor
 STEP = 14.0                       # front doorstep
 WINDOWS = [("pk_sash_L0", 0.35), ("pk_sash2_L0", 0.25), ("pk_upvc_L0", 0.4)]
 DOORS = [("pk_door_vic_L0", 0.4), ("pk_door_upvc_L0", 0.35), ("pk_door_comp_L0", 0.25)]
+# Painted doors' colours (the Godot map's DOOR_PAL); make_area_level.py has a paint_<colour> for each.
+DOOR_PAINT = [("maroon", 0.2), ("navy", 0.2), ("green", 0.15), ("black", 0.2), ("white", 0.1), ("wood", 0.15)]
 NO_FACADE = {"industrial", "outbuilding"}
+# Canted bays (tools/kit's BAY: 2.4 m wide at the wall, 0.6 m deep), with the Godot map's odds.
+BAY_W, BAY_D = 240.0, 60.0
+BAY_P = {"flat_terrace": 0.4, "bay_terrace": 0.95, "interwar": 0.9, "old_town": 0.1}
+TWO_STOREY_BAY = {"bay_terrace": 0.9, "interwar": 0.85}
 
 
 def pick(options, *seed):
@@ -191,24 +197,27 @@ def pick(options, *seed):
     return options[-1][0]
 
 
-def facade(b, p, q, h, pave_h, wall_mat, instances):
+def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances):
     """The openings in one street wall p->q (outside on its right). Returns the holes as
     (s0, s1, z0, z1), s along p->q, and adds the kit parts that fill them to instances (the
     pockets as <part>__<wall_mat>, so their reveals match the wall).
     Terraces get a door and a window per house downstairs, doors all on the same side
-    along the row; anything else a plain grid of windows."""
+    along the row, and often a canted bay in place of the window (built into m here);
+    anything else a plain grid of windows."""
     L = math.dist(p, q)
     u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+    out = (u[1], -u[0])
     yaw = round(math.degrees(math.atan2(u[1], u[0])), 2)
     style = b.get("style")
     storey = STOREY.get(style, 280.0)
     floors = int(b.get("levels") or max(1, round((h - 56.0) / storey)))
     floor0 = pave_h + STEP
+    at = lambda s, o=0.0: (p[0] + u[0] * s + out[0] * o, p[1] + u[1] * s + out[1] * o)
 
     def put(part, s, z, sx=1.0):
-        instances.append({"part": part, "t": [round(p[0] + u[0] * s, 1), round(p[1] + u[1] * s, 1), round(z, 1),
-                                              yaw, round(sx, 3)]})
+        put_at(instances, part, at(s), z, yaw, sx)
 
+    bays, bay_top = set(), 0.0
     if style in TERRACE_STYLES:
         nh = max(1, round(L / (UNIT[style] * 100.0)))
         if L / nh < 330.0:
@@ -216,6 +225,12 @@ def facade(b, p, q, h, pave_h, wall_mat, instances):
         cols = 2 * nh
         side = 0 if h01("dside", b["id"]) < 0.5 else 1
         doors = {2 * k + side for k in range(nh)}
+        if h01("bay", b["id"]) < BAY_P.get(style, 0.0) and min(BAY_W, L / cols * 0.85) >= 160.0:
+            bays = {2 * k + 1 - side for k in range(nh)}
+            two = h01("bay2", b["id"]) < TWO_STOREY_BAY.get(style, 0.0)
+            bay_top = pave_h + (2 * storey - 5.0 if two else storey + 15.0)
+            if bay_top + 64.0 > h + 20.0:        # the cap's roof would poke through the eaves
+                bay_top = pave_h + storey + 15.0
     else:
         cols = int(L // 260.0)
         doors = set()
@@ -224,16 +239,24 @@ def facade(b, p, q, h, pave_h, wall_mat, instances):
         sc = (col + 0.5) * L / cols
         house = col // 2 if doors else col
         win = pick(WINDOWS, "win", b["id"], house) + "__" + wall_mat
+        if col in bays:
+            bay(m, cell, at, sc, min(BAY_W, L / cols * 0.85), yaw, floor0, storey, bay_top, pave_h, wall_mat, win,
+                instances)
         for f in range(floors):
             zf = floor0 + f * storey
             if f == 0 and col in doors:
                 holes.append((sc - DOOR_W / 2, sc + DOOR_W / 2, zf, zf + DOOR_H))
-                put(pick(DOORS, "door", b["id"], house) + "__" + wall_mat, sc, zf)
+                door = pick(DOORS, "door", b["id"], house)
+                if door != "pk_door_upvc_L0":
+                    wall_mat_c = wall_mat + "__" + pick(DOOR_PAINT, "paint", b["id"], house)
+                else:
+                    wall_mat_c = wall_mat
+                put(door + "__" + wall_mat_c, sc, zf)
                 put("lintel_L0", sc, zf + DOOR_H, (DOOR_W + 24.0) / 100.0)
                 put("step_L0", sc, zf - STEP)
                 continue
             z0 = zf + SILL_Z
-            if z0 + WIN_H > h - 30.0:
+            if z0 + WIN_H > h - 30.0 or (col in bays and z0 < bay_top):
                 continue
             holes.append((sc - WIN_W / 2, sc + WIN_W / 2, z0, z0 + WIN_H))
             put(win, sc, z0)
@@ -241,6 +264,41 @@ def facade(b, p, q, h, pave_h, wall_mat, instances):
             put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
     return holes
 
+
+def put_at(instances, part, xy, z, yaw, sx=1.0, sz=1.0):
+    t = [round(xy[0], 1), round(xy[1], 1), round(z, 1), round(yaw, 2), round(sx, 3)]
+    instances.append({"part": part, "t": t + [round(sz, 3)] if sz != 1.0 else t})
+
+
+def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, instances):
+    """A canted bay bw wide centred sc along the wall (at(s, out) is a point on it), its
+    roof at top: three walls with a window in each per floor, the kit's sill bands, corner
+    posts and the cap (cornice and lead roof), in tools/kit's BAY shape."""
+    s = bw / 240.0
+    ch = 35.0 * s
+    a2, b2 = at(sc - bw / 2), at(sc + bw / 2)
+    fa, fb = at(sc - bw / 2 + ch, BAY_D), at(sc + bw / 2 - ch, BAY_D)
+    for q0, q1 in ((a2, fa), (fa, fb), (fb, b2)):
+        ql = math.dist(q0, q1)
+        qyaw = math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))
+        hw = min(ql - 12.0, ql * 0.76 + 14.0)
+        holes = []
+        for f in range(4):
+            z0 = floor0 + f * storey + SILL_Z
+            if z0 + WIN_H > top - 10.0:
+                break
+            holes.append((ql / 2 - hw / 2, ql / 2 + hw / 2, z0, z0 + WIN_H))
+            mid = ((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2)
+            put_at(instances, win, mid, z0, qyaw, hw / WIN_W)
+        m.wall_holes(cell, wall_mat, q0, q1, -SINK, top, holes)
+    mid = at(sc)
+    put_at(instances, "bay_cap_L0", mid, top, yaw, s)
+    f = 0
+    while floor0 + f * storey + SILL_Z + WIN_H < top - 10.0:
+        put_at(instances, "bay_sill_L0", mid, floor0 + f * storey + SILL_Z, yaw, s)
+        f += 1
+    for corner, side in ((fa, -1.0), (fb, 1.0)):
+        put_at(instances, "bay_post_L0", corner, pave_h, yaw - side * 30.0, 1.0, (top - 30.0 - pave_h) / 100.0)
 
 def read_glb(path):
     """The meshes in a .glb: {node name: [(material, positions, normals, uvs, indices)]}."""
@@ -276,14 +334,15 @@ def kit_meshes(parts):
     """The house kit's parts, in Unreal's units: one mesh each, named Kit_<part>. The kit is
     modelled x along the wall, y up, z into the wall (glTF); in Unreal that's X along the wall,
     Y into it, Z up, so a part's yaw is just the wall's direction. A part named <part>__<mat>
-    has its reveal (the sides of the hole) in the wall's material."""
+    has its reveal (the sides of the hole) in the wall's material; <part>__<mat>__<colour>, its
+    paint in paint_<colour> too."""
     glb = read_glb(os.path.join(ROOT, "assets", "kit", "house_kit.glb"))
     cells = []
     for part in sorted(parts):
         secs = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "idx": []})
-        name, _, wall = part.partition("__")
+        name, wall, paint = (part.split("__") + ["", ""])[:3]
         for mat, pos, nrm, uv, idx in glb[name]:
-            s = secs[wall if wall and mat == "reveal" else mat]
+            s = secs[wall if wall and mat == "reveal" else ("paint_" + paint if paint and mat == "paint" else mat)]
             base = len(s["pos"]) // 3
             for k, (x, y, z) in enumerate(pos):
                 s["pos"] += [round(x * 100, 2), round(z * 100, 2), round(y * 100, 2)]
@@ -439,7 +498,7 @@ def build_house(m, b, chimneys, pave_h, instances):
         street = b["walls"][i] not in ("", "p") and math.dist(a, c) >= 200.0
         holes = []
         if street and b.get("style") not in NO_FACADE and not b.get("shed") and h <= 1600.0:
-            holes = facade(b, p, q, h, pave_h, wall_mat, instances)
+            holes = facade(m, cell, b, p, q, h, pave_h, wall_mat, instances)
         if holes:
             m.wall_holes(cell, wall_mat, p, q, -SINK, h, holes, u)
         else:
