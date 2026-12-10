@@ -104,7 +104,8 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         No GPU cost: 9.1 ms (`unreal/Perf/m2-clutter.json`).
   - [x] Behind the windows (`M_Window`, drawn on the glass per window): nets, curtains open at
         the sides, roller blinds part way down, vertical blinds, or a dark room; the lit ones glow
-        through the fabric at night. Perf: to bench.
+        through the fabric at night. With the scanned brick: 8.95 ms GPU, 106 fps at Renny Road,
+        no cost against the Fab cars' 9.9 (`unreal/Perf/m2-curtains.json`).
   - [x] Front gardens and bins: the data's 926 garden walls and hedges (brick dwarf walls,
         copings, piers, some railings) with gates cut where our doors are; one or two wheelie
         bins outside most terraced houses. 9.15 ms GPU (`unreal/Perf/m2-gardens.json`).
