@@ -49,6 +49,10 @@ KIT_SRGB = {
 }
 MATS.update({k: (tuple(c ** 2.2 for c in v), 0.6) for k, v in KIT_SRGB.items()})
 MATS["glass"] = ((0.005, 0.006, 0.008), 0.05)
+# Front door colours (build_area.py's DOOR_PAINT), sRGB like the kit's.
+DOOR_PAINT = {"maroon": (0.4, 0.05, 0.05), "navy": (0.07, 0.13, 0.3), "green": (0.07, 0.2, 0.12),
+              "black": (0.05, 0.05, 0.05), "white": (0.85, 0.85, 0.83), "wood": (0.45, 0.3, 0.12)}
+MATS.update({f"paint_{k}": (tuple(c ** 2.2 for c in v), 0.35) for k, v in DOOR_PAINT.items()})
 
 
 def log(msg):
