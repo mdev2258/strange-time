@@ -69,13 +69,10 @@ MATS.update({"taillamp": ((0.35, 0.01, 0.01), 0.1), "indicator": ((0.6, 0.2, 0.0
 # Real surfaces from Fab (Megascans), where we have them: area material -> (material instance,
 # its texture's size in metres, parameter tweaks). Each becomes MI_<name>, which the meshes use
 # over M_<name>.
-# Still to come: pavement slabs. (Brick is make_brick_material's.)
+# Still to come: pavement slabs. (Brick and render are make_scans'.)
 FAB = "/Game/Fab/Megascans/Surfaces"
 SURFACES = {
     "road": (f"{FAB}/Asphalt_Road_tiggcjdo/Raw/tiggcjdo_tier_0/Materials/MI_tiggcjdo", 2.0, {}),
-    "render": (f"{FAB}/Chipped_Painted_Plaster_uljkcbpew/Raw/uljkcbpew_tier_0/Materials/MI_uljkcbpew", 2.0,
-               # Pompey's render is kept painted: calm the chips and their blue undercoat.
-               {"Contrast": 0.45, "Saturation": 0.25, "Normal Intensity": 0.5}),
     "slate": (f"{FAB}/Slate_Roof_td1pcivr/Raw/td1pcivr_tier_0/Materials/MI_td1pcivr", 2.0, {}),
 }
 MAX_TEXTURE = 2048      # Megascans come at 8K: 2K over 2 m is still 10 px a centimetre, and VRAM is 6 GB
@@ -107,7 +104,7 @@ if RAIN:
     MAP += "Rain"
 WET_SURFACES = {"road": {"Brightness": 0.5, "Min Roughness": 0.03, "Max Roughness": 0.18, "Normal Intensity": 0.5},
                 "slate": {"Brightness": 0.6, "Min Roughness": 0.05, "Max Roughness": 0.3},
-                "render": {"Brightness": 0.85, "Max Roughness": 0.6},
+                "render": {"Brightness": 0.85, "Roughness Scale": 0.75},
                 "brick": {"Brightness": 0.7, "Roughness Scale": 0.5},
                 "puddle": {"Water": 1.0}}
 # Flat stand-ins that get wet: MI_<name> of M_Flat (so their colour and roughness can blend).
@@ -301,7 +298,7 @@ def make_glow_material():
     return mat
 
 
-def instance(name, parent, scalars={}, vectors={}):
+def instance(name, parent, scalars={}, vectors={}, textures={}):
     """MATERIALS/<name>, a material instance of parent with these parameters (made or updated)."""
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     mel = unreal.MaterialEditingLibrary
@@ -315,6 +312,8 @@ def instance(name, parent, scalars={}, vectors={}):
         mel.set_material_instance_scalar_parameter_value(mi, k, v)
     for k, v in vectors.items():
         mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1.0))
+    for k, v in textures.items():
+        mel.set_material_instance_texture_parameter_value(mi, k, v)
     mel.update_material_instance(mi)
     unreal.EditorAssetLibrary.save_loaded_asset(mi)
     return mi
@@ -355,25 +354,56 @@ def make_flat_surfaces():
         if k not in SURFACES:       # a real surface's MI_<name> is make_surfaces'
             colour, rough = MATS[k]
             instance(f"MI_{k}", mat, {"Roughness": rough}, {"Colour": colour})
-    instance("MI_brick", make_brick_material(), {"Brightness": 1.0, "Roughness Scale": 1.0})
 
 
-# Brick: Max's Megascans scan (Brick Wall Worn, 2 x 1 m), laid at UK size (75 mm courses, so
-# 2.5 x 1.25 m) from world position (cm) along the face, so courses stay level from house to
-# house and the kit's parts (which have no UVs) get it too. The normal map is turned to world
-# space with the same axes. "Brightness" and "Roughness Scale" are what rain changes.
-BRICK = f"{FAB}/Brick_Wall_Worn_sexkaitb/Raw/sexkaitb_tier_0/Textures/T_sexkaitb_8K"
-BRICK_SIZE = (250.0, 125.0)
-BRICK_UV_HLSL = """
+# Walls from Megascans scans, on one master (M_Scan): laid from world position (cm) along the
+# face, so courses stay level from house to house and the kit's parts (which have no UVs) get
+# it too; the normal map is turned to world space with the same axes. Brick is Max's Brick Wall
+# Worn (2 x 1 m) at UK size (75 mm courses, so 2.5 x 1.25 m); render is the chipped plaster,
+# calmed (Pompey's is kept painted), in the house paints build_area.py picks (render_<n>).
+# The street's grime is in the material too: damp at the foot with a ragged top, streaks run
+# down from up high, and big faint blotches. "Brightness" and "Roughness Scale" are what rain
+# changes.
+SCAN_TEX = {"brick": f"{FAB}/Brick_Wall_Worn_sexkaitb/Raw/sexkaitb_tier_0/Textures/T_sexkaitb_8K",
+            "render": f"{FAB}/Chipped_Painted_Plaster_uljkcbpew/Raw/uljkcbpew_tier_0/Textures/T_uljkcbpew_8K"}
+SCANS = {"brick": (250.0, {}),
+         "render": (200.0, {"Saturation": 0.25, "Contrast": 0.45, "Mean": 0.62})}   # width (cm), params
+# build_area.py's RENDER_PAINTS, in order: white, cream, magnolia, pale grey, pale blue, sage, primrose.
+RENDER_PAINTS = [(1.0, 1.0, 1.0), (1.0, 0.94, 0.8), (1.0, 0.92, 0.84), (0.84, 0.86, 0.87),
+                 (0.82, 0.9, 1.0), (0.87, 0.94, 0.83), (1.0, 0.96, 0.72)]
+SCAN_UV_HLSL = """
 float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
 float2 w = abs(N.z) > 0.7 ? Pos.xy : float2(dot(Pos.xy, a), -Pos.z);
 return w / Size;
 """
-BRICK_NORMAL_HLSL = """
+SCAN_NORMAL_HLSL = """
 float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
 float3 t = abs(N.z) > 0.7 ? float3(1, 0, 0) : float3(a, 0);
 float3 b = abs(N.z) > 0.7 ? float3(0, 1, 0) : float3(0, 0, -1);
 return normalize(t * T.x + b * T.y + N * T.z);
+"""
+SCAN_COLOUR_HLSL = """
+struct G {
+    float h(float2 i) { return frac(sin(dot(i, float2(127.1, 311.7))) * 43758.5453); }
+    float n(float2 p) {
+        float2 i = floor(p);
+        float2 f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + float2(1, 1)), f.x), f.y);
+    }
+};
+G g;
+float3 c = C;
+c = lerp(dot(c, float3(0.3, 0.59, 0.11)).xxx, c, Sat);
+c = lerp(Mean.xxx, c, Contrast) * Tint * Bright;
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+float s = abs(N.z) > 0.7 ? Pos.x : dot(Pos.xy, a);
+float z = Pos.z - Ground;
+float damp = saturate(1.3 - z / (45 + 50 * g.n(float2(s / 70, 3.7))));
+float streak = smoothstep(0.45, 0.85, g.n(float2(s / 18, z / 450))) * saturate(z / 200);
+float blot = g.n(float2(s, z) / 380 + 11.3);
+c *= 1 - Grime * saturate(0.45 * damp + 0.35 * streak + 0.3 * blot);
+return lerp(c, c * float3(0.8, 0.86, 0.72), Grime * damp * 0.6);
 """
 
 
@@ -391,32 +421,51 @@ def custom(mat, hlsl, out, names, x, y):
     return code
 
 
-def make_brick_material():
-    path = f"{MATERIALS}/M_BrickScan"
+def scan_textures(name):
+    """A scan's B, N and ORM textures, capped at MAX_TEXTURE."""
+    out = {}
+    for k in ("B", "N", "ORM"):
+        tex = unreal.load_asset(f"{SCAN_TEX[name]}_{k}")
+        if tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
+            tex.set_editor_property("max_texture_size", MAX_TEXTURE)
+            unreal.EditorAssetLibrary.save_loaded_asset(tex)
+        out[k] = tex
+    return out
+
+
+def make_scan_material():
+    path = f"{MATERIALS}/M_Scan"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(path):      # its graph is made afresh each time
         mat = unreal.load_asset(path)
         mel.delete_all_material_expressions(mat)
     else:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_BrickScan", MATERIALS, unreal.Material,
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Scan", MATERIALS, unreal.Material,
                                                                       unreal.MaterialFactoryNew())
     mat.set_editor_property("tangent_space_normal", False)
-    pos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1300, 0)
-    nrm = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1300, 100)
-    size = mel.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -1300, 200)
-    size.set_editor_property("r", BRICK_SIZE[0])
-    size.set_editor_property("g", BRICK_SIZE[1])
-    uv = custom(mat, BRICK_UV_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT2, ("Pos", "N", "Size"), -1100, 100)
+
+    def param(cls, name, default, x, y):
+        p = mel.create_material_expression(mat, cls, x, y)
+        p.set_editor_property("parameter_name", name)
+        p.set_editor_property("default_value", default)
+        return p
+
+    def scalar(name, default, x, y):
+        return param(unreal.MaterialExpressionScalarParameter, name, default, x, y)
+
+    pos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1500, 0)
+    nrm = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -1500, 100)
+    size = mel.create_material_expression(mat, unreal.MaterialExpressionAppendVector, -1300, 250)
+    mel.connect_material_expressions(scalar("Size X", 200.0, -1500, 200), "", size, "A")
+    mel.connect_material_expressions(scalar("Size Y", 200.0, -1500, 300), "", size, "B")
+    uv = custom(mat, SCAN_UV_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT2, ("Pos", "N", "Size"), -1100, 100)
     mel.connect_material_expressions(pos, "", uv, "Pos")
     mel.connect_material_expressions(nrm, "", uv, "N")
     mel.connect_material_expressions(size, "", uv, "Size")
     samples = {}
-    for i, k in enumerate("B N ORM".split()):
-        tex = unreal.load_asset(f"{BRICK}_{k}")
-        if tex.get_editor_property("max_texture_size") != MAX_TEXTURE:
-            tex.set_editor_property("max_texture_size", MAX_TEXTURE)
-            unreal.EditorAssetLibrary.save_loaded_asset(tex)
-        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -800, -300 + 300 * i)
+    for i, (k, tex) in enumerate(scan_textures("brick").items()):
+        s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, -300 + 300 * i)
+        s.set_editor_property("parameter_name", k)
         s.set_editor_property("texture", tex)
         cs = tex.get_editor_property("compression_settings")
         s.set_editor_property("sampler_type",
@@ -426,23 +475,25 @@ def make_brick_material():
             unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         mel.connect_material_expressions(uv, "", s, "UVs")
         samples[k] = s
-    bright = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, -400)
-    bright.set_editor_property("parameter_name", "Brightness")
-    bright.set_editor_property("default_value", 1.0)
-    col = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, -300)
-    mel.connect_material_expressions(samples["B"], "RGB", col, "A")
-    mel.connect_material_expressions(bright, "", col, "B")
-    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    wn = custom(mat, BRICK_NORMAL_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("N", "T"), -400, 0)
+    colour = custom(mat, SCAN_COLOUR_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                    ("C", "Pos", "N", "Tint", "Sat", "Contrast", "Mean", "Bright", "Ground", "Grime"), -400, -300)
+    mel.connect_material_expressions(samples["B"], "RGB", colour, "C")
+    mel.connect_material_expressions(pos, "", colour, "Pos")
+    mel.connect_material_expressions(nrm, "", colour, "N")
+    mel.connect_material_expressions(param(unreal.MaterialExpressionVectorParameter, "Tint",
+                                           unreal.LinearColor(1, 1, 1, 1), -700, -700), "", colour, "Tint")
+    for j, (pin, name, default) in enumerate((("Sat", "Saturation", 1.0), ("Contrast", "Contrast", 1.0),
+                                              ("Mean", "Mean", 0.5), ("Bright", "Brightness", 1.0),
+                                              ("Ground", "Ground", 0.0), ("Grime", "Grime", 1.0))):
+        mel.connect_material_expressions(scalar(name, default, -700, -650 + 50 * j), "", colour, pin)
+    mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    wn = custom(mat, SCAN_NORMAL_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("N", "T"), -400, 0)
     mel.connect_material_expressions(nrm, "", wn, "N")
     mel.connect_material_expressions(samples["N"], "RGB", wn, "T")
     mel.connect_material_property(wn, "", unreal.MaterialProperty.MP_NORMAL)
-    rs = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -500, 400)
-    rs.set_editor_property("parameter_name", "Roughness Scale")
-    rs.set_editor_property("default_value", 1.0)
     rough = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -300, 300)
     mel.connect_material_expressions(samples["ORM"], "G", rough, "A")
-    mel.connect_material_expressions(rs, "", rough, "B")
+    mel.connect_material_expressions(scalar("Roughness Scale", 1.0, -500, 400), "", rough, "B")
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(samples["ORM"], "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     mat.set_editor_property("used_with_nanite", True)
@@ -450,6 +501,22 @@ def make_brick_material():
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
     return mat
+
+
+def make_scans(ground):
+    """MI_brick, MI_render and MI_render_<n> (one per house paint) of M_Scan."""
+    mat = make_scan_material()
+    for name, (width, params) in SCANS.items():
+        tex = scan_textures(name)
+        b = tex["B"]
+        height = width * b.blueprint_get_size_y() / b.blueprint_get_size_x()
+        scalars = {"Size X": width, "Size Y": height, "Ground": ground, "Brightness": 1.0,
+                   "Roughness Scale": 1.0, **params}
+        variants = [(name, (1.0, 1.0, 1.0))]
+        if name == "render":
+            variants += [(f"render_{i}", c) for i, c in enumerate(RENDER_PAINTS)]
+        for v, tint in variants:
+            instance(f"MI_{v}", mat, scalars, {"Tint": tint}, tex)
 
 
 # Puddles (build_area.py lays them in the gutters): smooth value noise on the ground, 90 cm
@@ -511,7 +578,8 @@ def make_puddle_material():
 def make_wet():
     """MI_<name>_wet for every surface that gets wet: slot name -> wet instance."""
     wet = {}
-    for name, params in WET_SURFACES.items():
+    paints = {f"render_{i}": WET_SURFACES["render"] for i in range(len(RENDER_PAINTS))}
+    for name, params in {**WET_SURFACES, **paints}.items():
         parent = unreal.load_asset(f"{MATERIALS}/MI_{name}") \
             if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_{name}") else None
         if parent:
@@ -784,6 +852,8 @@ def main():
     make_materials()
     make_surfaces()
     make_flat_surfaces()
+    with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
+        make_scans(json.load(f)["pave_h_cm"])
     make_puddle_material()
     wet = make_wet()
     sky_mat = make_sky_material()

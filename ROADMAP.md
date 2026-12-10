@@ -119,6 +119,11 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         height so the kit's parts get it and courses line up house to house; it wets like the rest.
         (Before it, `M_BrickBond` drew the bond procedurally: 9.1 ms, `unreal/Perf/m2-brick.json`.)
   - [ ] Pavement slabs: waiting on the asset.
+  - [x] Weathering and paint: brick and render share one master (`M_Scan`, world-projected),
+        which adds damp at the foot of every wall, streaks running down from up high and faint
+        blotches; rendered houses are each painted their own colour (seven, mostly white and
+        cream). 9.3 ms GPU at Renny Road, +0.3 (`unreal/Perf/m2-grime.json`).
+  - [ ] Garages on Renny Road: not in OpenStreetMap, so placed from Max's description.
 - [x] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
   - [x] Lines and ironwork from the road data: double yellows round every junction (following
         the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole

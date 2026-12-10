@@ -315,6 +315,9 @@ DOORS = [("pk_door_vic_L0", 0.4), ("pk_door_upvc_L0", 0.35), ("pk_door_comp_L0",
 # Painted doors' colours (the Godot map's DOOR_PAL); make_area_level.py has a paint_<colour> for each.
 DOOR_PAINT = [("maroon", 0.2), ("navy", 0.2), ("green", 0.15), ("black", 0.2), ("white", 0.1), ("wood", 0.15)]
 NO_FACADE = {"industrial", "outbuilding"}
+# Rendered houses are each painted their own colour: render_<n> is make_area_level.py's
+# RENDER_PAINTS[n] (white, cream, magnolia, pale grey, pale blue, sage, primrose).
+RENDER_PAINTS = [(0, 0.3), (1, 0.2), (2, 0.15), (3, 0.1), (4, 0.08), (5, 0.07), (6, 0.1)]
 # Canted bays (tools/kit's BAY: 2.4 m wide at the wall, 0.6 m deep), with the Godot map's odds.
 BAY_W, BAY_D = 240.0, 60.0
 BAY_P = {"flat_terrace": 0.4, "bay_terrace": 0.95, "interwar": 0.9, "old_town": 0.1}
@@ -330,13 +333,13 @@ def pick(options, *seed):
     return options[-1][0]
 
 
-def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances):
+def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None):
     """The openings in one street wall p->q (outside on its right). Returns the holes as
     (s0, s1, z0, z1), s along p->q, and adds the kit parts that fill them to instances (the
     pockets as <part>__<wall_mat>, so their reveals match the wall).
     Terraces get a door and a window per house downstairs, doors all on the same side
     along the row, and often a canted bay in place of the window (built into m here);
-    anything else a plain grid of windows."""
+    anything else a plain grid of windows. paint(house) is the material for a bay's walls."""
     L = math.dist(p, q)
     u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
     out = (u[1], -u[0])
@@ -373,7 +376,8 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances):
         house = col // 2 if doors else col
         win = pick(WINDOWS, "win", b["id"], house) + "__" + wall_mat
         if col in bays:
-            bay(m, cell, at, sc, min(BAY_W, L / cols * 0.85), yaw, floor0, storey, bay_top, pave_h, wall_mat, win,
+            bay(m, cell, at, sc, min(BAY_W, L / cols * 0.85), yaw, floor0, storey, bay_top, pave_h,
+                paint(house) if paint else wall_mat, win,
                 instances)
         for f in range(floors):
             zf = floor0 + f * storey
@@ -705,6 +709,8 @@ def build_house(m, b, chimneys, pave_h, instances):
     h = b["h_cm"]
     cell = cell_of(poly.centroid.x, poly.centroid.y)
     wall_mat = "brick" if b.get("brick", 1.0) >= 0.5 else "render"
+    paint = (lambda j: wall_mat) if wall_mat == "brick" else \
+        (lambda j: f"render_{pick(RENDER_PAINTS, 'paint', b['id'], j)}")
     ccw = poly.exterior.is_ccw      # as plain numbers: a ccw ring has its outside on the right
 
     u = 0.0
@@ -716,15 +722,24 @@ def build_house(m, b, chimneys, pave_h, instances):
         street = b["walls"][i] not in ("", "p") and math.dist(a, c) >= 200.0
         holes = []
         if street and b.get("style") not in NO_FACADE and not b.get("shed") and h <= 1600.0:
-            holes = facade(m, cell, b, p, q, h, pave_h, wall_mat, instances)
-        if holes:
-            m.wall_holes(cell, wall_mat, p, q, -SINK, h, holes, u)
+            holes = facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint)
+        if holes and wall_mat == "render" and b.get("style") in TERRACE_STYLES:
+            L = math.dist(p, q)       # a wall per house, each in its own paint (as facade splits them)
+            nh = max(1, round(L / (UNIT[b["style"]] * 100.0)))
+            for j in range(nh):
+                s0, s1 = j * L / nh, (j + 1) * L / nh
+                pj = (p[0] + (q[0] - p[0]) * s0 / L, p[1] + (q[1] - p[1]) * s0 / L)
+                qj = (p[0] + (q[0] - p[0]) * s1 / L, p[1] + (q[1] - p[1]) * s1 / L)
+                hj = [(h0 - s0, h1 - s0, z0, z1) for h0, h1, z0, z1 in holes if s0 <= (h0 + h1) / 2 < s1]
+                m.wall_holes(cell, paint(j), pj, qj, -SINK, h, hj, u + s0)
+        elif holes:
+            m.wall_holes(cell, paint(0), p, q, -SINK, h, holes, u)
         else:
-            m.wall(cell, wall_mat, p, q, -SINK, h, u)
+            m.wall(cell, paint(0), p, q, -SINK, h, u)
         u += math.dist(a, c)
 
     if b.get("kind") in FLAT_KINDS or b.get("shed") or h > 1400.0:
-        flat_roof(m, cell, poly, h, wall_mat, True)
+        flat_roof(m, cell, poly, h, paint(0), True)
         return
     style = b.get("style")
     rows = split_row(poly, ring, b["walls"], ccw, UNIT[style] * 100.0) if style in TERRACE_STYLES else None
@@ -738,9 +753,9 @@ def build_house(m, b, chimneys, pave_h, instances):
     for q, f in frames:
         qcell = cell_of(q.centroid.x, q.centroid.y)
         if f is None:
-            flat_roof(m, qcell, q, h, wall_mat, not rows)
+            flat_roof(m, qcell, q, h, paint(0), not rows)
         else:
-            pitched_roof(m, qcell, f, h, rise, wall_mat, b["id"], chimneys, instances)
+            pitched_roof(m, qcell, f, h, rise, paint(0), b["id"], chimneys, instances)
 
 
 def view_point(area):
