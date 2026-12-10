@@ -75,6 +75,9 @@ Every run starts from the project's quality settings (`Config/DefaultGameUserSet
 
 `-View X,Y,Z,Pitch,Yaw` (cm, degrees) puts the camera somewhere other than the level's
 PlayerStart: for overviews, and for matching a Street View photo's spot.
+`-Path "X,Y,Z;X,Y,Z;..." -Speed <cm/s>` moves it along a line instead, looking ahead, to
+bench running or driving; `python Scripts/street_path.py "Walmer Road" [--side 350 --z 170]`
+prints a street from the map data as one.
 
 ## Map data
 

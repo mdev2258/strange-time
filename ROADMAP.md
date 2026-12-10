@@ -143,6 +143,9 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 
 **Check (not a gate):** record fps at 1080p while running and driving the street at night in
 rain. If it's well under 60 here, fix it now; it only gets worse with the whole island.
+- [x] Done on the wet night level (no falling rain yet), the bench now moving the camera along
+      the street: driving 86 fps (10.9 ms GPU, 1% lows 73), running 88 fps (10.6 ms). Every
+      frame over 60 (`unreal/Perf/m2-night-rain-moving.json`). Redo once rain falls.
 
 **Budget for an RTX 2060 (6 GB):**
 - Render below 1080p and upscale (DLSS works on RTX 20-series; TSR otherwise). Already upscaling
