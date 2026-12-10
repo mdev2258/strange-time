@@ -1,6 +1,7 @@
 """Cut an area of the island out of the map data, in Unreal's units and axes, for PCG.
 
     python3 tools/ue/export_area.py [--area walmer_road] [--centre X,Z | --plot neil_flat] [--radius 300]
+    python3 tools/ue/export_area.py --area fratton_southsea          (a box: see AREAS)
 
 Reads data/pompey.json and data/ue/buildings.json.gz (written by tools/pompey/build_map.py),
 and data/ue/road_tags.json (one-way, speed limits: tools/ue/fetch_road_tags.py) if it's there,
@@ -26,6 +27,11 @@ CM = 100.0
 AREAS = {
     # M2's fidelity test: Neil's flat on Walmer Road and the streets round it.
     "walmer_road": {"plot": "neil_flat", "radius": 300.0},
+    # M3: Acts 1-2 (Hollis Local, The Anchor, the Orchard Road lock-ups, Flat 2B, Neil's flat,
+    # Fratton Park) and 150 m round them: [x0, x1, z0, z1] in game metres. Streamed with World
+    # Partition, so its meshes are cut in 64 m cells (half a 128 m streaming cell) and the bench
+    # camera stands on Fratton Road.
+    "fratton_southsea": {"box": [135.0, 1568.0, -1049.0, 794.0], "cell_m": 64.0, "view_road": "Fratton Road"},
 }
 
 # Lock-up garages OSM doesn't have, where build_map.py fills the frontage with made-up
@@ -48,6 +54,7 @@ def main():
     ap.add_argument("--plot", help="centre on a story plot from pompey.json (neil_flat, pub...)")
     ap.add_argument("--centre", help="centre as X,Z in game metres")
     ap.add_argument("--radius", type=float, help="metres")
+    ap.add_argument("--box", help="a box instead of a circle: X0,X1,Z0,Z1 in game metres")
     ap.add_argument("--out", help="output path (default unreal/Data/<area>.json)")
     a = ap.parse_args()
 
@@ -82,14 +89,19 @@ def main():
             out["oneway"] = w["oneway"] if along >= 0 else -w["oneway"]
         return out
 
-    if a.centre:
+    box = [float(v) for v in a.box.split(",")] if a.box else preset.get("box")
+    if box:
+        cx, cz = (box[0] + box[1]) / 2, (box[2] + box[3]) / 2
+    elif a.centre:
         cx, cz = (float(v) for v in a.centre.split(","))
     else:
         plot = pompey["plots"][a.plot or preset.get("plot", "neil_flat")]
         cx, cz = plot["x"], plot["z"]
-    radius = a.radius or preset.get("radius", 300.0)
+    radius = round(math.hypot(box[1] - cx, box[3] - cz), 2) if box else a.radius or preset.get("radius", 300.0)
 
     def near(x, z, pad=0.0):
+        if box:
+            return box[0] - pad <= x <= box[1] + pad and box[2] - pad <= z <= box[3] + pad
         return math.hypot(x - cx, z - cz) <= radius + pad
 
     def garages(pts):
@@ -113,6 +125,11 @@ def main():
         "pave_h_cm": round(pave * CM, 1),
         "credit": pompey.get("credit", "Map data (c) OpenStreetMap contributors, ODbL"),
     }
+    if box:     # the box around the origin, in cm: [x0, x1, y0, y1]; and the mesh cell size
+        out["box_cm"] = [round((box[0] - cx) * CM, 1), round((box[1] - cx) * CM, 1),
+                         round((box[2] - cz) * CM, 1), round((box[3] - cz) * CM, 1)]
+        out["cell_cm"] = preset.get("cell_m", 50.0) * CM
+        out["view_road"] = preset.get("view_road", "")
 
     # Buildings: in if any corner is inside the circle, so terraces aren't cut in half.
     bl = []
