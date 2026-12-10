@@ -156,6 +156,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
         real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
         (`unreal/Perf/m2-overcast.json`).
+  - [x] A photographed sky for the day: Poly Haven's overcast "Mud Road (Pure Sky)" HDRI (CC0,
+        `tools/ue/fetch_sky.py`) on the dome, at the brightness that lights the street as the
+        gradient did. Soft grey cloud, as Street View shows on an overcast day. Night keeps its
+        own sky. 9.3 ms GPU, +64 MB VRAM (`unreal/Perf/m2-sky.json`).
   - [x] Street lamps: the data's 87, built like the Godot game's (steel column, arm, flat LED
         head with a lens for night). 9.4 ms GPU (`unreal/Perf/m2-lamps.json`).
   - [x] Night: `make_area.ps1` also builds `WalmerRoadNight` from the same meshes: a murky

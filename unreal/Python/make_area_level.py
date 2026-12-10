@@ -282,6 +282,52 @@ def make_sky_material():
     unreal.EditorAssetLibrary.save_loaded_asset(mi)
     return mi
 
+def make_hdri_sky():
+    """M_HdriSky with MI_HdriSky: the day's overcast sky photographed (tools/ue/fetch_sky.py's
+    HDRI, imported as the cubemap T_Sky), unlit and marked as sky like M_OvercastSky, at the
+    brightness that lights the street as the old gradient did. None if it hasn't been fetched."""
+    meta = os.path.join(PROJECT, "Saved", "Sky", "sky.json")
+    if not os.path.exists(meta):
+        unreal.log_warning("make_area_level: no HDRI sky (run tools/ue/fetch_sky.py): using the gradient")
+        return None
+    with open(meta) as f:
+        sky = json.load(f)
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mel = unreal.MaterialEditingLibrary
+    tex_path = f"{MATERIALS}/Textures/T_Sky"
+    if not unreal.EditorAssetLibrary.does_asset_exist(tex_path):
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", os.path.join(PROJECT, "Saved", "Sky", sky["file"]))
+        task.set_editor_property("destination_path", f"{MATERIALS}/Textures")
+        task.set_editor_property("destination_name", "T_Sky")
+        task.set_editor_property("automated", True)
+        task.set_editor_property("save", True)
+        tools.import_asset_tasks([task])
+    path = f"{MATERIALS}/M_HdriSky"
+    if not unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = tools.create_asset("M_HdriSky", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        mat.set_editor_property("two_sided", True)
+        mat.set_editor_property("is_sky", True)
+        cam = mel.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -900, 0)
+        neg = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -750, 0)
+        neg.set_editor_property("const_b", -1.0)     # the camera vector points back at the eye
+        mel.connect_material_expressions(cam, "", neg, "A")
+        tex = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameterCube, -550, 0)
+        tex.set_editor_property("parameter_name", "Sky")
+        tex.set_editor_property("texture", unreal.load_asset(tex_path))
+        mel.connect_material_expressions(neg, "", tex, "UVs")
+        b = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -300, 200)
+        b.set_editor_property("parameter_name", "Brightness")
+        out = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -100, 0)
+        mel.connect_material_expressions(tex, "RGB", out, "A")
+        mel.connect_material_expressions(b, "", out, "B")
+        mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    return instance("MI_HdriSky", unreal.load_asset(path), {"Brightness": sky["brightness"]})
+
+
 def make_glow_material():
     """M_lamp_glow_on: the lamp lens, lit (the night level swaps it in for M_lamp_glow)."""
     path = f"{MATERIALS}/M_lamp_glow_on"
@@ -957,7 +1003,7 @@ def main():
     make_signs_material()
     make_puddle_material()
     wet = make_wet()
-    sky_mat = make_sky_material()
+    sky_mat = (None if NIGHT else make_hdri_sky()) or make_sky_material()
     flag_instance_meshes()
 
     # The level: emptied if it's there (deleting a map in use fails), else made.

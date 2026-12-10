@@ -91,6 +91,9 @@ flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](D
 It takes one-way streets and speed limits from `../data/ue/road_tags.json`, which
 `python3 ../tools/ue/fetch_road_tags.py` refreshes from OpenStreetMap (they aren't in `pompey.json`).
 
+The day sky is a CC0 HDRI that `python3 ../tools/ue/fetch_sky.py` downloads to `Saved/Sky/` (without
+it the levels fall back to a grey gradient).
+
 `.\Scripts\make_area.ps1 -Area walmer_road` turns that into the levels `/Game/Maps/WalmerRoad` and `WalmerRoadNight` (same meshes, lamps and windows lit) and `WalmerRoadNightRain` (wet):
 
 1. `../tools/ue/build_area.py` (plain Python, needs `pip install shapely numpy`) works out
