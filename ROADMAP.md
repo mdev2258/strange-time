@@ -107,6 +107,9 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
 - [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
 - [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
+  - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
+        real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
+        (`unreal/Perf/m2-overcast.json`).
 - [ ] Parked unbranded cars from Fab.
 - [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
       whether people sit right in the scene).

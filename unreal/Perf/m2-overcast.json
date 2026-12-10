@@ -1,0 +1,16 @@
+{
+  "milestone": "M2",
+  "date": "2026-12-10",
+  "scene": "WalmerRoad under an overcast sky: an unlit sky dome lighting the scene through the real-time sky light, a 1.5 lux sun with 12-degree soft shadows, grey haze; no SkyAtmosphere or clouds. Megascans road, render, slate; bays; project default quality, TSR from 1400x788",
+  "map": "WalmerRoad",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 20.0,
+  "avg_fps": 109.2,
+  "low_1pct_fps": 92.8,
+  "gpu_ms": {"avg": 8.54, "p50": 8.32, "p99": 9.65},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 2762, "budget": 5187},
+  "before_ms": {"m2_megascans_sunny": 8.50}
+}

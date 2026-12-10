@@ -68,6 +68,13 @@ SURFACES = {
 }
 MAX_TEXTURE = 2048      # Megascans come at 8K: 2K over 2 m is still 10 px a centimetre, and VRAM is 6 GB
 
+# Overcast, the default for the M2 gate (Pompey in December): a grey sky dome that lights the
+# scene through the real-time sky light, and a dim sun whose shadows are soft. Linear colours.
+SKY_HORIZON = (0.76, 0.79, 0.83)
+SKY_ZENITH = (0.48, 0.52, 0.58)
+SKY_BRIGHTNESS = 3.0
+SUN_LUX = 1.5
+SUN_ANGLE = 12.0               # degrees across: shadows as soft as under thin cloud
 
 def log(msg):
     unreal.log(f"make_area_level: {msg}")
@@ -136,6 +143,55 @@ def make_surfaces():
             mel.recompile_material(m)
             unreal.EditorAssetLibrary.save_loaded_asset(m)
 
+def make_sky_material():
+    """M_OvercastSky: unlit, marked as sky (so the real-time sky light captures it), horizon to
+    zenith; MI_OvercastSky sets the colours, so they can change without rebuilding the graph."""
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    mel = unreal.MaterialEditingLibrary
+    path = f"{MATERIALS}/M_OvercastSky"
+    if not unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = tools.create_asset("M_OvercastSky", MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        mat.set_editor_property("two_sided", True)
+        mat.set_editor_property("is_sky", True)
+        cam = mel.create_material_expression(mat, unreal.MaterialExpressionCameraVectorWS, -900, 0)
+        up = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -750, 0)
+        up.set_editor_property("b", True)
+        mel.connect_material_expressions(cam, "", up, "")
+        neg = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, 0)
+        neg.set_editor_property("const_b", -1.0)     # the camera vector points back at the eye
+        mel.connect_material_expressions(up, "", neg, "A")
+        sat = mel.create_material_expression(mat, unreal.MaterialExpressionSaturate, -450, 0)
+        mel.connect_material_expressions(neg, "", sat, "")
+        pw = mel.create_material_expression(mat, unreal.MaterialExpressionPower, -300, 0)
+        pw.set_editor_property("const_exponent", 0.6)
+        mel.connect_material_expressions(sat, "", pw, "Base")
+        lerp = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -150, 0)
+        for name, pin, y in (("Horizon", "A", -200), ("Zenith", "B", 200)):
+            v = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -450, y)
+            v.set_editor_property("parameter_name", name)
+            mel.connect_material_expressions(v, "", lerp, pin)
+        mel.connect_material_expressions(pw, "", lerp, "Alpha")
+        b = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -150, 200)
+        b.set_editor_property("parameter_name", "Brightness")
+        out = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, 0, 0)
+        mel.connect_material_expressions(lerp, "", out, "A")
+        mel.connect_material_expressions(b, "", out, "B")
+        mel.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    mpath = f"{MATERIALS}/MI_OvercastSky"
+    mi = unreal.load_asset(mpath) if unreal.EditorAssetLibrary.does_asset_exist(mpath) else \
+        tools.create_asset("MI_OvercastSky", MATERIALS, unreal.MaterialInstanceConstant,
+                           unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, unreal.load_asset(path))
+    mel.set_material_instance_vector_parameter_value(mi, "Horizon", unreal.LinearColor(*SKY_HORIZON, 1.0))
+    mel.set_material_instance_vector_parameter_value(mi, "Zenith", unreal.LinearColor(*SKY_ZENITH, 1.0))
+    mel.set_material_instance_scalar_parameter_value(mi, "Brightness", SKY_BRIGHTNESS)
+    mel.update_material_instance(mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(mi)
+    return mi
+
 def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
     """Spawn an actor at loc (cm) with rot (pitch, yaw, roll in degrees)."""
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -154,6 +210,7 @@ def main():
 
     make_materials()
     make_surfaces()
+    sky_mat = make_sky_material()
 
     # The level: emptied if it's there (deleting a map in use fails), else made.
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -184,19 +241,29 @@ def main():
     for m in unreal.AreaMeshLibrary.build_area_meshes(KIT_JSON, KIT, MATERIALS):
         unreal.EditorAssetLibrary.save_loaded_asset(m)
 
-    # Sky and light, as in make_bench_level.py.
+    # Overcast: the sky dome lights the scene through the sky light; the sun only adds a little
+    # soft modelling. No SkyAtmosphere or volumetric clouds (the clouds cost 1.4 ms on the 2060).
     sun = spawn(unreal.DirectionalLight, (0, 0, 5000), (-SUN_ELEVATION, -90.0, 0.0), "Sun")
     sun_c = sun.get_component_by_class(unreal.DirectionalLightComponent)
     sun_c.set_mobility(unreal.ComponentMobility.MOVABLE)
-    sun_c.set_editor_property("atmosphere_sun_light", True)
-    spawn(unreal.SkyAtmosphere, label="Sky")
+    sun_c.set_editor_property("intensity", SUN_LUX)
+    sun_c.set_editor_property("light_source_angle", SUN_ANGLE)
+    dome = spawn(unreal.StaticMeshActor, label="SkyDome")
+    dome_c = dome.static_mesh_component
+    dome_c.set_static_mesh(unreal.load_asset("/Engine/EngineSky/SM_SkySphere"))
+    dome_c.set_material(0, sky_mat)
+    dome_c.set_editor_property("cast_shadow", False)
+    r = dome_c.static_mesh.get_bounds().sphere_radius
+    k = 300000.0 / r     # 3 km
+    dome.set_actor_scale3d(unreal.Vector(k, k, k))
     sky = spawn(unreal.SkyLight, (0, 0, 2000), label="SkyLight")
     sky_c = sky.get_component_by_class(unreal.SkyLightComponent)
     sky_c.set_mobility(unreal.ComponentMobility.MOVABLE)
     sky_c.set_editor_property("real_time_capture", True)
-    spawn(unreal.ExponentialHeightFog, label="Fog")
-    # No volumetric clouds: 1.4 ms on the 2060. The overcast sky comes with the lighting step.
-
+    fog = spawn(unreal.ExponentialHeightFog, label="Fog")
+    fog_c = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
+    fog_c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*(c * SKY_BRIGHTNESS * 0.3 for c in SKY_HORIZON), 1.0))
+    fog_c.set_editor_property("fog_density", 0.03)
     for m in meshes:
         actor = spawn(unreal.StaticMeshActor, label=m.get_name())
         actor.static_mesh_component.set_static_mesh(m)
