@@ -101,7 +101,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         8.4 ms GPU (`unreal/Perf/m2-bays.json`).
   - [x] Wall clutter: gutters on every eave, downpipes and hoppers on the party walls, alarm
         boxes between the upstairs windows, dishes only on walls that face the satellite.
-        No GPU cost: 9.1 ms (`unreal/Perf/m2-clutter.json`). Bins and garden walls still to do.
+        No GPU cost: 9.1 ms (`unreal/Perf/m2-clutter.json`).
+  - [x] Front gardens and bins: the data's 926 garden walls and hedges (brick dwarf walls,
+        copings, piers, some railings) with gates cut where our doors are; one or two wheelie
+        bins outside most terraced houses. 9.15 ms GPU (`unreal/Perf/m2-gardens.json`).
 - [ ] Megascans materials: brick, render, slate, pavement slabs, kerbs, tarmac with patching.
   - [x] Render, slate and asphalt from Fab, as `MI_<name>` instances tiled to real size (2K
         textures, not 8K). 8.5 ms GPU, 2.8 GB of the 5.2 GB VRAM budget, which the bench now

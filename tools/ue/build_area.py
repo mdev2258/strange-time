@@ -283,6 +283,15 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances):
             put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
     if doors:
         wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
+        for j in range(nh):              # wheelie bins by the wall, away from the door (or by the bay)
+            r = h01("bins", b["id"], j)
+            if r >= 0.7:
+                continue
+            o = 45.0 + (BAY_D if bays else 0.0)
+            far = (j + 1) * L / nh - 45.0 if side == 0 else j * L / nh + 45.0
+            for i in range(2 if r < 0.4 else 1):
+                put_at(instances, "st_bin_green_L0" if i else "st_bin_L0", at(far + (75.0 * i if side else -75.0 * i), o),
+                       pave_h, yaw + (h01("ba", b["id"], j, i) - 0.5) * 16.0)
     return holes
 
 
@@ -598,6 +607,51 @@ def view_point(area):
             "yaw": round(math.degrees(math.atan2(d[1], d[0])), 2)}
 
 
+def garden_walls(area, instances):
+    """Front garden boundaries from the data: a clipped hedge, or a dwarf brick wall with a
+    stone coping, piers at the ends and sometimes railings (the Godot map's kit_place.py).
+    A gate is cut wherever one of our front doors faces the wall, with piers either side."""
+    z = area["pave_h_cm"]
+    doors = [i["t"][:2] for i in instances if i["part"].startswith("pk_door")]
+    for g in area["garden_walls"]:
+        x, y = g["pos"][:2]
+        L, yaw = g["length_cm"], g["yaw"]
+        u = (math.cos(math.radians(yaw)), math.sin(math.radians(yaw)))
+        at = lambda d: (x + u[0] * d, y + u[1] * d)
+        k = (round(x), round(y))
+        # The wall as pieces [a, b] along u, with gates cut out; ends flagged as gate sides.
+        cuts = sorted(a for a, p in ((u[0] * (dx - x) + u[1] * (dy - y), abs(u[0] * (dy - y) - u[1] * (dx - x)))
+                                     for dx, dy in doors) if p < 600.0 and -L / 2 - 50.0 < a < L / 2 + 50.0)
+        pieces, a0, gate0 = [], -L / 2, False
+        for c in cuts:
+            if c - 55.0 > a0 + 20.0:
+                pieces.append((a0, c - 55.0, gate0, True))
+            a0, gate0 = max(a0, c + 55.0), True
+        if L / 2 > a0 + 20.0:
+            pieces.append((a0, L / 2, gate0, False))
+        for pi, (a, b, ga, gb) in enumerate(pieces):
+            pl, mid = b - a, at((a + b) / 2)
+            if g["hedge"]:
+                n = max(1, round(pl / 115.0))
+                hh = 0.85 + 0.45 * h01("hh", *k)
+                for i in range(n):
+                    put_at(instances, "st_hedge_L0" if i % 2 else "st_hedge2_L0", at(a + pl / n * (i + 0.5)), z,
+                           yaw + (180.0 if h01("hf", *k, pi, i) < 0.5 else 0.0), (pl / n + 12.0) / 125.0, hh)
+                continue
+            put_at(instances, "st_wall_L0", mid, z, yaw, pl / 100.0)
+            put_at(instances, "st_coping_L0", mid, z, yaw, (pl + 4.0) / 100.0)
+            if h01("rail", *k) < 0.3:
+                n = max(1, round(pl / 100.0))
+                for i in range(n):
+                    put_at(instances, "st_railing_L0", at(a + pl / n * (i + 0.5)), z, yaw, pl / n / 100.0)
+            if pl < 110.0:                       # room for one pier: on the gate side
+                if ga or gb:
+                    put_at(instances, "st_pier_L0", at(a + 21.0 if ga else b - 21.0), z, yaw)
+                continue
+            for end, gate, s in ((-1, ga, a + 12.0), (1, gb, b - 12.0)):
+                if gate or h01("pier", *k, end) < 0.75:
+                    put_at(instances, "st_pier_L0", at(s), z, yaw)
+
 def build(area):
     m = Mesh()
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
@@ -606,6 +660,7 @@ def build(area):
         if len(b["ring"]) >= 3:
             build_house(m, b, chimneys, area["pave_h_cm"], instances)
     build_ground(m, area, unary_union([p for p in houses if p.is_valid]), instances)
+    garden_walls(area, instances)
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
