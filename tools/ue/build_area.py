@@ -324,6 +324,27 @@ BAY_P = {"flat_terrace": 0.4, "bay_terrace": 0.95, "interwar": 0.9, "old_town": 
 TWO_STOREY_BAY = {"bay_terrace": 0.9, "interwar": 0.85}
 
 
+# Lock-up garages (export_area.py's GARAGES): an up-and-over door per bay on the street side,
+# in one of make_area_level.py's GARAGE_PAINTS (white, green, brown, blue, grey).
+GARAGE_BAY, GARAGE_DOOR_W, GARAGE_DOOR_H = 260.0, 210.0, 195.0
+GARAGE_PAINTS = [(0, 0.4), (1, 0.15), (2, 0.15), (3, 0.1), (4, 0.2)]
+
+
+def garage_doors(m, cell, b, p, q, pave_h, instances):
+    L = math.dist(p, q)
+    u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+    out = (u[1], -u[0])
+    yaw = round(math.degrees(math.atan2(u[1], u[0])), 2)
+    n = max(1, round(L / GARAGE_BAY))
+    for i in range(n):
+        sc = (i + 0.5) * L / n
+        at = lambda s, o: (p[0] + u[0] * s + out[0] * o, p[1] + u[1] * s + out[1] * o)
+        mat = f"garage_door_{pick(GARAGE_PAINTS, 'gd', b['id'], i)}"
+        z0, z1 = pave_h, pave_h + GARAGE_DOOR_H
+        m.wall(cell, mat, at(sc - GARAGE_DOOR_W / 2, 3.0), at(sc + GARAGE_DOOR_W / 2, 3.0), z0, z1)
+        put_at(instances, "lintel_L0", at(sc, 0.0), z1, yaw, (GARAGE_DOOR_W + 24.0) / 100.0)
+
+
 def pick(options, *seed):
     r = h01(*seed)
     for name, p in options:
@@ -721,7 +742,9 @@ def build_house(m, b, chimneys, pave_h, instances):
         p, q = (a, c) if ccw else (c, a)      # Mesh.wall faces right of p->q
         street = b["walls"][i] not in ("", "p") and math.dist(a, c) >= 200.0
         holes = []
-        if street and b.get("style") not in NO_FACADE and not b.get("shed") and h <= 1600.0:
+        if street and b.get("kind") == "garages":
+            garage_doors(m, cell, b, p, q, pave_h, instances)
+        elif street and b.get("style") not in NO_FACADE and not b.get("shed") and h <= 1600.0:
             holes = facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint)
         if holes and wall_mat == "render" and b.get("style") in TERRACE_STYLES:
             L = math.dist(p, q)       # a wall per house, each in its own paint (as facade splits them)
@@ -739,7 +762,7 @@ def build_house(m, b, chimneys, pave_h, instances):
         u += math.dist(a, c)
 
     if b.get("kind") in FLAT_KINDS or b.get("shed") or h > 1400.0:
-        flat_roof(m, cell, poly, h, paint(0), True)
+        flat_roof(m, cell, poly, h, paint(0), b.get("kind") not in ("garage", "garages"))
         return
     style = b.get("style")
     rows = split_row(poly, ring, b["walls"], ccw, UNIT[style] * 100.0) if style in TERRACE_STYLES else None

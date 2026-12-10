@@ -69,11 +69,12 @@ MATS.update({"taillamp": ((0.35, 0.01, 0.01), 0.1), "indicator": ((0.6, 0.2, 0.0
 # Real surfaces from Fab (Megascans), where we have them: area material -> (material instance,
 # its texture's size in metres, parameter tweaks). Each becomes MI_<name>, which the meshes use
 # over M_<name>.
-# Still to come: pavement slabs. (Brick and render are make_scans'.)
+# (Brick and render are make_scans'.)
 FAB = "/Game/Fab/Megascans/Surfaces"
 SURFACES = {
     "road": (f"{FAB}/Asphalt_Road_tiggcjdo/Raw/tiggcjdo_tier_0/Materials/MI_tiggcjdo", 2.0, {}),
     "slate": (f"{FAB}/Slate_Roof_td1pcivr/Raw/td1pcivr_tier_0/Materials/MI_td1pcivr", 2.0, {}),
+    "pavement": (f"{FAB}/Concrete_Pavement_wjvnbdv/Raw/wjvnbdv_tier_0/Materials/MI_wjvnbdv", 2.0, {}),
 }
 MAX_TEXTURE = 2048      # Megascans come at 8K: 2K over 2 m is still 10 px a centimetre, and VRAM is 6 GB
 
@@ -104,6 +105,7 @@ if RAIN:
     MAP += "Rain"
 WET_SURFACES = {"road": {"Brightness": 0.5, "Min Roughness": 0.03, "Max Roughness": 0.18, "Normal Intensity": 0.5},
                 "slate": {"Brightness": 0.6, "Min Roughness": 0.05, "Max Roughness": 0.3},
+                "pavement": {"Brightness": 0.6, "Min Roughness": 0.08, "Max Roughness": 0.3},
                 "render": {"Brightness": 0.85, "Roughness Scale": 0.75},
                 "brick": {"Brightness": 0.7, "Roughness Scale": 0.5},
                 "puddle": {"Water": 1.0}}
@@ -400,7 +402,7 @@ float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
 float s = abs(N.z) > 0.7 ? Pos.x : dot(Pos.xy, a);
 float z = Pos.z - Ground;
 float damp = saturate(1.3 - z / (45 + 50 * g.n(float2(s / 70, 3.7))));
-float streak = smoothstep(0.45, 0.85, g.n(float2(s / 18, z / 450))) * saturate(z / 200);
+float streak = smoothstep(0.6, 0.95, g.n(float2(s / 30, z / 450))) * g.n(float2(s / 300, 7.1)) * saturate(z / 200);
 float blot = g.n(float2(s, z) / 380 + 11.3);
 c *= 1 - Grime * saturate(0.45 * damp + 0.35 * streak + 0.3 * blot);
 return lerp(c, c * float3(0.8, 0.86, 0.72), Grime * damp * 0.6);
@@ -517,6 +519,68 @@ def make_scans(ground):
             variants += [(f"render_{i}", c) for i, c in enumerate(RENDER_PAINTS)]
         for v, tint in variants:
             instance(f"MI_{v}", mat, scalars, {"Tint": tint}, tex)
+
+
+# Up-and-over garage doors (build_area.py's garage_door_<n>): painted steel with vertical ribs
+# every 8 cm (in the normal, from world position along the face) and rust creeping up from the
+# bottom edge. GARAGE_PAINTS are sRGB, in build_area.py's order.
+GARAGE_PAINTS = [(0.85, 0.85, 0.82), (0.16, 0.3, 0.2), (0.35, 0.22, 0.13), (0.2, 0.28, 0.42), (0.5, 0.51, 0.5)]
+GARAGE_HLSL = """
+struct G {
+    float h(float2 i) { return frac(sin(dot(i, float2(127.1, 311.7))) * 43758.5453); }
+    float n(float2 p) {
+        float2 i = floor(p);
+        float2 f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + float2(1, 1)), f.x), f.y);
+    }
+};
+G g;
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+float s = dot(Pos.xy, a);
+float z = Pos.z - Ground;
+float rib = frac(s / 8);
+if (Out > 0.5) return normalize(N + float3(a, 0) * (rib < 0.5 ? 0.35 : -0.35));
+float rust = saturate((0.5 - z / 70) + g.n(float2(s / 15, z / 15)) * 0.8 - 0.4) * 1.5;
+float3 c = Colour * (0.9 + 0.1 * g.n(float2(s, z) / 40));
+return lerp(c, float3(0.14, 0.05, 0.02), saturate(rust));
+"""
+
+
+def make_garage_doors(ground):
+    path = f"{MATERIALS}/M_GarageDoor"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):      # its graph is made afresh each time
+        mat = unreal.load_asset(path)
+        mel.delete_all_material_expressions(mat)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_GarageDoor", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+    mat.set_editor_property("tangent_space_normal", False)
+    pos = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -900, 0)
+    nrm = mel.create_material_expression(mat, unreal.MaterialExpressionVertexNormalWS, -900, 100)
+    col = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -900, 200)
+    col.set_editor_property("parameter_name", "Colour")
+    for i, prop in enumerate((unreal.MaterialProperty.MP_BASE_COLOR, unreal.MaterialProperty.MP_NORMAL)):
+        code = custom(mat, GARAGE_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
+                      ("Pos", "N", "Colour", "Ground", "Out"), -400, 300 * i)
+        mel.connect_material_expressions(pos, "", code, "Pos")
+        mel.connect_material_expressions(nrm, "", code, "N")
+        mel.connect_material_expressions(col, "", code, "Colour")
+        for j, (k, v) in enumerate((("Ground", ground), ("Out", float(i)))):
+            e = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 300 + 300 * i + 50 * j)
+            e.set_editor_property("r", v)
+            mel.connect_material_expressions(e, "", code, k)
+        mel.connect_material_property(code, "", prop)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, 700)
+    r.set_editor_property("r", 0.45)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mat.set_editor_property("used_with_nanite", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    for i, c in enumerate(GARAGE_PAINTS):
+        instance(f"MI_garage_door_{i}", mat, {}, {"Colour": tuple(v ** 2.2 for v in c)})
 
 
 # Puddles (build_area.py lays them in the gutters): smooth value noise on the ground, 90 cm
@@ -853,7 +917,9 @@ def main():
     make_surfaces()
     make_flat_surfaces()
     with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
-        make_scans(json.load(f)["pave_h_cm"])
+        ground = json.load(f)["pave_h_cm"]
+    make_scans(ground)
+    make_garage_doors(ground)
     make_puddle_material()
     wet = make_wet()
     sky_mat = make_sky_material()

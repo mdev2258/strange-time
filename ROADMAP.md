@@ -118,12 +118,16 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Brick: Megascans Brick Wall Worn (`M_BrickScan`), laid from world position at UK course
         height so the kit's parts get it and courses line up house to house; it wets like the rest.
         (Before it, `M_BrickBond` drew the bond procedurally: 9.1 ms, `unreal/Perf/m2-brick.json`.)
-  - [ ] Pavement slabs: waiting on the asset.
+  - [x] Pavement: Megascans Concrete Pavement (plain concrete, so no slab grid to line up with
+        the streets), wets like the road.
   - [x] Weathering and paint: brick and render share one master (`M_Scan`, world-projected),
         which adds damp at the foot of every wall, streaks running down from up high and faint
         blotches; rendered houses are each painted their own colour (seven, mostly white and
         cream). 9.3 ms GPU at Renny Road, +0.3 (`unreal/Perf/m2-grime.json`).
-  - [ ] Garages on Renny Road: not in OpenStreetMap, so placed from Max's description.
+  - [x] Garages on Renny Road: not in OpenStreetMap, so the map had filled the spot with made-up
+        houses. `export_area.py`'s `GARAGES` turns made-up houses there into lock-ups: brick, flat
+        roofs, a ribbed up-and-over door per bay (five paints, rust at the foot). With the
+        pavement: 9.3 ms GPU at Renny Road, no change (`unreal/Perf/m2-garages.json`).
 - [x] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
   - [x] Lines and ironwork from the road data: double yellows round every junction (following
         the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole
