@@ -496,11 +496,12 @@ def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, in
         put_at(instances, "bay_post_L0", corner, pave_h, yaw - side * 30.0, 1.0, (top - 30.0 - pave_h) / 100.0)
 
 
-# Parked cars: our own unbranded models (tools/cars), picked by the Godot game's weights, in its
-# eight paints (make_area_level.py's CAR_PAINT). Their materials, onto the area's.
+# Parked cars, picked by the Godot game's weights, in its eight paints (make_area_level.py's
+# CAR_PAINT). The van is our own (tools/ue/make_van.py); its materials, onto the area's.
 CAR_WEIGHTS = [("supermini", 4), ("hatch", 5), ("saloon", 3), ("estate", 3), ("suv", 3), ("van", 2)]
 CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "TailLamp": "taillamp",
-            "Indicator": "indicator", "Tyre": "tyre"}         # the rest (trim, arches, interior): black
+            "Indicator": "indicator", "Tyre": "tyre", "PlateW": "paint_white", "PlateY": "plate_yellow"}
+#                                                             # the rest (trim, bumpers, arches): black
 
 
 # Fab's unbranded cars, used for every car but the vans: key -> (mesh, paint slot, lift (cm),
@@ -574,7 +575,7 @@ def kit_meshes(parts):
         secs = defaultdict(lambda: {"pos": [], "nrm": [], "uv": [], "idx": []})
         name, wall, paint = (part.split("__") + ["", ""])[:3]
         if name.startswith("car_"):          # car_<model>__<paint>: every node of the model, merged
-            glb_car = read_glb(os.path.join(ROOT, "assets", "cars", "gen", name[4:] + ".glb"), True)
+            glb_car = read_glb(os.path.join(ROOT, "assets", "cars", "ue", name[4:] + ".glb"), True)
             prims = [("carpaint_" + wall if m == "Paint" else CAR_MATS.get(m, "iron"), *rest)
                      for v in glb_car.values() for m, *rest in v]
             wall = ""

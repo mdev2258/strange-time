@@ -163,6 +163,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Stand-ins before that: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,
         +0.3 (`unreal/Perf/m2-cars.json`).
+  - [x] The van, rebuilt (`tools/ue/make_van.py`, headless Blender): a medium panel van of no
+        make, square-shouldered with a raked screen, black cladding and bumpers, nearside sliding
+        door, barn doors, steel wheels with hubcaps, plain UK plates. Neither vehicle pack had a
+        British one. No cost (`unreal/Perf/m2-van.json`, taken with other apps on the GPU).
 - [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
       whether people sit right in the scene).
 
