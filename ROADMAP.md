@@ -142,8 +142,11 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         pillar box, a green telecom cabinet or a pair of bollards; the data's litter bins. The
         wires are thin three-sided tubes: square eight-segment ones cost 0.4 ms in Nanite's slow
         path, these about nothing (`unreal/Perf/m2-street-furniture.json`, other apps on the GPU).
-  - [ ] Street name plates at the corners and the road signs (one-way, 20 mph zone, parking
-        zone), from a texture atlas made from the road data.
+  - [x] Street name plates on two legs at the mouth of each named side road, and 20 mph
+        repeaters back to back on about half the residential lamp columns, from a texture atlas
+        drawn from the road data (`signs.png`, `M_signs`).
+  - [ ] One-way and parking-zone signs: need `oneway` (and zones) carried through `pompey.json`
+        and `export_area.py` first.
 - [x] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
