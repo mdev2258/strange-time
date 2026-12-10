@@ -14,7 +14,10 @@
  * -BenchOut=<dir>, or Saved/Bench if that's not given. -BenchView=X,Y,Z,Pitch,Yaw (cm, degrees)
  * puts the camera there instead of at the PlayerStart. -BenchPath="X,Y,Z;X,Y,Z;..." with
  * -BenchSpeed=<cm/s> moves it along that line instead (from the start of the warmup, looking
- * the way it goes), to bench running or driving. Without -BenchSeconds it does nothing.
+ * the way it goes), to bench running or driving. With -BenchWalker=<character class> as well, a
+ * character walks the path instead (an AI steering it point to point, walking, not running) and
+ * the camera follows it over the shoulder; -BenchWalkerLook=<actor class> dresses it (a MetaHuman,
+ * attached to the character's hidden mesh and copying its pose). Without -BenchSeconds it does nothing.
  *
  * Scripts/bench.ps1 runs it.
  */
@@ -46,4 +49,10 @@ private:
 	TArray<FVector> Path;         // -BenchPath, or empty
 	double Speed = 0.0;           // cm/s along Path
 	bool bViewLogged = false;
+	FString WalkerClass;          // -BenchWalker, or empty
+	FString WalkerLook;           // -BenchWalkerLook, or empty
+	TWeakObjectPtr<class ACharacter> Walker;
+	int32 WalkerTarget = 1;       // the Path point it's heading for
+
+	void SpawnWalker(UWorld* World);
 };

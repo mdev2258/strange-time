@@ -5,6 +5,7 @@
 #include "Dom/JsonObject.h"
 #include "GameFramework/Actor.h"
 #include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
 #include "Misc/FileHelper.h"
@@ -129,6 +130,9 @@ TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, 
 		FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 		Nanite.bEnabled = true;
 		Mesh->SetNaniteSettings(Nanite);
+		// Collide with the triangles themselves, so people can walk the pavements and into kerbs.
+		Mesh->CreateBodySetup();
+		Mesh->GetBodySetup()->CollisionTraceFlag = CTF_UseComplexAsSimple;
 		Mesh->Build(true);
 		Mesh->PostEditChange();
 		Mesh->MarkPackageDirty();

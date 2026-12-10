@@ -191,8 +191,14 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         make, square-shouldered with a raked screen, black cladding and bumpers, nearside sliding
         door, barn doors, steel wheels with hubcaps, plain UK plates. Neither vehicle pack had a
         British one. No cost (`unreal/Perf/m2-van.json`, taken with other apps on the GPU).
-- [ ] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
-      whether people sit right in the scene).
+- [x] MetaHuman Neil walking it with motion matching (not part of the gate, but it shows
+      whether people sit right in the scene). Epic's Game Animation Sample is in `Content/`
+      (motion matching on its UEFN mannequin); `unreal/Python/make_neil.py` builds Neil from the
+      Orlando preset (auto-rig and skin textures from Epic's cloud), and the bench's `-Walker`
+      walks him down a street with GASP's retarget on his body. Pavements and kerbs now collide.
+      Low quality (card hair) costs +0.4 ms GPU (`unreal/Perf/m2-neil.json`); medium was +6.
+  - [ ] Neil's clothes: the only free MetaHuman outfit is a T-shirt and shorts, so he's beige
+        and barefoot. He needs the beige jacket, jeans and trainers (a Fab outfit, or modelled).
 
 **Gate (both must pass):**
 1. **Street View match:** frames side by side with Google Street View of the same spot;
