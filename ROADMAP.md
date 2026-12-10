@@ -112,7 +112,7 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
   - [x] Kerbs: Megascans kerb stones (two variants) laid along every road edge, 12,894 of
         them. 9.1 ms GPU, +0.55 ms (`unreal/Perf/m2-kerbs.json`).
   - [ ] Brick and pavement slabs: waiting on the assets.
-- [ ] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
+- [x] Road surface: lines, drains, ironwork, wet-road shader driven by a weather parameter.
   - [x] Lines and ironwork from the road data: double yellows round every junction (following
         the kerb), give-way lines at side-road mouths, kerbside gullies every 25 m, manhole
         covers every 40 m. 9.4 ms GPU, no change (`unreal/Perf/m2-markings.json`).
@@ -120,7 +120,7 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         at the console) blends the street's surfaces from dry to wet as the game runs. The flat
         stand-ins are instances of one master now so they blend too. Soaked costs 0.4 ms at
         night (9.3 against 8.9, `unreal/Perf/m2-weather.json`).
-- [ ] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
+- [x] Lighting: Lumen, the real December sun angle, sodium/LED street lamps, overcast sky,
       rain, puddles, wet reflections.
   - [x] Overcast day (the gate's light): a grey sky dome lighting the scene through the
         real-time sky light, a dim soft-shadowed December sun, haze. 8.5 ms GPU, same as sunny
@@ -137,7 +137,10 @@ A few hundred metres of Walmer Road and its side streets, day and night, dry and
         surface, above).
   - [x] Falling rain: the Weather actor's Rain (or `st.Rain`) draws streaks on two see-through
         cylinders that follow the camera, lit by the scene, so rain shows under the lamps and
-        fades into the dark. +0.3 ms. Still to do: puddles.
+        fades into the dark. +0.3 ms.
+  - [x] Puddles: ovals in the gutters (more at the gullies, where water runs), from the road
+        data. Their material shows them only as the street gets wet, growing from ragged
+        middles. No measurable cost: 9.6 ms GPU raining at a lamp (`unreal/Perf/m2-rain.json`).
 - [ ] Parked unbranded cars from Fab.
   - [x] Stand-ins until then: the data's 466 parked cars as our own generated models
         (`tools/cars`, six bodies, the Godot game's weights and eight paints). 9.45 ms GPU,

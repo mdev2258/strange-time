@@ -107,7 +107,8 @@ if RAIN:
     MAP += "Rain"
 WET_SURFACES = {"road": {"Brightness": 0.5, "Min Roughness": 0.03, "Max Roughness": 0.18, "Normal Intensity": 0.5},
                 "slate": {"Brightness": 0.6, "Min Roughness": 0.05, "Max Roughness": 0.3},
-                "render": {"Brightness": 0.85, "Max Roughness": 0.6}}
+                "render": {"Brightness": 0.85, "Max Roughness": 0.6},
+                "puddle": {"Water": 1.0}}
 # Flat stand-ins that get wet: MI_<name> of M_Flat (so their colour and roughness can blend).
 WET_FLAT = {"pavement": (0.55, 0.1), "kerb": (0.55, 0.15), "yard": (0.5, 0.12), "roof_flat": (0.6, 0.08),
             "brick": (0.7, 0.45), "fascia": (0.9, 0.3)}            # colour scale, roughness
@@ -320,6 +321,62 @@ def make_flat_surfaces():
             instance(f"MI_{k}", mat, {"Roughness": rough}, {"Colour": colour})
 
 
+# Puddles (build_area.py lays them in the gutters): smooth value noise on the ground, 90 cm
+# across; a puddle shows where the noise is under its "Water" (0 dry, 1 full), so it grows from
+# ragged middles as the street gets wet.
+PUDDLE_HLSL = """
+float2 p = Pos.xy / 90.0;
+float2 i = floor(p);
+float2 f = frac(p);
+f = f * f * (3 - 2 * f);
+float a = frac(sin(dot(i, float2(127.1, 311.7))) * 43758.5453);
+float b = frac(sin(dot(i + float2(1, 0), float2(127.1, 311.7))) * 43758.5453);
+float c = frac(sin(dot(i + float2(0, 1), float2(127.1, 311.7))) * 43758.5453);
+float d = frac(sin(dot(i + float2(1, 1), float2(127.1, 311.7))) * 43758.5453);
+return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+"""
+
+
+def make_puddle_material():
+    """M_Puddle (masked water: dark, mirror-smooth) and MI_puddle, dry, which the meshes use."""
+    path = f"{MATERIALS}/M_Puddle"
+    mel = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mat = unreal.load_asset(path)
+    else:
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_Puddle", MATERIALS, unreal.Material,
+                                                                      unreal.MaterialFactoryNew())
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -200)
+        c.set_editor_property("constant", unreal.LinearColor(0.01, 0.01, 0.011, 1.0))
+        mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, -100)
+        r.set_editor_property("r", 0.03)
+        mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -600, 100)
+        code.set_editor_property("code", PUDDLE_HLSL)
+        code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", "Pos")
+        code.set_editor_property("inputs", [pin])
+        wp = mel.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -800, 100)
+        mel.connect_material_expressions(wp, "", code, "Pos")
+        water = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -600, 250)
+        water.set_editor_property("parameter_name", "Water")
+        full = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, 250)
+        full.set_editor_property("const_b", 1.25)              # 1: nearly all of the oval
+        mel.connect_material_expressions(water, "", full, "A")
+        mask = mel.create_material_expression(mat, unreal.MaterialExpressionSubtract, -200, 150)
+        mel.connect_material_expressions(full, "", mask, "A")
+        mel.connect_material_expressions(code, "", mask, "B")
+        mel.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    instance("MI_puddle", mat, {"Water": 0.0})
+
+
 def make_wet():
     """MI_<name>_wet for every surface that gets wet: slot name -> wet instance."""
     wet = {}
@@ -525,6 +582,7 @@ def main():
     make_materials()
     make_surfaces()
     make_flat_surfaces()
+    make_puddle_material()
     wet = make_wet()
     sky_mat = make_sky_material()
     flag_instance_meshes()
