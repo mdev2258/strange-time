@@ -149,6 +149,8 @@ The mesh's own centre of mass came out 17 cm behind the midpoint and 69 cm up (c
 
 Nicking a parked car: `AStrangeCar::FindParked(World, At, Radius)` asks whether there is one, `AStrangeCar::NickNearest(World, At, Radius)` does it. The nearest parked hatch, saloon or coupe instance is removed from its `InstancedStaticMeshComponent` and a live car appears in its spot, heading and paint. Every nicked car is the hatchback for now, whatever it was parked as. Vans aren't swappable yet (the van is a body plus four wheel components). A live car with nobody in it sits on its handbrake. `-CarNick=X,Y` tests it: with `-BenchView` it drives the car off after 5 s and leaves the gap.
 
+Tyre effects (`Vehicles/TyreFx.*`, on every `AStrangeCar`): when a wheel's Chaos slip or skid passes about 1 m/s, it lays skid-mark decals along its path (an 80-decal pool per car; the oldest fade out first) and puffs smoke (a pool of 64 camera-facing quads in one instanced mesh; no Niagara, which can't be authored from code). Both stop beyond 60 m of the camera. The two materials come from `Python/make_tyre_fx.py` (run it once in `UnrealEditor-Cmd`). Test: `-CarRunway -CarSkid -CarChase` (a handbrake turn on the flat strip, chase camera, shots in `-BenchOut`).
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's

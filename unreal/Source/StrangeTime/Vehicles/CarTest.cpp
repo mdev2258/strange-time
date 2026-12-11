@@ -27,7 +27,7 @@ bool UCarTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* World = Cast<UWorld>(Outer);
 	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("CarTest"))
-		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick=")));
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarRunway")));
 }
 
 bool UCarTestSubsystem::SpawnCar(UWorld* World)
