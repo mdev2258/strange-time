@@ -123,7 +123,12 @@ game minute, the sun is where it really is over Portsmouth in December, and the 
 between clear, cloudy, overcast, drizzle, rain, a downpour and fog, soaking the street as it goes.
 A level starts as built (the day ones at noon, overcast; the night ones at ten; the wet ones raining).
 To bench a time or a weather: `-Exec "st.Hour 16.25, st.Weather clear"`; `st.SkyCycle 0` leaves the
-level as built. The sky material comes from `Python/make_sky_cycle.py` (headless, once).
+level as built. The sky material and `MPC_World` come from `Python/make_sky_cycle.py` (headless, once).
+
+`MPC_World` is the day/night switch for everyone's materials, set every frame by `USkyCycle`: `Lamps`
+(on at sunset, earlier under cloud), `Windows` (how many are lit: most at teatime, few at 3am),
+`Night`, `Daylight`, `Shops`, `Work`. The same code turns every SpotLight in the level (the street
+lamps, including World Partition cells as they stream in) on and off with `Lamps`.
 
 The day sky is a CC0 HDRI that `python3 ../tools/ue/fetch_sky.py` downloads to `Saved/Sky/` (without
 it the levels fall back to a grey gradient).

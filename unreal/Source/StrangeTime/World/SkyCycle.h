@@ -8,6 +8,8 @@ class ADirectionalLight;
 class AExponentialHeightFog;
 class APostProcessVolume;
 class AWeather;
+class UMaterialParameterCollection;
+class USpotLightComponent;
 class UMaterialInstanceDynamic;
 
 /**
@@ -20,7 +22,10 @@ class UMaterialInstanceDynamic;
  *
  * It runs in any level with a Weather actor and drives what the Map's script put there: the Sun,
  * the sky dome (repainted with M_SkyCycle, see Python/make_sky_cycle.py), the Fog and the
- * exposure (its own post-process volume, over the night level's). A level starts as it was
+ * exposure (its own post-process volume, over the night level's). It turns the street lamps on at
+ * sunset (earlier under heavy cloud) and sets MPC_World for the street's materials: Lamps, Windows
+ * (how many are lit: most at teatime, fewer after midnight), Night, Daylight, Shops, Work.
+ * A level starts as it was
  * built: the day ones at noon and overcast, the night ones at ten, the wet ones raining.
  *
  * Console: st.Hour 0..24 holds the clock there (-1 lets it run), st.Weather <name> starts a spell,
@@ -54,6 +59,7 @@ public:
 
 private:
 	void Start(UWorld& InWorld);
+	void GatherLamps();
 	void Advance();
 	void Ease(float DeltaMinutes);
 	void Apply();
@@ -64,6 +70,11 @@ private:
 	TWeakObjectPtr<APostProcessVolume> Exposure;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SkyLive;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialParameterCollection> Switches;     // MPC_World
+	TMap<TWeakObjectPtr<USpotLightComponent>, float> Lamps;   // and each one's full intensity
+	float LampsApplied = -1.f;  // the level they were last set to (only touched when it moves)
+	int32 LampLevels = -1;      // the world's level count when Lamps was gathered: World Partition streams them
 	float Left = 90.f;          // game minutes till the weather changes
 	FName ForcedWeather;        // the last st.Weather seen
 	FRandomStream Rng{1704};

@@ -6,13 +6,17 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Engine/SpotLight.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 
 static TAutoConsoleVariable<float> CVarHour(TEXT("st.Hour"), -1.f,
 	TEXT("Hold the clock at this hour, 0 to 24 (12.5 is half twelve). -1: let it run."));
@@ -70,6 +74,28 @@ const FLinearColor Dusk[2] = {Lin(0.09f, 0.1f, 0.17f), Lin(0.55f, 0.36f, 0.26f)}
 const FLinearColor DayCol[2] = {Lin(0.26f, 0.4f, 0.66f), Lin(0.62f, 0.7f, 0.8f)};
 // Under cloud: make_area_level.py's overcast and night skies, which were tuned by eye.
 const FLinearColor GreyDay[2] = {FLinearColor(0.48f, 0.52f, 0.58f) * 3.f, FLinearColor(0.76f, 0.79f, 0.83f) * 3.f};
+// Hour of day -> how many windows are lit (1: the usual night share), shops open, the industrial
+// estates working (shutters up and offices lit from half seven till half five).
+const TArray<FVector2f> WindowsCurve = {{0.f, 0.7f}, {1.f, 0.4f}, {2.f, 0.2f}, {5.5f, 0.2f}, {7.f, 0.9f}, {9.f, 0.5f},
+	{15.5f, 0.9f}, {17.f, 1.5f}, {22.f, 1.3f}, {24.f, 0.7f}};
+const TArray<FVector2f> ShopsCurve = {{0.f, 0.12f}, {5.f, 0.05f}, {7.f, 0.3f}, {9.f, 0.75f}, {17.5f, 0.7f}, {19.f, 0.35f},
+	{22.f, 0.2f}, {24.f, 0.12f}};
+const TArray<FVector2f> WorkCurve = {{0.f, 0.03f}, {6.5f, 0.05f}, {7.5f, 0.6f}, {8.5f, 1.f}, {16.5f, 1.f}, {17.5f, 0.45f},
+	{19.f, 0.12f}, {24.f, 0.03f}};
+
+float Curve(const TArray<FVector2f>& Points, float Hours)
+{
+	for (int32 i = 0; i + 1 < Points.Num(); ++i)
+	{
+		if (Hours <= Points[i + 1].X)
+		{
+			const float S = FMath::Clamp((Hours - Points[i].X) / (Points[i + 1].X - Points[i].X), 0.f, 1.f);
+			return FMath::Lerp(Points[i].Y, Points[i + 1].Y, S * S * (3.f - 2.f * S));
+		}
+	}
+	return Points.Last().Y;
+}
+
 const FLinearColor GreyNight[2] = {FLinearColor(0.06f, 0.06f, 0.07f) * 1.5f, FLinearColor(0.5f, 0.33f, 0.2f) * 1.5f};
 }
 
@@ -116,6 +142,8 @@ void USkyCycle::Start(UWorld& InWorld)
 	{
 		FogActor = *It;
 	}
+
+	Switches = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/World/MPC_World.MPC_World"));
 
 	// The level as it was built: a dim sun means the night level, rain on means the wet one.
 	if (Sun.IsValid() && Sun->GetLightComponent()->Intensity < 0.5f)
@@ -164,6 +192,28 @@ void USkyCycle::Start(UWorld& InWorld)
 	Apply();
 	UE_LOG(LogTemp, Log, TEXT("SkyCycle: %02d:%02d, %s"), int32(Minutes / 60.f), int32(FMath::Fmod(Minutes, 60.f)),
 		*Weather.ToString());
+}
+
+// The street lamps: every spot light in the level (ponytail: the area levels have no others; the
+// Map tags them StreetLamp if that changes). Gathered again whenever a streamed cell comes or goes.
+void USkyCycle::GatherLamps()
+{
+	LampLevels = GetWorld()->GetLevels().Num();
+	for (auto It = Lamps.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().IsValid())
+		{
+			It.RemoveCurrent();
+		}
+	}
+	for (TActorIterator<ASpotLight> It(GetWorld()); It; ++It)
+	{
+		USpotLightComponent* C = CastChecked<USpotLightComponent>(It->GetLightComponent());
+		if (!Lamps.Contains(C))
+		{
+			Lamps.Add(C, C->Intensity);
+		}
+	}
 }
 
 void USkyCycle::SetWeather(FName Name, bool bInstant)
@@ -347,6 +397,36 @@ void USkyCycle::Apply()
 		P->Settings.AutoExposureBias = Bias;
 		P->Settings.AutoExposureMinBrightness = Close(Free.AutoExposureMinBrightness);
 		P->Settings.AutoExposureMaxBrightness = Close(Free.AutoExposureMaxBrightness);
+	}
+
+	// Street lamps on at sunset, earlier under heavy cloud; windows lit by who's home.
+	const float LampsOn = 1.f - Smooth(-1.f, 4.f, Elev - Cloud * 3.f);
+	if (GetWorld()->GetLevels().Num() != LampLevels)
+	{
+		GatherLamps();
+		LampsApplied = -1.f;
+	}
+	if (FMath::Abs(LampsOn - LampsApplied) > 0.01f || (LampsOn != LampsApplied && (LampsOn == 0.f || LampsOn == 1.f)))
+	{
+		LampsApplied = LampsOn;
+		for (const auto& [Lamp, Full] : Lamps)
+		{
+			if (USpotLightComponent* C = Lamp.Get())
+			{
+				C->SetIntensity(Full * LampsOn);
+				C->SetVisibility(LampsOn > 0.01f);
+			}
+		}
+	}
+	if (Switches)
+	{
+		UMaterialParameterCollectionInstance* M = GetWorld()->GetParameterCollectionInstance(Switches);
+		M->SetScalarParameterValue(TEXT("Lamps"), LampsOn);
+		M->SetScalarParameterValue(TEXT("Windows"), FMath::Lerp(0.2f + 0.4f * Cloud, Curve(WindowsCurve, Hours), 1.f - Day));
+		M->SetScalarParameterValue(TEXT("Night"), 1.f - Day);
+		M->SetScalarParameterValue(TEXT("Daylight"), Day * FMath::Lerp(1.f, 0.6f, Cloud));
+		M->SetScalarParameterValue(TEXT("Shops"), Curve(ShopsCurve, Hours));
+		M->SetScalarParameterValue(TEXT("Work"), Curve(WorkCurve, Hours));
 	}
 
 	if (AWeather* W = WeatherActor.Get())

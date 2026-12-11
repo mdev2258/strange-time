@@ -1,4 +1,5 @@
-"""Makes /Game/World/M_SkyCycle, the sky the day/night cycle (C++ USkyCycle) paints at run time.
+"""Makes /Game/World/M_SkyCycle, the sky the day/night cycle (C++ USkyCycle) paints at run time,
+and /Game/World/MPC_World, the switches it throws for everyone else's materials.
 
     UnrealEditor-Cmd.exe StrangeTime.uproject -ExecutePythonScript="Python/make_sky_cycle.py"
 
@@ -28,12 +29,43 @@ PARAMS = {  # name: default (scalar or colour)
     "SunDir": (0.0, 0.6, 0.27), "SunDisc": (0.0, 0.0, 0.0), "Cloud": 0.92, "Brightness": 3.0,
 }
 
+# MPC_World: what USkyCycle sets every frame for the street's materials to read. Defaults: noon.
+COLLECTION = {
+    "Lamps": 0.0,      # street lamps, 0 off .. 1 on: on at sunset, earlier under heavy cloud
+    "Windows": 0.4,    # how many windows are lit, against the usual night share (1): 0.2 .. 1.5
+    "Night": 0.0,      # how dark it is, 0 day .. 1 night: lit windows and signs glow by this
+    "Daylight": 0.92,  # daylight, dimmer under cloud
+    "Shops": 0.75,     # shops open, 0 .. 1
+    "Work": 1.0,       # the industrial estates working (shutters up, offices lit), 0 .. 1
+}
+
+
+def make_collection():
+    path = f"{PATH}/MPC_World"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        mpc = unreal.load_asset(path)
+    else:
+        mpc = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            "MPC_World", PATH, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    params = []
+    for n, d in COLLECTION.items():
+        p = unreal.CollectionScalarParameter()
+        p.set_editor_property("parameter_name", n)
+        p.set_editor_property("default_value", d)
+        params.append(p)
+    mpc.set_editor_property("scalar_parameters", params)
+    unreal.EditorAssetLibrary.save_loaded_asset(mpc)
+    unreal.log(f"make_sky_cycle: made {path}")
+
 
 def main():
     mel = unreal.MaterialEditingLibrary
     path = f"{PATH}/{NAME}"
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        unreal.EditorAssetLibrary.delete_asset(path)    # always remade: it's a few nodes
+        if any(isinstance(e, unreal.MaterialExpressionCustom) and e.get_editor_property("code") == HLSL
+               for e in mel.get_material_expressions(unreal.load_asset(path))):
+            return                                       # up to date
+        unreal.EditorAssetLibrary.delete_asset(path)    # else remade: it's a few nodes
     mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, PATH, unreal.Material,
                                                                   unreal.MaterialFactoryNew())
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -82,5 +114,6 @@ def main():
 
 try:
     main()
+    make_collection()
 finally:
     unreal.SystemLibrary.quit_editor()
