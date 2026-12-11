@@ -28,7 +28,7 @@ private:
 	enum class EPhase : uint8 { Spawn, Launch, Stop, ToThirty, Brake, Neil, Corner, Done };
 	EPhase Phase = EPhase::Spawn;
 	TWeakObjectPtr<class AStrangeCar> Car;
-	bool bTest = false;
+	bool bTest = false, bDumped = false;
 	double T = 0.0, PhaseT = 0.0, BestT = 0.0;
 	float Best = 0.f, ZeroTo60 = 0.f, Top = 0.f, StopDist = 0.f, NeilSpeed = 0.f, PeakG = 0.f, SteadyG = 0.f;
 	FVector Start = FVector::ZeroVector;

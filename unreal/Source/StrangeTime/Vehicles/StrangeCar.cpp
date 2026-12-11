@@ -18,8 +18,8 @@ namespace Tune
 	constexpr float WheelWidth = 22.f;
 	constexpr float SteerLock = 34.f;          // degrees at walking pace (car.gd lock_slow 0.6 rad)
 	constexpr float SteerLockFast = 0.142f;    // share of the lock left at 85 mph (car.gd: lock_fast 0.085 rad)
-	constexpr float SpringRateFront = 82.f;    // measured: sits the front wheels at the model's rest height (the hatch is front-heavy,
-	constexpr float SpringRateRear = 145.f;    // so the rate follows the sprung mass: about the same ride frequency, like car.gd)
+	constexpr float SpringRateFront = 109.f;    // measured: sits the front wheels at the model's rest height (the hatch is front-heavy,
+	constexpr float SpringRateRear = 95.f;    // so the rate follows the sprung mass: about the same ride frequency, like car.gd)
 	constexpr float Grip = 1.15f;              // car.gd grip
 	constexpr float BrakeTorqueFront = 870.f;  // Nm: 1 g, 62% on the front (brake_g, brake_front)
 	constexpr float BrakeTorqueRear = 540.f;
@@ -44,7 +44,10 @@ AStrangeCar::AStrangeCar()
 	V->ChassisHeight = 150.f;
 	V->DragCoefficient = 0.25f;                // 0.5 rho Cd A = car.gd's drag, 0.42 N per (m/s)^2
 	V->DownforceCoefficient = 0.5f;
-	V->bEnableCenterOfMassOverride = false;
+	// The mesh's own COM came out 17 cm behind the midpoint and 69 cm up (car.gd: hub height, 35 cm): it spun at
+	// full lock. A hatch is about 55/45 front-heavy and carries its weight low.
+	V->bEnableCenterOfMassOverride = true;
+	V->CenterOfMassOverride = FVector(8.f, 0.f, 38.f);
 
 	V->WheelSetups.SetNum(4);
 	const TCHAR* Bones[] = {TEXT("Wheel_Front_Left"), TEXT("Wheel_Front_Right"), TEXT("Wheel_Rear_Left"), TEXT("Wheel_Rear_Right")};

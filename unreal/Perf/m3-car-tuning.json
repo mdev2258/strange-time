@@ -1,12 +1,12 @@
 {
   "what": "M3 step 1: AStrangeCar driven down Walmer Road (-CarDrive, 9 m/s) and its straight-line test, against car.gd (tools/cars/cargd_ref.py)",
   "car_test": {
-    "zero_to_60mph_s": 7.75,
-    "top_speed_mph": 97.5,
-    "stop_from_30mph_m": 9.43,
+    "zero_to_60mph_s": 7.87,
+    "top_speed_mph": 97.6,
+    "stop_from_30mph_m": 9.44,
     "neil_settled_mph": 28.9,
-    "full_lock_peak_g": 4.59,
-    "full_lock_steady_g": 0.51
+    "full_lock_peak_g": 1.15,
+    "full_lock_steady_g": 1.11
   },
   "car_gd": {
     "zero_to_60mph_s": 7.5,

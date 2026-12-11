@@ -145,6 +145,8 @@ a speed-sensitive steering lock and lifting the throttle (`-CarCornerThrottle=0`
 unresolved: car.gd's tyre slides past about 7 degrees of slip and understeers, and Chaos's keeps gripping.
 Straight-line numbers, braking and ordinary cornering match car.gd.
 
+The mesh's own centre of mass came out 17 cm behind the midpoint and 69 cm up (car.gd has it at hub height), which made full lock at 45 mph spin the car; `CenterOfMassOverride` puts it 8 cm ahead of the midpoint and 38 cm up and it now holds a steady 1.1 g corner like car.gd's. If you change the COM, the per-axle spring rates in `StrangeCar.cpp` need re-measuring (`-CarTest` logs the ride height of each axle against the model's 27.1 cm).
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's

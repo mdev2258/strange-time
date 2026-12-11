@@ -242,7 +242,7 @@ Port the moment-to-moment game, using the Godot scripts as the spec.
 - [x] Neil and Kane as data assets (`personalities.gd` stats): speed, punch, Neil's 30 mph limiter: `Player/CharacterProfile`, `DA_Neil` / `DA_Kane` from `Python/make_profiles.py`.
 - [x] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`): `Player/SwitchManager`, Tab; 11.3 ms GPU with Neil and Kane both out. Seat-swapping, Merged take-over and Acts 3-4's glitch/show_scene still to do.
 - [ ] Chaos Vehicles car with handling tuned against `car.gd`; nicking parked cars; tyre FX.
-  - [x] One drivable car: `AStrangeCar` (C++ Chaos, the parked hatch's skeletal mesh), against car.gd 0-60 7.75 s (7.5),
+  - [x] One drivable car: `AStrangeCar` (C++ Chaos, the parked hatch's skeletal mesh), against car.gd 0-60 7.9 s (7.5),
         top 97.5 mph (97), 30-0 in 9.4 m (9.5) (`unreal/Perf/m3-car-tuning.json`, `tools/cars/cargd_ref.py`).
 - [ ] Melee; heat 0 to 3 belonging to the body; bobbies on foot; arrests (`wanted_manager.gd`, `police.gd`).
   - Done so far: Player/MeleeComponent (punch, health, knock-out) and Player/HeatComponent (heat 0-3, suspicion, cooling), with StrangeTime.Player automation tests. Not wired into the game mode; no police yet.

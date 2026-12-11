@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -119,6 +120,25 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	const float V = C->GetForwardSpeed();
+	if (!bDumped && T > 3.0 && bTest)
+	{
+		bDumped = true;
+		UChaosWheeledVehicleMovementComponent* VM = CastChecked<UChaosWheeledVehicleMovementComponent>(C->GetVehicleMovement());
+		USkeletalMeshComponent* Mesh = C->GetMesh();
+		for (int32 I = 0; I < VM->WheelSetups.Num(); ++I)
+		{
+			const UChaosVehicleWheel* W = VM->Wheels.IsValidIndex(I) ? VM->Wheels[I].Get() : nullptr;
+			UE_LOG(LogStrangeTime, Display, TEXT("CarDump: wheel %d bone %s class %s steer %d maxSteer %.1f engine %d handbrake %d offset %s boneLocal %s cornering %.0f slipThr %.2f skidThr %.2f sideSlip %.2f"),
+				I, *VM->WheelSetups[I].BoneName.ToString(), *GetNameSafe(VM->WheelSetups[I].WheelClass),
+				W ? W->bAffectedBySteering : -1, W ? W->MaxSteerAngle : -1.f, W ? W->bAffectedByEngine : -1, W ? W->bAffectedByHandbrake : -1,
+				W ? *W->Offset.ToCompactString() : TEXT("?"), *Mesh->GetBoneLocation(VM->WheelSetups[I].BoneName, EBoneSpaces::ComponentSpace).ToCompactString(),
+				W ? W->CorneringStiffness : -1.f, W ? W->SlipThreshold : -1.f, W ? W->SkidThreshold : -1.f, W ? W->SideSlipModifier : -1.f);
+		}
+		const FVector Com = Mesh->GetCenterOfMass();
+		const FVector Inertia = Mesh->GetBodyInstance()->GetBodyInertiaTensor();
+		UE_LOG(LogStrangeTime, Display, TEXT("CarDump: COM world-minus-actor (local) %s, inertia tensor %s, mass %.0f, actor %s"),
+			*C->GetActorTransform().InverseTransformPosition(Com).ToCompactString(), *Inertia.ToCompactString(), Mesh->GetMass(), *C->GetActorLocation().ToCompactString());
+	}
 	if (FMath::FloorToInt((T - DeltaTime) / (Phase == EPhase::Corner ? 1.0 : 5.0)) != FMath::FloorToInt(T / (Phase == EPhase::Corner ? 1.0 : 5.0)))
 	{
 		USkeletalMeshComponent* Mesh = C->GetMesh();
