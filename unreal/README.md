@@ -14,9 +14,11 @@ Config/                    # engine and game settings (Lumen, virtual shadows, T
 Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
   Weather.*                # AWeather: wet streets and falling rain, live (st.Wetness, st.Rain 0..1)
+  World/SkyCycle.*         # day/night and the weather, live: the December sun, st.Hour, st.Weather
 Python/                    # editor scripts (run inside Unreal)
   make_bench_level.py      # builds /Game/Maps/Bench: a greybox street, December sun
   make_area_level.py       # builds /Game/Maps/<Area> (WalmerRoad), --night/--rain variants, from the map data
+  make_sky_cycle.py        # /Game/World/M_SkyCycle, the sky SkyCycle paints
 Scripts/                   # PowerShell, run from this folder
   check.ps1                # build + make the bench level + bench it: the one command
   make_area.ps1            # map data -> meshes -> level, for an area (default walmer_road)
@@ -103,6 +105,13 @@ with the Street View link for the same spot and heading in `Bench\gate\spots.txt
 flat) out of the island into `Data/walmer_road.json`. Format: [Data/README.md](Data/README.md).
 It takes one-way streets and speed limits from `../data/ue/road_tags.json`, which
 `python3 ../tools/ue/fetch_road_tags.py` refreshes from OpenStreetMap (they aren't in `pompey.json`).
+
+Day and night run live (`World/SkyCycle`, the Godot game's `sky_cycle.gd`): one real second is a
+game minute, the sun is where it really is over Portsmouth in December, and the weather wanders
+between clear, cloudy, overcast, drizzle, rain, a downpour and fog, soaking the street as it goes.
+A level starts as built (the day ones at noon, overcast; the night ones at ten; the wet ones raining).
+To bench a time or a weather: `-Exec "st.Hour 16.25, st.Weather clear"`; `st.SkyCycle 0` leaves the
+level as built. The sky material comes from `Python/make_sky_cycle.py` (headless, once).
 
 The day sky is a CC0 HDRI that `python3 ../tools/ue/fetch_sky.py` downloads to `Saved/Sky/` (without
 it the levels fall back to a grey gradient).
