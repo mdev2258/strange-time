@@ -59,8 +59,14 @@ class STRANGETIME_API AStrangeTimePlayerController : public APlayerController
 public:
 	AStrangeTimePlayerController();
 
+	/** The HUD: the radar, bottom left. Zoomed out while the player's in a car. */
+	UPROPERTY(Transient)
+	TObjectPtr<class UMinimap> Minimap;
+
 protected:
 	virtual void SetupInputComponent() override;
+	virtual void BeginPlay() override;
+	virtual void PlayerTick(float DeltaTime) override;
 
 private:
 	void OnSwitchPressed();

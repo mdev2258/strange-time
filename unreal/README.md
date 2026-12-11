@@ -112,7 +112,7 @@ mode, because the bench wants the spectator: pick it with `?game=` on the map.
 Kane stands beside Neil and **Tab** switches (`Player/SwitchManager`): `?mode=buddy` whip-pans across,
 `?mode=sky` (the default) pulls up 80 m, pans over town and drops on the other one, and a blackout
 (fade, lost hours, wake up as the other one) comes on a timer once `bBlackoutsEnabled` is set.
-`?companion=0` leaves Kane out. Test hooks: `?switchat=<s>` presses Tab that long after spawn,
+`?companion=0` leaves Kane out, `?hud=0` leaves the HUD out (the minimap, bottom left, lives on `AStrangeTimePlayerController`). Neil and Kane run on `DA_Neil` / `DA_Kane`: walk, jog and jump speeds, and `AStrangeTimeGameMode::ProfileOf` gives the cars their power and limiter. Test hooks: `?switchat=<s>` presses Tab that long after spawn,
 `?blackout=1` makes it a blackout, e.g. `bench.ps1 -Game "/Script/StrangeTime.StrangeTimeGameMode?mode=sky?switchat=6"`.
 
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
@@ -204,8 +204,8 @@ Nothing in the level is placed by hand: delete it and the script makes it again 
 
 For checking it without the game's HUD: `st.Minimap 1` shows it bottom left. To get widgets into `shot.png`, bench with `-UI` (`.\Scripts\bench.ps1 ... -UI -Exec "st.Minimap 1"`). Cost is in the noise (Walmer Road 11.82 ms GPU on, 11.88 off; `Perf/m3-minimap-*.json`).
 
-## Police
+### Big map and GPS
 
-`Source/StrangeTime/Police/`: `UPoliceSpawner` (a world subsystem) keeps 2 officers per heat level around the player, 38-50 m away on a road and out of sight where it can, bins any left 110 m behind, and tells `UHeatComponent::bCopSeesPlayer` whether an upright officer within 35 m has a clear line to the player. Officers are the Game Animation Sample's character with `UPoliceBrain` (chase, punch through `UMeleeComponent`, arrest) added: it only nicks someone knocked out in the last 8 s or standing still; a runner just gets chased. `OnArrested` fires and nothing else; the game mode decides. Uniform: `/Game/Characters/Police/BP_Police` if it exists, else Kane's look (the police MetaHuman isn't made yet).
+`UMapUI` (a world subsystem) holds the mission waypoint, your own waypoint, the blips and the sat-nav routes; the radar and the big map (`UBigMap`) just draw them. `UMapUI::ToggleBigMap()` is the M key: it pauses the game; Esc or M gets back. Pan with drag or WASD, zoom with the wheel, right-click / double-click / Enter drops a waypoint on the nearest road. The route comes from `FMapData::Route`, an A* over the road points (roads join where they share a point exactly), obeying one-ways only when the radar says you're driving. Roads in the area data are not all joined up; where the two ends are in separate pieces there is no route.
 
-Bench: `-Extra "-Police=4"` puts four officers on the `-Walker` (`Perf/m3-police-0.json`, `m3-police-4.json`). Test: `Automation RunTests StrangeTime.Police`.
+Quick looks: `st.BigMap 1`, `st.Waypoint <x> <y>` (level cm) or `st.Waypoint off`, with `bench.ps1 -UI`. Big map open on Walmer Road: 11.41 ms GPU (`Perf/m3-bigmap.json`).

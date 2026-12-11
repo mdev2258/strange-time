@@ -12,6 +12,13 @@ struct FMapRoad
 	TArray<FVector2f> Points;         // cm
 };
 
+struct FMapPoi
+{
+	FString Name;
+	FString Kind;                     // OSM-ish: pub, atm, convenience...
+	FVector2f At = FVector2f::ZeroVector;
+};
+
 struct FMapBuilding
 {
 	TArray<FVector2f> Ring;           // footprint, not closed
@@ -36,7 +43,21 @@ public:
 	FString Area;
 	TArray<FMapRoad> Roads;
 	TArray<FMapBuilding> Buildings;
+	TArray<FMapPoi> Pois;
+	FBox2f Bounds = FBox2f(ForceInit);       // of everything above
 
-	/** A random point on a road between Min and Max cm from Centre (to spawn people on a street). False if none found. */
-	bool RandomRoadSpot(const FVector2f& Centre, float Min, float Max, FRandomStream& Rng, FVector2f& Out) const;
+	/** The nearest point on any road (P itself if the area has none). */
+	FVector2f NearestOnRoad(const FVector2f& P) const;
+
+	/**
+	 * The shortest way along the roads (A* over the junctions, the sat nav's): starts and ends where
+	 * From and To meet the road, not at a junction. bOneWays: obey one-way streets (a car does; you
+	 * on foot don't). Empty if there's no way.
+	 */
+	TArray<FVector2f> Route(const FVector2f& From, const FVector2f& To, bool bOneWays) const;
+
+private:
+	struct FGraph;
+	const FGraph& GetGraph() const;
+	mutable TSharedPtr<FGraph> Graph;        // built on first use
 };
