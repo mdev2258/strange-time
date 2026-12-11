@@ -1,0 +1,43 @@
+{
+ "note": "Handbrake turn on the flat strip (-CarRunway -CarSkid -CarChase), 1080p, RTX 2060, quiet PC; plain = same run with no skid. Max frame in the skid run is a one-off first-use material compile hitch.",
+ "skid-run": {
+  "avg_fps": 56.6,
+  "low_1pct_fps": 33.1,
+  "frame_ms": {
+   "avg": 17.67,
+   "p50": 13.37,
+   "p99": 30.22,
+   "max": 1051.41
+  },
+  "gpu_ms": {
+   "avg": 10.08,
+   "p50": 10.0,
+   "p99": 11.86
+  },
+  "vram_mb": {
+   "used": 3158,
+   "budget": 3767
+  },
+  "pct_frames_at_60": 80.9
+ },
+ "plain-run": {
+  "avg_fps": 81.8,
+  "low_1pct_fps": 57.2,
+  "frame_ms": {
+   "avg": 12.23,
+   "p50": 11.97,
+   "p99": 17.49,
+   "max": 26.48
+  },
+  "gpu_ms": {
+   "avg": 9.97,
+   "p50": 9.93,
+   "p99": 11.22
+  },
+  "vram_mb": {
+   "used": 3096,
+   "budget": 3846
+  },
+  "pct_frames_at_60": 98.4
+ }
+}

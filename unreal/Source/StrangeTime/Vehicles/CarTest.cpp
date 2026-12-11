@@ -13,6 +13,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "UnrealClient.h"
+#include "Camera/CameraActor.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -24,7 +27,7 @@ bool UCarTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* World = Cast<UWorld>(Outer);
 	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("CarTest"))
-		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick=")));
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarRunway")));
 }
 
 bool UCarTestSubsystem::SpawnCar(UWorld* World)
@@ -58,13 +61,16 @@ bool UCarTestSubsystem::SpawnCar(UWorld* World)
 	float Speed = 1340.f;
 	FVector At = Runway + FVector(500.f, 0.f, 120.f);
 	FRotator Facing = FRotator::ZeroRotator;
-	if (bTest)
+	const bool bRunway = FParse::Param(FCommandLine::Get(), TEXT("CarRunway"));     // the flat strip, with a car on a route along it (for the tyre effects)
+	if (bTest || bRunway)
 	{
 		// 8 km of flat, 400 m wide (room for the skidpad at the end): enough to find the top speed and stop again.
 		AStaticMeshActor* Strip = World->SpawnActor<AStaticMeshActor>(Runway + FVector(400000.f, 0.f, -50.f), FRotator::ZeroRotator);
 		Strip->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);   // a static one won't take a mesh after BeginPlay
 		Strip->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 		Strip->SetActorScale3D(FVector(8000.f, 400.f, 1.f));
+		FParse::Value(FCommandLine::Get(), TEXT("CarSpeed="), Speed);
+		Route = {At, At + FVector(300000.f, 0.f, 0.f)};
 	}
 	else
 	{
@@ -134,6 +140,55 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	AStrangeCar* C = Car.Get();
+	if (C && !bTest && Phase == EPhase::Done)
+	{
+		// -CarSkid: a handbrake turn at 5 s on the route, for the tyre effects. -CarChase: a camera behind the car.
+		if (FMath::FloorToInt(T) != FMath::FloorToInt(T - DeltaTime))
+		{
+			UE_LOG(LogStrangeTime, Display, TEXT("CarTest: t=%.0f at %s speed %.0f yaw %.0f"), T, *C->GetActorLocation().ToCompactString(), C->GetForwardSpeed(), C->GetActorRotation().Yaw);
+		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("CarSkid")))
+		{
+			if (T > 5.0 && T < 6.0)
+			{
+				C->SetInputs(0.4f, 0.8f, true);
+			}
+			// The bench's own shot comes at the end of its run; these are mid-skid.
+			FString Out;
+			FParse::Value(FCommandLine::Get(), TEXT("BenchOut="), Out);
+			static const float ShotAt[] = {5.5f, 6.0f, 6.6f};
+			static const TCHAR* ShotName[] = {TEXT("skid-1.png"), TEXT("skid-2.png"), TEXT("skid-3.png")};
+			for (int32 I = 0; I < 3; ++I)
+			{
+				if (T > ShotAt[I] && SkidShots == I && !Out.IsEmpty())
+				{
+					FScreenshotRequest::RequestScreenshot(Out / ShotName[I], false, false);
+					++SkidShots;
+				}
+			}
+		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("CarChase")))
+		{
+			APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
+			if (!ChaseCam && PC)
+			{
+				ChaseCam = GetWorld()->SpawnActor<ACameraActor>(C->GetActorLocation(), C->GetActorRotation());
+				PC->SetViewTarget(ChaseCam);
+				ChaseYaw = C->GetActorRotation().Yaw;
+			}
+			if (ChaseCam)
+			{
+				const FVector Heading = C->GetVelocity().GetSafeNormal2D();
+				if (C->GetVelocity().Size2D() > 300.f)
+				{
+					ChaseYaw = ChaseYaw + FMath::FindDeltaAngleDegrees(ChaseYaw, Heading.Rotation().Yaw) * FMath::Min(1.f, DeltaTime * 2.5f);    // follows the way it's going, not the way it's pointing
+				}
+				const FVector Back = FRotator(0.f, ChaseYaw, 0.f).Vector();
+				const FVector Eye = C->GetActorLocation() - Back * 520.f + FVector(0.f, 0.f, 190.f);
+				ChaseCam->SetActorLocationAndRotation(Eye, (C->GetActorLocation() + FVector(0.f, 0.f, 70.f) - Eye).Rotation());
+			}
+		}
+	}
 	if (!C || Phase == EPhase::Done)
 	{
 		return;
