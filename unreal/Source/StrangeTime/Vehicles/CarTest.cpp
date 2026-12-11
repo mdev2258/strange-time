@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -83,7 +84,14 @@ bool UCarTestSubsystem::SpawnCar(UWorld* World)
 		Next(EPhase::Done);
 		return true;
 	}
-	PC->Possess(C);
+	if (FCString::Strifind(FCommandLine::Get(), TEXT("BenchView=")) == nullptr)
+	{
+		PC->Possess(C);      // with -BenchView the bench has the camera, so leave it be
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("CarNoAnim")))
+	{
+		C->GetMesh()->SetAnimInstanceClass(nullptr);    // the reference pose, to check the wheel animation against
+	}
 	if (!bTest)
 	{
 		C->DriveRoute(Route, Speed);
@@ -111,9 +119,17 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 		return;
 	}
 	const float V = C->GetForwardSpeed();
-	if (FMath::FloorToInt((T - DeltaTime) / 5.0) != FMath::FloorToInt(T / 5.0))
+	if (FMath::FloorToInt((T - DeltaTime) / (Phase == EPhase::Corner ? 1.0 : 5.0)) != FMath::FloorToInt(T / (Phase == EPhase::Corner ? 1.0 : 5.0)))
 	{
-		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: phase %d, t %.0f s, %.1f mph, at %s"), int32(Phase), T, V / Mph, *C->GetActorLocation().ToCompactString());
+		USkeletalMeshComponent* Mesh = C->GetMesh();
+		FString Bodies;
+		for (const FBodyInstance* B : Mesh->Bodies)
+		{
+			Bodies += FString::Printf(TEXT(" %s(%s)"), *B->BodySetup->BoneName.ToString(), Mesh->IsSimulatingPhysics(B->BodySetup->BoneName) ? TEXT("sim") : TEXT("kin"));
+		}
+		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: phase %d, t %.0f s, %.1f mph, at %s; FL wheel bone %s; bodies%s"), int32(Phase), T, V / Mph,
+			*C->GetActorLocation().ToCompactString(), *Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).ToCompactString(), *Bodies);
+		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: attitude %s; ride Z FL %.1f RL %.1f (rest 27.1)"), *C->GetActorRotation().ToCompactString(), Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).Z, Mesh->GetBoneLocation(TEXT("Wheel_Rear_Left"), EBoneSpaces::ComponentSpace).Z);
 	}
 	// Keep it on the runway's centre line (Y = 0, heading +X).
 	const float Steer = FMath::Clamp(-C->GetActorLocation().Y / 400.f - C->GetActorRotation().Yaw / 15.f, -0.3f, 0.3f);
@@ -187,7 +203,9 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 			break;
 		}
 		{
-			C->SetInputs(1.f, 1.f, false);
+			float CornerThrottle = 1.f;     // -CarCornerThrottle=<x>: lift off in the corner, to tell power oversteer from a grip problem
+			FParse::Value(FCommandLine::Get(), TEXT("CarCornerThrottle="), CornerThrottle);
+			C->SetInputs(CornerThrottle, 1.f, false);
 			const float Lateral = FMath::Abs(C->GetMesh()->GetPhysicsAngularVelocityInRadians().Z * C->GetVelocity().Size2D()) / 980.f;
 			PeakG = FMath::Max(PeakG, Lateral);
 			if (PhaseT > 9.0)

@@ -14,14 +14,15 @@
 namespace Tune
 {
 	constexpr float Mass = 1100.f;             // kg
-	constexpr float WheelRadius = 34.f;        // cm: the hatchback's wheels
+	constexpr float WheelRadius = 27.f;        // cm: the hatchback's wheel bones sit 27 cm off the ground
 	constexpr float WheelWidth = 22.f;
 	constexpr float SteerLock = 34.f;          // degrees at walking pace (car.gd lock_slow 0.6 rad)
-	constexpr float SteerLockFast = 0.142f;    // share of it left at 85 mph (lock_fast 0.085 rad at 38 m/s)
-	constexpr float SpringRate = 228.f;        // N/cm per corner: car.gd's 1.45 Hz ride on 275 kg
+	constexpr float SteerLockFast = 0.142f;    // share of the lock left at 85 mph (car.gd: lock_fast 0.085 rad)
+	constexpr float SpringRateFront = 82.f;    // measured: sits the front wheels at the model's rest height (the hatch is front-heavy,
+	constexpr float SpringRateRear = 145.f;    // so the rate follows the sprung mass: about the same ride frequency, like car.gd)
 	constexpr float Grip = 1.15f;              // car.gd grip
-	constexpr float BrakeTorqueFront = 1100.f; // Nm: 1 g, 62% on the front (brake_g, brake_front)
-	constexpr float BrakeTorqueRear = 680.f;
+	constexpr float BrakeTorqueFront = 870.f;  // Nm: 1 g, 62% on the front (brake_g, brake_front)
+	constexpr float BrakeTorqueRear = 540.f;
 }
 
 AStrangeCar::AStrangeCar()
@@ -54,8 +55,8 @@ AStrangeCar::AStrangeCar()
 	}
 
 	// Engine: car.gd launches at 5.2 m/s^2 (grip-limited) and is power-limited past 12 m/s, which is
-	// 69 kW. Chaos loses more to its drivetrain, so 235 Nm flat to 3300 rpm (measured: car.gd's 0-60), constant power after.
-	V->EngineSetup.MaxTorque = 235.f;
+	// 69 kW. Chaos loses more to its drivetrain, so 212 Nm flat to 3300 rpm (measured: car.gd's 0-60), constant power after.
+	V->EngineSetup.MaxTorque = 212.f;
 	V->EngineSetup.MaxRPM = 6500.f;
 	FRichCurve* Torque = V->EngineSetup.TorqueCurve.GetRichCurve();
 	Torque->Reset();
@@ -74,7 +75,7 @@ AStrangeCar::AStrangeCar()
 	V->SteeringSetup.SteeringType = ESteeringType::AngleRatio;
 	FRichCurve* Steer = V->SteeringSetup.SteeringCurve.GetRichCurve();
 	Steer->Reset();
-	Steer->AddKey(0.f, 1.f);                   // mph
+	Steer->AddKey(0.f, 1.f);                   // share of the lock, by mph
 	Steer->AddKey(85.f, Tune::SteerLockFast);
 
 	Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
@@ -206,7 +207,8 @@ UStrangeCarFrontWheel::UStrangeCarFrontWheel()
 	SuspensionMaxRaise = 11.f;                  // car.gd bump_travel / droop_travel
 	SuspensionMaxDrop = 13.f;
 	SuspensionDampingRatio = 0.38f;
-	SpringRate = Tune::SpringRate;
+	SpringRate = Tune::SpringRateFront;
+	SpringPreload = 0.f;
 	RollbarScaling = 0.25f;                     // anti_roll
 }
 
@@ -226,7 +228,8 @@ UStrangeCarRearWheel::UStrangeCarRearWheel()
 	SuspensionMaxRaise = 11.f;
 	SuspensionMaxDrop = 13.f;
 	SuspensionDampingRatio = 0.38f;
-	SpringRate = Tune::SpringRate;
+	SpringRate = Tune::SpringRateRear;
+	SpringPreload = 0.f;
 	RollbarScaling = 0.25f;
 }
 

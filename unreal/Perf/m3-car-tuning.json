@@ -1,8 +1,37 @@
 {
-  "zero_to_60mph_s": 7.45,
-  "top_speed_mph": 97.7,
-  "stop_from_30mph_m": 9.79,
-  "neil_settled_mph": 28.9,
-  "full_lock_peak_g": 1.41,
-  "full_lock_steady_g": 0.80
+  "what": "M3 step 1: AStrangeCar driven down Walmer Road (-CarDrive, 9 m/s) and its straight-line test, against car.gd (tools/cars/cargd_ref.py)",
+  "car_test": {
+    "zero_to_60mph_s": 7.75,
+    "top_speed_mph": 97.5,
+    "stop_from_30mph_m": 9.43,
+    "neil_settled_mph": 28.9,
+    "full_lock_peak_g": 4.59,
+    "full_lock_steady_g": 0.51
+  },
+  "car_gd": {
+    "zero_to_60mph_s": 7.5,
+    "top_speed_mph": 97,
+    "stop_from_30mph_m": 9.5,
+    "neil_mph": 30
+  },
+  "bench": {
+    "avg_fps": 80.2,
+    "low_1pct_fps": 58.1,
+    "frame_ms": {
+      "avg": 12.47,
+      "p50": 12.22,
+      "p99": 17.21,
+      "max": 21.03
+    },
+    "gpu_ms": {
+      "avg": 10.38,
+      "p50": 10.22,
+      "p99": 11.46
+    },
+    "pct_frames_at_60": 98.8,
+    "vram_mb": {
+      "used": 3384,
+      "budget": 4312
+    }
+  }
 }

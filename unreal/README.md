@@ -140,6 +140,11 @@ $p = python Scripts\street_path.py "Walmer Road" --z 30
 .\Scripts\bench.ps1 -Map /Game/Maps/WalmerRoad -Seconds 18 -Warmup 8 -Extra "-CarDrive=`"$p`" -CarSpeed=900"
 ```
 
+Known issue: full lock at 45 mph spins the car (it snaps round to 140 degrees in a second). Rear grip bias,
+a speed-sensitive steering lock and lifting the throttle (`-CarCornerThrottle=0`) didn't cure it, so it's
+unresolved: car.gd's tyre slides past about 7 degrees of slip and understeers, and Chaos's keeps gripping.
+Straight-line numbers, braking and ordinary cornering match car.gd.
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
