@@ -1,4 +1,5 @@
 #include "StrangeCar.h"
+#include "TyreFx.h"
 
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
@@ -97,6 +98,7 @@ AStrangeCar::AStrangeCar()
 	Boom->bDoCollisionTest = true;
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Boom);
+	TyreFx = CreateDefaultSubobject<UStrangeTyreFx>(TEXT("TyreFx"));
 }
 
 void AStrangeCar::SetInputs(float Throttle, float Steer, bool bHandbrake)

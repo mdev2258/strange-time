@@ -36,6 +36,9 @@ private:
 	FVector Start = FVector::ZeroVector;
 	TArray<FVector> NickRoute;
 	bool bNickDriving = false;
+	TObjectPtr<class ACameraActor> ChaseCam;
+	float ChaseYaw = 0.f;
+	int32 SkidShots = 0;
 
 	bool SpawnCar(UWorld* World);
 	void Next(EPhase P) { Phase = P; PhaseT = 0.0; }

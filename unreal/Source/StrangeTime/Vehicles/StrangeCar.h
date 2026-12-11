@@ -86,6 +86,10 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<class UCameraComponent> Camera;
 
+	/** Skid marks and smoke when the tyres slide. */
+	UPROPERTY(VisibleAnywhere, Category = "Tyres")
+	TObjectPtr<class UStrangeTyreFx> TyreFx;
+
 private:
 	float InThrottle = 0.f, InSteer = 0.f;
 	bool bInHandbrake = false, bInputsSet = false;
