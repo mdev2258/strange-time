@@ -1286,7 +1286,8 @@ def main():
         # A streaming cell at a time: its mesh cells (each inside it), and a Kit actor holding the
         # instances standing in it, so World Partition streams the lot together.
         with open(MESH_JSON) as f:
-            grids = json.load(f)["grids"]
+            index = json.load(f)
+        grids, grid = index["grids"], index["grid_cm"]
         if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
             unreal.EditorAssetLibrary.delete_directory(MESHES)
         kits, n = [], 0
@@ -1297,7 +1298,12 @@ def main():
                 actor = spawn(unreal.StaticMeshActor, label=m.get_name())
                 actor.static_mesh_component.set_static_mesh(m)
                 meshes.append(m)
-            kit = spawn(unreal.StaticMeshActor, label=f"Kit_{os.path.splitext(os.path.basename(g))[0][5:]}")
+            # The actor goes in the middle of its streaming cell: World Partition files an actor by where
+            # it is (its bounds, which for instanced meshes are the mesh's, at the actor), so one left at
+            # the origin streamed in there and its windows, doors and cars never appeared in their cell.
+            gx, gy = (int(v) for v in os.path.splitext(os.path.basename(g))[0].split("_")[1:])
+            kit = spawn(unreal.StaticMeshActor, ((gx + 0.5) * grid, (gy + 0.5) * grid, 0.0),
+                        label=f"Kit_{gx}_{gy}")
             n += unreal.AreaMeshLibrary.add_kit_instances(kit, path, KIT)
             kits.append(kit)
         log(f"{len(meshes)} meshes in {MESHES}, {n} kit parts in {len(kits)} streaming cells")

@@ -16,9 +16,10 @@ import gzip
 import json
 import math
 import os
+from collections import defaultdict
 
 from shapely import STRtree
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CM = 100.0
@@ -51,6 +52,55 @@ def load_json(path):
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt") as f:
         return json.load(f)
+
+
+JOIN_CM = 3000.0     # pieces of road closer than 30 m are joined (GPS routes along shared points)
+
+
+def join_roads(roads):
+    """Roads join only where they share an exact point, and OSM leaves gaps: the area falls into
+    pieces GPS can't route between. Each piece, biggest first, is joined to the growing main one
+    if its nearest vertices are within JOIN_CM: its end moves onto that vertex, or, from its middle,
+    a two-point stub of the same road goes there. Mutates roads."""
+    comp = {}
+
+    def find(a):
+        while comp.setdefault(a, a) != a:
+            comp[a] = comp[comp[a]]
+            a = comp[a]
+        return a
+
+    key = lambda pt: (round(pt[0]), round(pt[1]))      # noqa: E731
+    for r in roads:
+        for a, b in zip(r["points"], r["points"][1:]):
+            comp[find(key(a))] = find(key(b))
+    pieces = defaultdict(list)
+    for r in roads:
+        pieces[find(key(r["points"][0]))].append(r)
+    if len(pieces) < 2:
+        return
+    order = sorted(pieces, key=lambda k: -sum(len(r["points"]) for r in pieces[k]))
+    main = [pt for r in pieces[order[0]] for pt in r["points"]]
+    tree = STRtree([Point(pt) for pt in main])
+    n = 0
+    for k in order[1:]:
+        best = None
+        for r in pieces[k]:
+            for i, pt in enumerate(r["points"]):
+                j = int(tree.nearest(Point(pt)))
+                d = math.dist(pt, main[j])
+                if best is None or d < best[0]:
+                    best = (d, r, i, main[j])
+        d, r, i, target = best
+        if 0.0 < d <= JOIN_CM:
+            if i in (0, len(r["points"]) - 1):
+                r["points"][i] = list(target)
+            else:
+                roads.append({**r, "points": [list(r["points"][i]), list(target)]})
+            n += 1
+        main += [pt for r2 in pieces[k] for pt in r2["points"]]
+        tree = STRtree([Point(pt) for pt in main])
+    print(f"roads: {len(pieces)} pieces, {n} joined within {JOIN_CM / 100:.0f} m")
 
 
 def main():
@@ -167,6 +217,8 @@ def main():
                "points": [ue(x, z)[:2] for x, z in pts]}
         rec.update(road_tags(LineString(pts), rec["name"]))
         roads.append(rec)
+    if "box_cm" in out:      # a big area (Walmer Road's stay as they were): see join_roads
+        join_roads(roads)
     out["roads"] = roads
 
     # Street lamps: [x, z, toward_x, toward_z, deck height or null, 1 if a seafront lamp].
