@@ -94,6 +94,17 @@ $p = python Scripts\street_path.py "Renny Road" --side 360 --z 100
 The character is the Game Animation Sample's (motion matching); `Python/make_neil.py` builds
 Neil's MetaHuman (`--rig --textures` the first time: those are Epic cloud services).
 The first run after new content compiles shaders for a minute or two, so warm up long.
+`-Game /Script/StrangeTime.StrangeTimeGameMode` benches as the player instead (Neil at the
+PlayerStart, our camera): `Scripts/play.ps1` (or `Play.bat`) plays the same.
+
+## Playing as Neil
+
+`Source/StrangeTime/Player/`: `StrangeTimeGameMode` makes the player the Game Animation
+Sample's character (its own input: WASD, mouse, Shift) dressed as Neil's MetaHuman
+(`Dress()`, which the bench's walker uses too), at the PlayerStart tagged `Neil_Start` or any
+PlayerStart. `ThirdPersonCamera` is the Godot game's `camera_rig.gd`: 4.2 m arm, 1.6 m up,
+eased pivot, swept so walls pull it in; shorter indoors. It isn't the project's default game
+mode, because the bench wants the spectator: pick it with `?game=` on the map.
 
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
 `Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),

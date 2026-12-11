@@ -1,6 +1,7 @@
 #include "BenchSubsystem.h"
 
 #include "StrangeTime.h"
+#include "Player/StrangeTimeGameMode.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -314,22 +315,7 @@ void UBenchSubsystem::SpawnWalker(UWorld* World)
 	{
 		if (UClass* LookClass = LoadClass<AActor>(nullptr, *WalkerLook))
 		{
-			AActor* Look = World->SpawnActor<AActor>(LookClass, W->GetActorTransform(), Params);
-			Look->AttachToComponent(W->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-			W->GetMesh()->SetVisibility(false);
-			W->GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-			// A MetaHuman built by make_neil.py animates its body for Live Link; give it the sample's
-			// retarget instead, which copies the pose of the mesh it's attached to.
-			TInlineComponentArray<USkeletalMeshComponent*> Meshes(Look);
-			for (USkeletalMeshComponent* M : Meshes)
-			{
-				if (M->GetName() == TEXT("Body") && !GetNameSafe(M->GetAnimClass()).Contains(TEXT("Retarget")))
-				{
-					M->ComponentTags.Insert(TEXT("RTG_UEFN_to_Metahuman_nrw"), 0);   // it picks its retargeter by the first tag
-					M->SetAnimInstanceClass(LoadClass<UAnimInstance>(nullptr,
-						TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C")));
-				}
-			}
+			AStrangeTimeGameMode::Dress(W, LookClass);
 		}
 		else
 		{

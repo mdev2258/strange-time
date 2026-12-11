@@ -238,7 +238,7 @@ and the lighting work all carry over. No sunk-cost spiral.
 
 ### M3: Playable core in Southsea and Fratton
 Port the moment-to-moment game, using the Godot scripts as the spec.
-- [ ] Character controller and camera (Game Animation Sample as the base).
+- [x] Character controller and camera (Game Animation Sample as the base): `Player/StrangeTimeGameMode` + `ThirdPersonCamera`, `play.ps1`; 11.7 ms GPU standing, 12.6 walking Renny Road.
 - [ ] Neil and Kane as data assets (`personalities.gd` stats): speed, punch, Neil's 30 mph limiter.
 - [ ] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`).
 - [ ] Chaos Vehicles car with handling tuned against `car.gd`; nicking parked cars; tyre FX.
