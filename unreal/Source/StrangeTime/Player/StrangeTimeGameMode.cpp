@@ -1,6 +1,8 @@
 #include "StrangeTimeGameMode.h"
 
+#include "CharacterProfile.h"
 #include "SwitchManager.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "ThirdPersonCamera.h"
 #include "../StrangeTime.h"
 #include "AIController.h"
@@ -18,6 +20,8 @@ AStrangeTimeGameMode::AStrangeTimeGameMode()
 	Character = TSoftClassPtr<APawn>(FSoftObjectPath(TEXT("/Game/Blueprints/SandboxCharacter_CMC.SandboxCharacter_CMC_C")));
 	Look = TSoftClassPtr<AActor>(FSoftObjectPath(TEXT("/Game/Characters/Neil/BP_Neil.BP_Neil_C")));
 	CompanionLook = TSoftClassPtr<AActor>(FSoftObjectPath(TEXT("/Game/Characters/Kane/BP_Kane.BP_Kane_C")));
+	NeilProfile = TSoftObjectPtr<UCharacterProfile>(FSoftObjectPath(TEXT("/Game/Characters/Neil/DA_Neil.DA_Neil")));
+	KaneProfile = TSoftObjectPtr<UCharacterProfile>(FSoftObjectPath(TEXT("/Game/Characters/Kane/DA_Kane.DA_Kane")));
 	PlayerControllerClass = AStrangeTimePlayerController::StaticClass();
 	Switcher = CreateDefaultSubobject<USwitchManager>(TEXT("Switcher"));
 }
@@ -26,6 +30,7 @@ void AStrangeTimeGameMode::InitGame(const FString& MapName, const FString& Optio
 {
 	Super::InitGame(MapName, Options, ErrorMessage);
 	bCompanion = UGameplayStatics::GetIntOption(Options, TEXT("companion"), 1) != 0;
+	bHud = UGameplayStatics::GetIntOption(Options, TEXT("hud"), 1) != 0;
 	SwitchAt = UGameplayStatics::GetIntOption(Options, TEXT("switchat"), -1);
 	bBlackoutTest = UGameplayStatics::GetIntOption(Options, TEXT("blackout"), 0) != 0;
 	const FString Mode = UGameplayStatics::ParseOption(Options, TEXT("mode")).ToLower();
@@ -34,6 +39,8 @@ void AStrangeTimeGameMode::InitGame(const FString& MapName, const FString& Optio
 		Switcher->Mode = Mode == TEXT("buddy") ? ESwitchMode::Buddy : Mode == TEXT("merged") ? ESwitchMode::Merged
 			: Mode == TEXT("solo") ? ESwitchMode::Solo : ESwitchMode::Sky;
 	}
+	NeilData = NeilProfile.LoadSynchronous();
+	KaneData = KaneProfile.LoadSynchronous();
 	if (UClass* Class = Character.LoadSynchronous())
 	{
 		DefaultPawnClass = Class;
@@ -58,8 +65,47 @@ APawn* AStrangeTimeGameMode::SpawnDefaultPawnAtTransform_Implementation(AControl
 	if (ACharacter* Spawned = Cast<ACharacter>(Pawn))
 	{
 		Dress(Spawned, Look.LoadSynchronous());
+		ApplyProfile(Spawned, NeilData);
 	}
 	return Pawn;
+}
+
+UCharacterProfile* AStrangeTimeGameMode::ProfileOf(const APawn* Who) const
+{
+	return Who && Who == Companion.Get() ? KaneData.Get() : NeilData.Get();
+}
+
+void AStrangeTimeGameMode::ApplyProfile(ACharacter* Who, UCharacterProfile* Profile) const
+{
+	if (!Who || !Profile)
+	{
+		UE_LOG(LogStrangeTime, Warning, TEXT("No profile for %s"), *GetNameSafe(Who));
+		return;
+	}
+	// The sample's gaits keep their speeds as vectors (forward, strafe, backward) on the character:
+	// scale each gait's so its forward speed is the profile's. Walk is the walk key; run and sprint
+	// both go at the profile's top speed (Neil's jog is as fast as he gets; Kane's is quick).
+	auto Scale = [Who](const TCHAR* Name, float Forward) -> double
+	{
+		const FStructProperty* P = FindFProperty<FStructProperty>(Who->GetClass(), Name);
+		FVector* V = P && P->Struct == TBaseStructure<FVector>::Get() ? P->ContainerPtrToValuePtr<FVector>(Who) : nullptr;
+		if (V && V->X > 0.0)
+		{
+			*V *= Forward / V->X;
+			return V->X;
+		}
+		UE_LOG(LogStrangeTime, Warning, TEXT("%s has no %s to set"), *Who->GetName(), Name);
+		return 0.0;
+	};
+	const double Walk = Scale(TEXT("WalkSpeeds"), Profile->WalkSpeed);
+	const double Run = Scale(TEXT("RunSpeeds"), Profile->SprintSpeed);
+	const double Sprint = Scale(TEXT("SprintSpeeds"), Profile->SprintSpeed);
+	if (UCharacterMovementComponent* Move = Who->GetCharacterMovement())
+	{
+		Move->JumpZVelocity = Profile->JumpVelocity;
+	}
+	UE_LOG(LogStrangeTime, Log, TEXT("%s runs on %s: walk %.0f, run %.0f, sprint %.0f, jump %.0f cm/s"), *Who->GetName(), *GetNameSafe(Profile),
+		Walk, Run, Sprint, Profile->JumpVelocity);
 }
 
 void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation)
@@ -87,6 +133,7 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	Kane->SpawnDefaultController();
 	Dress(Cast<ACharacter>(Kane), CompanionLook.LoadSynchronous());
 	Companion = Kane;
+	ApplyProfile(Cast<ACharacter>(Kane), KaneData);
 	Switcher->Start(PC, { Neil, Kane });
 	if (SwitchAt >= 0.f)
 	{

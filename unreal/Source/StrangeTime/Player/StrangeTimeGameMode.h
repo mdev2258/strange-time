@@ -6,6 +6,7 @@
 
 class ACharacter;
 class USwitchManager;
+class UCharacterProfile;
 
 /**
  * The game: you're Neil. The pawn is the Game Animation Sample's motion-matched character
@@ -13,7 +14,7 @@ class USwitchManager;
  * AThirdPersonCamera. He starts at the PlayerStart tagged "Neil_Start", or any PlayerStart, with
  * Kane (the same character in his MetaHuman) beside him, and Tab switches (USwitchManager).
  * URL options: ?mode=buddy|sky|merged|solo (how Tab works, default sky), ?companion=0 (no Kane),
- * ?switchat=<seconds> (a test hook: press Tab for the player that long after he spawns, or with
+ * ?hud=0 (no HUD), ?switchat=<seconds> (a test hook: press Tab for the player that long after he spawns, or with
  * ?blackout=1 black him out instead).
  *
  * Not the project's default game mode (the bench wants the spectator): play it with
@@ -42,6 +43,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Strange Time")
 	TObjectPtr<USwitchManager> Switcher;
 
+	/** Their numbers (DA_Neil, DA_Kane from Python/make_profiles.py): speed, jump, punch, driving. */
+	UPROPERTY(EditDefaultsOnly, Category = "Strange Time")
+	TSoftObjectPtr<UCharacterProfile> NeilProfile;
+	UPROPERTY(EditDefaultsOnly, Category = "Strange Time")
+	TSoftObjectPtr<UCharacterProfile> KaneProfile;
+
+	/** ?hud=0 leaves the HUD out (to bench what it costs). */
+	bool bHud = true;
+
+	/** Whose numbers this body runs on: Kane's if it's his, else Neil's. */
+	UCharacterProfile* ProfileOf(const APawn* Who) const;
+
 	/**
 	 * Dresses a Game Animation Sample character as a MetaHuman: spawns LookClass on the
 	 * character's mesh, hides that mesh (still animating) and retargets the MetaHuman's body
@@ -56,6 +69,12 @@ protected:
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
 private:
+	void ApplyProfile(ACharacter* Who, UCharacterProfile* Profile) const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCharacterProfile> NeilData;
+	UPROPERTY(Transient)
+	TObjectPtr<UCharacterProfile> KaneData;
 	bool bCompanion = true;
 	float SwitchAt = -1.f;
 	bool bBlackoutTest = false;

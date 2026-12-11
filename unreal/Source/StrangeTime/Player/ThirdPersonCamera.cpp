@@ -7,9 +7,13 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "../UI/Minimap.h"
+#include "Engine/Engine.h"
+#include "UnrealClient.h"
 
 namespace
 {
+	constexpr float MinimapSize = 240.f;
 	// camera_rig.gd's numbers, in centimetres and degrees.
 	constexpr float FootLength = 420.f;
 	constexpr float FootHeight = 160.f;
@@ -146,6 +150,30 @@ void AStrangeTimePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AStrangeTimePlayerController::OnSwitchPressed);
+}
+
+void AStrangeTimePlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	const AStrangeTimeGameMode* GM = GetWorld()->GetAuthGameMode<AStrangeTimeGameMode>();
+	if (IsLocalController() && (!GM || GM->bHud))
+	{
+		Minimap = CreateWidget<UMinimap>(this);
+		Minimap->SetDesiredSizeInViewport(FVector2D(MinimapSize, MinimapSize));
+		Minimap->AddToViewport();
+	}
+}
+
+void AStrangeTimePlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (Minimap && GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+	{
+		// Bottom left, 24 px in. (Anchors set before AddToViewport are ignored, so place it by hand.)
+		const float ViewY = GEngine->GameViewport->Viewport->GetSizeXY().Y;
+		Minimap->SetPositionInViewport(FVector2D(24.0, ViewY - 24.0 - MinimapSize), false);
+		Minimap->bDriving = GetPawn() && !GetPawn()->IsA<ACharacter>();
+	}
 }
 
 void AStrangeTimePlayerController::OnSwitchPressed()
