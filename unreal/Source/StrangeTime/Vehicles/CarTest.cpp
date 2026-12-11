@@ -140,6 +140,10 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 	}
 	if (Phase == EPhase::Nick)
 	{
+		if (FMath::FloorToInt(PhaseT) != FMath::FloorToInt(PhaseT - DeltaTime))
+		{
+			UE_LOG(LogStrangeTime, Display, TEXT("CarTest: nick t=%.0f at %s speed %.0f"), PhaseT, *C->GetActorLocation().ToCompactString(), C->GetForwardSpeed());
+		}
 		if (PhaseT > 5.0 && !bNickDriving)
 		{
 			bNickDriving = true;
