@@ -24,7 +24,7 @@ bool UCarTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* World = Cast<UWorld>(Outer);
 	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("CarTest"))
-		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")));
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick=")));
 }
 
 bool UCarTestSubsystem::SpawnCar(UWorld* World)
@@ -33,6 +33,25 @@ bool UCarTestSubsystem::SpawnCar(UWorld* World)
 	if (!PC)
 	{
 		return false;    // not yet: try next frame
+	}
+	FString NickArg;
+	if (FParse::Value(FCommandLine::Get(), TEXT("CarNick="), NickArg, false))
+	{
+		TArray<FString> Xy;
+		NickArg.ParseIntoArray(Xy, TEXT(","));
+		AStrangeCar* Nicked = Xy.Num() >= 2 ? AStrangeCar::NickNearest(World, FVector(FCString::Atod(*Xy[0]), FCString::Atod(*Xy[1]), 0.0), 300.f) : nullptr;
+		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: nicked %s"), Nicked ? *Nicked->GetActorTransform().ToHumanReadableString() : TEXT("nothing"));
+		if (Nicked)
+		{
+			NickRoute = {Nicked->GetActorLocation(), Nicked->GetActorLocation() + Nicked->GetActorForwardVector() * 8000.f};
+			Car = Nicked;
+			Next(EPhase::Nick);
+		}
+		else
+		{
+			Next(EPhase::Done);
+		}
+		return true;
 	}
 	bTest = FParse::Param(FCommandLine::Get(), TEXT("CarTest"));
 	TArray<FVector> Route;
@@ -117,6 +136,19 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 	AStrangeCar* C = Car.Get();
 	if (!C || Phase == EPhase::Done)
 	{
+		return;
+	}
+	if (Phase == EPhase::Nick)
+	{
+		if (FMath::FloorToInt(PhaseT) != FMath::FloorToInt(PhaseT - DeltaTime))
+		{
+			UE_LOG(LogStrangeTime, Display, TEXT("CarTest: nick t=%.0f at %s speed %.0f"), PhaseT, *C->GetActorLocation().ToCompactString(), C->GetForwardSpeed());
+		}
+		if (PhaseT > 5.0 && !bNickDriving)
+		{
+			bNickDriving = true;
+			C->DriveRoute(NickRoute, 500.f);
+		}
 		return;
 	}
 	const float V = C->GetForwardSpeed();

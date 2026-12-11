@@ -64,6 +64,19 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Driving")
 	void OnExited(APawn* Driver);
 
+	/**
+	 * Nicking. The nearest parked car (a hatch, saloon or coupe instance in the level) within Radius cm of At, or none.
+	 * With OutAt it also says where that car is (its instance transform, heading along X).
+	 */
+	static bool FindParked(UWorld* World, const FVector& At, float Radius, FTransform* OutAt = nullptr);
+
+	/**
+	 * Swaps that parked car for a live one in the same paint, same spot, same heading, and returns it (null if
+	 * none is near). Every nicked car becomes the hatchback for now, whatever it was parked as. The caller
+	 * possesses it and calls OnEntered; idle live cars just sit on the handbrake.
+	 */
+	static AStrangeCar* NickNearest(UWorld* World, const FVector& At, float Radius = 400.f);
+
 	/** cm/s, + forwards. */
 	UFUNCTION(BlueprintPure, Category = "Driving")
 	float GetForwardSpeed() const;

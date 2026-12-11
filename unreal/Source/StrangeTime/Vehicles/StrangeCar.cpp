@@ -7,7 +7,12 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputCoreTypes.h"
 #include "UObject/ConstructorHelpers.h"
+#include "../StrangeTime.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/UObjectIterator.h"
 
 // The numbers below are car.gd's, turned into Chaos's terms (tools/cars/cargd_ref.py prints what
 // car.gd does in a straight line; the PR that tuned this has the two side by side).
@@ -46,6 +51,7 @@ AStrangeCar::AStrangeCar()
 	V->DownforceCoefficient = 0.5f;
 	// The mesh's own COM came out 17 cm behind the midpoint and 69 cm up (car.gd: hub height, 35 cm): it spun at
 	// full lock. A hatch is about 55/45 front-heavy and carries its weight low.
+	V->SetRequiresControllerForInputs(false);   // traffic and the bench drive it with nobody in it
 	V->bEnableCenterOfMassOverride = true;
 	V->CenterOfMassOverride = FVector(8.f, 0.f, 38.f);
 
@@ -121,6 +127,106 @@ void AStrangeCar::OnEntered_Implementation(APawn* Driver)
 
 void AStrangeCar::OnExited_Implementation(APawn* Driver)
 {
+	bNickable = true;       // left on the kerb, anyone can have it
+}
+
+namespace
+{
+	/** Which way the parked car's mesh faces, as degrees from its local X (build_area.py places it at yaw - face); -1 = not one we swap. */
+	float FaceOf(const UStaticMesh* M)
+	{
+		const FString N = M ? M->GetName() : FString();
+		if (N == TEXT("SM_Hatchback"))
+		{
+			return 0.f;
+		}
+		if (N == TEXT("generic_sedan_car") || N == TEXT("generic_sport_coupe_car"))
+		{
+			return 90.f;
+		}
+		return -1.f;    // vans: a body and four wheels in six components; not yet
+	}
+
+	struct FParkedCar
+	{
+		UInstancedStaticMeshComponent* Comp = nullptr;
+		int32 Index = INDEX_NONE;
+		FTransform At;
+		float Face = 0.f;
+		float Dist = TNumericLimits<float>::Max();
+	};
+
+	FParkedCar NearestParked(UWorld* World, const FVector& At, float Radius)
+	{
+		FParkedCar Best;
+		// ponytail: a scan of every instance, ~1000 of them: fine on a keypress, index it if it ever runs per frame.
+		for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
+		{
+			const float Face = FaceOf(It->GetStaticMesh());
+			if (Face < 0.f || It->GetWorld() != World)
+			{
+				continue;
+			}
+			for (int32 I = 0; I < It->GetInstanceCount(); ++I)
+			{
+				FTransform T;
+				if (It->GetInstanceTransform(I, T, true))
+				{
+					const float D = FVector::Dist2D(T.GetLocation(), At);
+					if (D < Radius && D < Best.Dist)
+					{
+						Best.Comp = *It;
+						Best.Index = I;
+						Best.At = T;
+						Best.Face = Face;
+						Best.Dist = D;
+					}
+				}
+			}
+		}
+		return Best;
+	}
+}
+
+bool AStrangeCar::FindParked(UWorld* World, const FVector& At, float Radius, FTransform* OutAt)
+{
+	const FParkedCar P = NearestParked(World, At, Radius);
+	if (OutAt && P.Comp)
+	{
+		*OutAt = FTransform(FRotator(0.f, P.At.Rotator().Yaw + P.Face, 0.f), P.At.GetLocation());
+	}
+	return P.Comp != nullptr;
+}
+
+AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Radius)
+{
+	const FParkedCar P = NearestParked(World, At, Radius);
+	if (!P.Comp)
+	{
+		return nullptr;
+	}
+	// The paint is whichever of the parked car's materials is a car paint (M_carpaint_0..7).
+	UMaterialInterface* Paint = nullptr;
+	for (int32 M = 0; M < P.Comp->GetNumMaterials() && !Paint; ++M)
+	{
+		UMaterialInterface* Mat = P.Comp->GetMaterial(M);
+		if (Mat && Mat->GetName().Contains(TEXT("carpaint")))
+		{
+			Paint = Mat;
+		}
+	}
+	const FRotator Heading(0.f, P.At.Rotator().Yaw + P.Face, 0.f);
+	const FVector Where = P.At.GetLocation() + FVector(0.f, 0.f, 15.f);    // it settles onto its springs
+	P.Comp->RemoveInstance(P.Index);                                      // first, so it doesn't spawn inside its own ghost
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AStrangeCar* Car = World->SpawnActor<AStrangeCar>(Where, Heading, Params);
+	UE_LOG(LogStrangeTime, Display, TEXT("Nick: %s instance %d of %s, paint %s"), *GetNameSafe(Car), P.Index, *GetNameSafe(P.Comp->GetStaticMesh()), *GetNameSafe(Paint));
+	if (Car && Paint)
+	{
+		Car->GetMesh()->SetMaterialByName(TEXT("M_Hatchback_BODY"), Paint);
+	}
+	return Car;
 }
 
 float AStrangeCar::GetForwardSpeed() const
