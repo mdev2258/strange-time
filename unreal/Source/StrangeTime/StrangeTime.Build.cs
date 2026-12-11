@@ -6,7 +6,7 @@ public class StrangeTime : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AIModule",
-			"Slate", "SlateCore", "UMG" });
+			"Slate", "SlateCore", "UMG", "ChaosVehicles" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore", "Json", "MeshDescription",
 			"StaticMeshDescription", "AssetRegistry" });
 

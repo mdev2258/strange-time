@@ -147,11 +147,11 @@ int32 UMinimap::NativePaint(const FPaintArgs& Args, const FGeometry& G, const FS
 
 	// The route, then where it's going: a diamond, or pinned to the rim in its direction.
 	PolyLine(Layer + 3, Route, false, RouteColour, 3.f);
-	auto Pin = [&](const FVector2f& W, float Margin) -> FVector2f
+	auto Pin = [&](const FVector2f& W, float Inset) -> FVector2f
 	{
 		FVector2f P = ToRadar(W);
 		const float Len = P.Size();
-		return Len > Inner - Margin ? P * ((Inner - Margin) / Len) : P;
+		return Len > Inner - Inset ? P * ((Inner - Inset) / Len) : P;
 	};
 	auto Diamond = [&](FVector2f At, float S, const FLinearColor& Col)
 	{

@@ -1,0 +1,260 @@
+#include "CarTest.h"
+
+#include "StrangeCar.h"
+#include "../StrangeTime.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+namespace
+{
+	constexpr float Mph = 44.704f;                  // cm/s
+	const FVector Runway(0.f, 0.f, 500000.f);       // where the test's runway starts: 5 km up, clear of any map
+}
+
+bool UCarTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("CarTest"))
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")));
+}
+
+bool UCarTestSubsystem::SpawnCar(UWorld* World)
+{
+	APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);
+	if (!PC)
+	{
+		return false;    // not yet: try next frame
+	}
+	bTest = FParse::Param(FCommandLine::Get(), TEXT("CarTest"));
+	TArray<FVector> Route;
+	float Speed = 1340.f;
+	FVector At = Runway + FVector(500.f, 0.f, 120.f);
+	FRotator Facing = FRotator::ZeroRotator;
+	if (bTest)
+	{
+		// 8 km of flat, 400 m wide (room for the skidpad at the end): enough to find the top speed and stop again.
+		AStaticMeshActor* Strip = World->SpawnActor<AStaticMeshActor>(Runway + FVector(400000.f, 0.f, -50.f), FRotator::ZeroRotator);
+		Strip->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);   // a static one won't take a mesh after BeginPlay
+		Strip->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Strip->SetActorScale3D(FVector(8000.f, 400.f, 1.f));
+	}
+	else
+	{
+		FString Arg;
+		FParse::Value(FCommandLine::Get(), TEXT("CarDrive="), Arg, false);
+		FParse::Value(FCommandLine::Get(), TEXT("CarSpeed="), Speed);
+		TArray<FString> Points;
+		Arg.ParseIntoArray(Points, TEXT(";"));
+		for (const FString& P : Points)
+		{
+			TArray<FString> Xyz;
+			if (P.ParseIntoArray(Xyz, TEXT(",")) == 3)
+			{
+				Route.Add(FVector(FCString::Atod(*Xyz[0]), FCString::Atod(*Xyz[1]), FCString::Atod(*Xyz[2])));
+			}
+		}
+		if (Route.Num() < 2)
+		{
+			UE_LOG(LogStrangeTime, Error, TEXT("CarTest: -CarDrive wants X,Y,Z;X,Y,Z;..., got '%s'"), *Arg);
+			Next(EPhase::Done);
+			return true;
+		}
+		At = Route[0] + FVector(0.f, 0.f, 80.f);
+		FHitResult Ground;
+		if (World->LineTraceSingleByChannel(Ground, Route[0] + FVector(0.f, 0.f, 5000.f), Route[0] - FVector(0.f, 0.f, 5000.f), ECC_Visibility))
+		{
+			At.Z = Ground.Location.Z + 80.f;    // the route's Z is only a guess at the road
+		}
+		Facing = (Route[1] - Route[0]).GetSafeNormal2D().Rotation();
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AStrangeCar* C = World->SpawnActor<AStrangeCar>(At, Facing, Params);
+	if (!C)
+	{
+		UE_LOG(LogStrangeTime, Error, TEXT("CarTest: couldn't spawn the car"));
+		Next(EPhase::Done);
+		return true;
+	}
+	if (FCString::Strifind(FCommandLine::Get(), TEXT("BenchView=")) == nullptr)
+	{
+		PC->Possess(C);      // with -BenchView the bench has the camera, so leave it be
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("CarNoAnim")))
+	{
+		C->GetMesh()->SetAnimInstanceClass(nullptr);    // the reference pose, to check the wheel animation against
+	}
+	if (!bTest)
+	{
+		C->DriveRoute(Route, Speed);
+	}
+	Car = C;
+	UE_LOG(LogStrangeTime, Display, TEXT("CarTest: %s at %s"), bTest ? TEXT("straight-line test") : TEXT("driving the route"), *At.ToCompactString());
+	return true;
+}
+
+void UCarTestSubsystem::Tick(float DeltaTime)
+{
+	T += DeltaTime;
+	PhaseT += DeltaTime;
+	if (Phase == EPhase::Spawn)
+	{
+		if (SpawnCar(GetWorld()) && Phase == EPhase::Spawn)
+		{
+			Next(bTest ? EPhase::Launch : EPhase::Done);
+		}
+		return;
+	}
+	AStrangeCar* C = Car.Get();
+	if (!C || Phase == EPhase::Done)
+	{
+		return;
+	}
+	const float V = C->GetForwardSpeed();
+	if (!bDumped && T > 3.0 && bTest)
+	{
+		bDumped = true;
+		UChaosWheeledVehicleMovementComponent* VM = CastChecked<UChaosWheeledVehicleMovementComponent>(C->GetVehicleMovement());
+		USkeletalMeshComponent* Mesh = C->GetMesh();
+		for (int32 I = 0; I < VM->WheelSetups.Num(); ++I)
+		{
+			const UChaosVehicleWheel* W = VM->Wheels.IsValidIndex(I) ? VM->Wheels[I].Get() : nullptr;
+			UE_LOG(LogStrangeTime, Display, TEXT("CarDump: wheel %d bone %s class %s steer %d maxSteer %.1f engine %d handbrake %d offset %s boneLocal %s cornering %.0f slipThr %.2f skidThr %.2f sideSlip %.2f"),
+				I, *VM->WheelSetups[I].BoneName.ToString(), *GetNameSafe(VM->WheelSetups[I].WheelClass),
+				W ? W->bAffectedBySteering : -1, W ? W->MaxSteerAngle : -1.f, W ? W->bAffectedByEngine : -1, W ? W->bAffectedByHandbrake : -1,
+				W ? *W->Offset.ToCompactString() : TEXT("?"), *Mesh->GetBoneLocation(VM->WheelSetups[I].BoneName, EBoneSpaces::ComponentSpace).ToCompactString(),
+				W ? W->CorneringStiffness : -1.f, W ? W->SlipThreshold : -1.f, W ? W->SkidThreshold : -1.f, W ? W->SideSlipModifier : -1.f);
+		}
+		const FVector Com = Mesh->GetCenterOfMass();
+		const FVector Inertia = Mesh->GetBodyInstance()->GetBodyInertiaTensor();
+		UE_LOG(LogStrangeTime, Display, TEXT("CarDump: COM world-minus-actor (local) %s, inertia tensor %s, mass %.0f, actor %s"),
+			*C->GetActorTransform().InverseTransformPosition(Com).ToCompactString(), *Inertia.ToCompactString(), Mesh->GetMass(), *C->GetActorLocation().ToCompactString());
+	}
+	if (FMath::FloorToInt((T - DeltaTime) / (Phase == EPhase::Corner ? 1.0 : 5.0)) != FMath::FloorToInt(T / (Phase == EPhase::Corner ? 1.0 : 5.0)))
+	{
+		USkeletalMeshComponent* Mesh = C->GetMesh();
+		FString Bodies;
+		for (const FBodyInstance* B : Mesh->Bodies)
+		{
+			Bodies += FString::Printf(TEXT(" %s(%s)"), *B->BodySetup->BoneName.ToString(), Mesh->IsSimulatingPhysics(B->BodySetup->BoneName) ? TEXT("sim") : TEXT("kin"));
+		}
+		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: phase %d, t %.0f s, %.1f mph, at %s; FL wheel bone %s; bodies%s"), int32(Phase), T, V / Mph,
+			*C->GetActorLocation().ToCompactString(), *Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).ToCompactString(), *Bodies);
+		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: attitude %s; ride Z FL %.1f RL %.1f (rest 27.1)"), *C->GetActorRotation().ToCompactString(), Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).Z, Mesh->GetBoneLocation(TEXT("Wheel_Rear_Left"), EBoneSpaces::ComponentSpace).Z);
+	}
+	// Keep it on the runway's centre line (Y = 0, heading +X).
+	const float Steer = FMath::Clamp(-C->GetActorLocation().Y / 400.f - C->GetActorRotation().Yaw / 15.f, -0.3f, 0.3f);
+	const double Settle = 1.0;    // let it land on its wheels first
+	switch (Phase)
+	{
+	case EPhase::Launch:
+		if (PhaseT < Settle)
+		{
+			C->SetInputs(0.f, 0.f, false);
+			T = 0.0;
+			break;
+		}
+		C->SetInputs(1.f, Steer, false);
+		if (ZeroTo60 == 0.f && V >= 60.f * Mph)
+		{
+			ZeroTo60 = T;
+		}
+		if (V > Best + 5.f)
+		{
+			Best = V;
+			BestT = T;
+		}
+		if (T - BestT > 4.0 || T > 90.0)      // no faster for 4 s: that's flat out
+		{
+			Top = Best;
+			Next(EPhase::Stop);
+		}
+		break;
+	case EPhase::Stop:
+		C->SetInputs(-1.f, Steer, false);
+		if (V < 50.f)
+		{
+			C->SpeedCap = 32.f * Mph;     // a touch over, so it gets to 30 and the brakes start there
+			Next(EPhase::ToThirty);
+		}
+		break;
+	case EPhase::ToThirty:
+		C->SetInputs(1.f, Steer, false);
+		if (V >= 30.f * Mph || PhaseT > 20.0)
+		{
+			Start = C->GetActorLocation();
+			UE_LOG(LogStrangeTime, Display, TEXT("CarTest: braking from %.1f mph"), V / Mph);
+			Next(EPhase::Brake);
+		}
+		break;
+	case EPhase::Brake:
+		C->SetInputs(-1.f, Steer, false);
+		if (V < 5.f)
+		{
+			StopDist = FVector::Dist2D(Start, C->GetActorLocation()) / 100.f;
+			C->SpeedCap = 30.f * Mph;     // Neil: 30 mph limiter, 60% of the engine
+			C->Power = 0.6f;
+			Next(EPhase::Neil);
+		}
+		break;
+	case EPhase::Neil:
+		C->SetInputs(1.f, Steer, false);
+		if (PhaseT > 15.0)
+		{
+			NeilSpeed = V;
+			C->SpeedCap = 45.f * Mph;     // the skidpad: up to 45, then full lock
+			C->Power = 1.f;
+			Next(EPhase::Corner);
+		}
+		break;
+	case EPhase::Corner:
+		if (PhaseT < 6.0)
+		{
+			C->SetInputs(1.f, Steer, false);
+			break;
+		}
+		{
+			float CornerThrottle = 1.f;     // -CarCornerThrottle=<x>: lift off in the corner, to tell power oversteer from a grip problem
+			FParse::Value(FCommandLine::Get(), TEXT("CarCornerThrottle="), CornerThrottle);
+			C->SetInputs(CornerThrottle, 1.f, false);
+			const float Lateral = FMath::Abs(C->GetMesh()->GetPhysicsAngularVelocityInRadians().Z * C->GetVelocity().Size2D()) / 980.f;
+			PeakG = FMath::Max(PeakG, Lateral);
+			if (PhaseT > 9.0)
+			{
+				SteadyG += Lateral * DeltaTime / 2.0f;     // the mean over the last 2 s
+			}
+		}
+		if (PhaseT > 11.0)
+		{
+			Next(EPhase::Done);
+			C->SetInputs(-1.f, 0.f, false);
+			Report();
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void UCarTestSubsystem::Report() const
+{
+	const FString Json = FString::Printf(
+		TEXT("{\n  \"zero_to_60mph_s\": %.2f,\n  \"top_speed_mph\": %.1f,\n  \"stop_from_30mph_m\": %.2f,\n  \"neil_settled_mph\": %.1f,\n")
+		TEXT("  \"full_lock_peak_g\": %.2f,\n  \"full_lock_steady_g\": %.2f\n}\n"),
+		ZeroTo60, Top / Mph, StopDist, NeilSpeed / Mph, PeakG, SteadyG);
+	UE_LOG(LogStrangeTime, Display, TEXT("CarTest: %s"), *Json.Replace(TEXT("\n"), TEXT(" ")));
+	FString OutDir;
+	if (FParse::Value(FCommandLine::Get(), TEXT("BenchOut="), OutDir) && !OutDir.IsEmpty())
+	{
+		FFileHelper::SaveStringToFile(Json, *(OutDir / TEXT("car_test.json")));
+	}
+}

@@ -13,6 +13,8 @@ StrangeTime.uproject
 Config/                    # engine and game settings (Lumen, virtual shadows, TSR, DX12)
 Source/StrangeTime/        # the C++ module
   BenchSubsystem.*         # -BenchSeconds=N: record frame/GPU times, screenshot, quit
+  Vehicles/StrangeCar.*    # AStrangeCar: the drivable car (Chaos), tuned against car.gd
+  Vehicles/CarTest.*       # -CarTest / -CarDrive: put a car in the game and measure or bench it
   Weather.*                # AWeather: wet streets and falling rain, live (st.Wetness, st.Rain 0..1)
   World/SkyCycle.*         # day/night and the weather, live: the December sun, st.Hour, st.Weather
 Python/                    # editor scripts (run inside Unreal)
@@ -116,6 +118,34 @@ Kane stands beside Neil and **Tab** switches (`Player/SwitchManager`): `?mode=bu
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
 `Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),
 with the Street View link for the same spot and heading in `Bench\gate\spots.txt`.
+
+## The car
+
+`AStrangeCar` is a Chaos wheeled vehicle on the Vehicle Variety Pack's hatchback (`SK_Hatchback`,
+the same car as the parked "hatch"), tuned against the Godot game's `scripts/car.gd`. Its wheel
+bones are posed in C++ (`UStrangeCarAnim`), because the pack's own Blueprints are UE4 PhysX ones that
+no longer load. The straight-line test needs no GPU, so it doesn't need the lock:
+
+```powershell
+& "<UE>\Engine\Binaries\Win64\UnrealEditor.exe" "<repo>\unreal\StrangeTime.uproject" /Game/Maps/WalmerRoad -game -nullrhi `
+  -BenchSeconds=120 -BenchOut="<dir>" -CarTest       # writes <dir>\car_test.json
+python ..\tools\cars\cargd_ref.py                    # what car.gd does, for comparison
+```
+
+That's 0-60 mph, top speed, the stop from 30, Neil's limiter (30 mph cap, 60% power) and the
+lateral g at full lock, on a runway it lays 5 km up. To bench driving down a street:
+
+```powershell
+$p = python Scripts\street_path.py "Walmer Road" --z 30
+.\Scripts\bench.ps1 -Map /Game/Maps/WalmerRoad -Seconds 18 -Warmup 8 -Extra "-CarDrive=`"$p`" -CarSpeed=900"
+```
+
+Known issue: full lock at 45 mph spins the car (it snaps round to 140 degrees in a second). Rear grip bias,
+a speed-sensitive steering lock and lifting the throttle (`-CarCornerThrottle=0`) didn't cure it, so it's
+unresolved: car.gd's tyre slides past about 7 degrees of slip and understeers, and Chaos's keeps gripping.
+Straight-line numbers, braking and ordinary cornering match car.gd.
+
+The mesh's own centre of mass came out 17 cm behind the midpoint and 69 cm up (car.gd has it at hub height), which made full lock at 45 mph spin the car; `CenterOfMassOverride` puts it 8 cm ahead of the midpoint and 38 cm up and it now holds a steady 1.1 g corner like car.gd's. If you change the COM, the per-axle spring rates in `StrangeCar.cpp` need re-measuring (`-CarTest` logs the ride height of each axle against the model's 27.1 cm).
 
 ## Map data
 
