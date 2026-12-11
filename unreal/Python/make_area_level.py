@@ -25,6 +25,15 @@ PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 MESH_JSON = os.path.join(PROJECT, "Saved", "Area", f"{AREA}.mesh.json")
 KIT = "/Game/Area/Kit"
 KIT_JSON = os.path.join(PROJECT, "Saved", "Area", "kit.mesh.json")
+with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as _f:
+    AREA_DATA = json.load(_f)
+# A box area (export_area.py's "box_cm") is a World Partition level, built a streaming cell at a
+# time (build_area.py's split_grid), with its own kit and sign atlas so the other levels' stay put.
+BOX = "box_cm" in AREA_DATA
+if BOX:
+    KIT = f"{MESHES}_kit"
+    KIT_JSON = os.path.join(PROJECT, "Saved", "Area", f"{AREA}.kit.mesh.json")
+SIGNS = f"signs_{AREA}" if BOX else "signs"
 SUN_ELEVATION = 16.0           # degrees, Portsmouth at noon in late December
 
 # Flat stand-ins until the Megascans materials go in: linear base colour, roughness.
@@ -191,8 +200,9 @@ def flag_instance_meshes():
     """The instances that name a mesh of their own (Megascans kerbs, Fab cars): Nanite on, and
     their materials flagged."""
     with open(MESH_JSON) as f:
-        paths = {i["part"].split("__")[0] if "=" in i["part"] else i["part"]
-                 for i in json.load(f)["instances"] if i["part"].startswith("/")}
+        data = json.load(f)
+    paths = {p.split("__")[0] if "=" in p else p
+             for p in data.get("parts") or [i["part"] for i in data["instances"]] if p.startswith("/")}
     for p in paths:
         mesh = unreal.load_asset(p)
         if mesh is None:
@@ -521,24 +531,24 @@ def make_glow_material():
 
 
 def make_signs_material():
-    """M_signs: the sign atlas build_area.py draws from the road data (Saved/Area/signs.png),
-    imported afresh each time as T_signs."""
+    """M_<SIGNS>: the sign atlas build_area.py draws from the road data (Saved/Area/<SIGNS>.png),
+    imported afresh each time as T_<SIGNS>."""
     task = unreal.AssetImportTask()
-    task.set_editor_property("filename", os.path.join(PROJECT, "Saved", "Area", "signs.png"))
+    task.set_editor_property("filename", os.path.join(PROJECT, "Saved", "Area", f"{SIGNS}.png"))
     task.set_editor_property("destination_path", f"{MATERIALS}/Textures")
-    task.set_editor_property("destination_name", "T_signs")
+    task.set_editor_property("destination_name", f"T_{SIGNS}")
     task.set_editor_property("replace_existing", True)
     task.set_editor_property("automated", True)
     task.set_editor_property("save", True)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    tex = unreal.load_asset(f"{MATERIALS}/Textures/T_signs")
-    path = f"{MATERIALS}/M_signs"
+    tex = unreal.load_asset(f"{MATERIALS}/Textures/T_{SIGNS}")
+    path = f"{MATERIALS}/M_{SIGNS}"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         mat = unreal.load_asset(path)
         mel.delete_all_material_expressions(mat)
     else:
-        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_signs", MATERIALS, unreal.Material,
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(f"M_{SIGNS}", MATERIALS, unreal.Material,
                                                                       unreal.MaterialFactoryNew())
     s = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -400, 0)
     s.set_editor_property("texture", tex)
@@ -1010,14 +1020,17 @@ def make_night_glass():
     return mat
 
 
-def light_windows(kit):
+def light_windows(kits):
     """Windows get M_Window (what's behind them: curtains, nets, blinds); door glass stays plain
     by day and gets M_glass_night's lit rooms at night."""
     door_glass = make_night_glass() if NIGHT else None
-    window = instance("MI_window_night" if NIGHT else "MI_window", make_window_material(),
-                      {"Night": 1.0 if NIGHT else 0.0})
+    if BOX:     # the Walmer Road build's (see main)
+        window = unreal.load_asset(f"{MATERIALS}/MI_window")
+    else:
+        window = instance("MI_window_night" if NIGHT else "MI_window", make_window_material(),
+                          {"Night": 1.0 if NIGHT else 0.0})
     n = 0
-    for comp in kit.get_components_by_class(unreal.InstancedStaticMeshComponent):
+    for comp in [c for kit in kits for c in kit.get_components_by_class(unreal.InstancedStaticMeshComponent)]:
         mesh = comp.get_editor_property("static_mesh")
         if not mesh or not mesh.get_name().startswith("Kit_pk_") or \
                 "glass" not in [str(s) for s in comp.get_material_slot_names()]:
@@ -1140,6 +1153,14 @@ def light_lamps(meshes, actors):
     log(f"{len(lamps)} lamps lit")
 
 
+def always(actor):
+    """In a World Partition level: keep actor loaded wherever the player is (sky, sun, weather,
+    the starts), not streamed with its cell."""
+    if BOX:
+        actor.set_editor_property("is_spatially_loaded", False)
+    return actor
+
+
 def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
     """Spawn an actor at loc (cm) with rot (pitch, yaw, roll in degrees)."""
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -1156,23 +1177,49 @@ def main():
     with open(MESH_JSON) as f:
         view = json.load(f)["view"]
 
-    make_materials()
-    make_surfaces()
-    make_flat_surfaces()
-    with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
-        ground = json.load(f)["pave_h_cm"]
-    make_scans(ground)
-    make_garage_doors(ground)
-    make_signs_material()
-    make_puddle_material()
-    wet = make_wet()
-    sky_mat = (None if NIGHT else make_hdri_sky()) or make_sky_material()
-    flag_instance_meshes()
+    ground = AREA_DATA["pave_h_cm"]
+    if BOX and unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_window"):
+        # The shared materials are the Walmer Road build's (it runs with the Unreal lock): a box
+        # area only loads them, so it can build headless (-nullrhi) without the lock. Its own
+        # sign atlas is its own.
+        make_signs_material()
+        wet = {p.split(".")[0].split("/")[-1][3:-4]: unreal.load_asset(p)
+               for p in unreal.EditorAssetLibrary.list_assets(MATERIALS, recursive=False)
+               if p.split(".")[0].split("/")[-1].startswith("MI_") and p.split(".")[0].endswith("_wet")}
+        sky_mat = unreal.load_asset(f"{MATERIALS}/MI_HdriSky") \
+            if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_HdriSky") else unreal.load_asset(f"{MATERIALS}/M_OvercastSky")
+    else:
+        make_materials()
+        make_surfaces()
+        make_flat_surfaces()
+        make_scans(ground)
+        make_garage_doors(ground)
+        make_signs_material()
+        make_puddle_material()
+        wet = make_wet()
+        sky_mat = (None if NIGHT else make_hdri_sky()) or make_sky_material()
+        flag_instance_meshes()
 
-    # The level: emptied if it's there (deleting a map in use fails), else made.
+    if BOX and (NIGHT or RAIN):
+        unreal.log_error("make_area_level: a box area has only the day level (the World agent's day/night is live)")
+        return
+
+    # The level: emptied if it's there (deleting a map in use fails), else made. A World Partition
+    # level is deleted and made afresh instead: its actors are in packages of their own, which
+    # only load with their cells, so they can't all be emptied from here.
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    if unreal.EditorAssetLibrary.does_asset_exist(MAP):
+    if BOX:
+        for p in (f"/Game/__ExternalActors__{MAP[5:]}", f"/Game/__ExternalObjects__{MAP[5:]}"):
+            if unreal.EditorAssetLibrary.does_directory_exist(p):
+                unreal.EditorAssetLibrary.delete_directory(p)
+        for p in (MAP, f"{MAP}_HLODLayer_Instanced", f"{MAP}_HLODLayer_Merged"):
+            if unreal.EditorAssetLibrary.does_asset_exist(p):
+                unreal.EditorAssetLibrary.delete_asset(p)
+        if not levels.new_level(MAP, True):
+            unreal.log_error(f"make_area_level: couldn't create {MAP}")
+            return
+    elif unreal.EditorAssetLibrary.does_asset_exist(MAP):
         if not levels.load_level(MAP):
             unreal.log_error(f"make_area_level: couldn't open {MAP}")
             return
@@ -1182,7 +1229,9 @@ def main():
         return
 
     # The meshes: always rebuilt, so they match the data (the night level reuses the day's).
-    if NIGHT:
+    if BOX:
+        meshes = []         # built a streaming cell at a time, below
+    elif NIGHT:
         meshes = [unreal.load_asset(p) for p in unreal.EditorAssetLibrary.list_assets(MESHES, recursive=False)]
     else:
         if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
@@ -1190,7 +1239,7 @@ def main():
         meshes = unreal.AreaMeshLibrary.build_area_meshes(MESH_JSON, MESHES, MATERIALS)
         for m in meshes:
             unreal.EditorAssetLibrary.save_loaded_asset(m)
-    if not meshes:
+    if not meshes and not BOX:
         unreal.log_error("make_area_level: no meshes built")
         return
     log(f"{len(meshes)} meshes in {MESHES}")
@@ -1203,12 +1252,12 @@ def main():
 
     # Overcast: the sky dome lights the scene through the sky light; the sun only adds a little
     # soft modelling. No SkyAtmosphere or volumetric clouds (the clouds cost 1.4 ms on the 2060).
-    sun = spawn(unreal.DirectionalLight, (0, 0, 5000), (-SUN_ELEVATION, -90.0, 0.0), "Sun")
+    sun = always(spawn(unreal.DirectionalLight, (0, 0, 5000), (-SUN_ELEVATION, -90.0, 0.0), "Sun"))
     sun_c = sun.get_component_by_class(unreal.DirectionalLightComponent)
     sun_c.set_mobility(unreal.ComponentMobility.MOVABLE)
     sun_c.set_editor_property("intensity", SUN_LUX)
     sun_c.set_editor_property("light_source_angle", SUN_ANGLE)
-    dome = spawn(unreal.StaticMeshActor, label="SkyDome")
+    dome = always(spawn(unreal.StaticMeshActor, label="SkyDome"))
     dome_c = dome.static_mesh_component
     dome_c.set_static_mesh(unreal.load_asset("/Engine/EngineSky/SM_SkySphere"))
     dome_c.set_material(0, sky_mat)
@@ -1216,11 +1265,11 @@ def main():
     r = dome_c.static_mesh.get_bounds().sphere_radius
     k = 300000.0 / r     # 3 km
     dome.set_actor_scale3d(unreal.Vector(k, k, k))
-    sky = spawn(unreal.SkyLight, (0, 0, 2000), label="SkyLight")
+    sky = always(spawn(unreal.SkyLight, (0, 0, 2000), label="SkyLight"))
     sky_c = sky.get_component_by_class(unreal.SkyLightComponent)
     sky_c.set_mobility(unreal.ComponentMobility.MOVABLE)
     sky_c.set_editor_property("real_time_capture", True)
-    fog = spawn(unreal.ExponentialHeightFog, label="Fog")
+    fog = always(spawn(unreal.ExponentialHeightFog, label="Fog"))
     fog_c = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
     fog_c.set_editor_property("fog_inscattering_luminance", unreal.LinearColor(*(c * SKY_BRIGHTNESS * 0.3 for c in SKY_HORIZON), 1.0))
     fog_c.set_editor_property("fog_density", 0.06 if RAIN else 0.03)
@@ -1233,16 +1282,41 @@ def main():
         light_lamps(meshes, cells)
     if RAIN:
         wet_level(cells, wet)
-    kit = spawn(unreal.StaticMeshActor, label="Kit")
-    log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
-    light_windows(kit)
-    weather = spawn(unreal.Weather, label="Weather")
+    if BOX:
+        # A streaming cell at a time: its mesh cells (each inside it), and a Kit actor holding the
+        # instances standing in it, so World Partition streams the lot together.
+        with open(MESH_JSON) as f:
+            grids = json.load(f)["grids"]
+        if unreal.EditorAssetLibrary.does_directory_exist(MESHES):
+            unreal.EditorAssetLibrary.delete_directory(MESHES)
+        kits, n = [], 0
+        for g in grids:
+            path = os.path.join(os.path.dirname(MESH_JSON), g)
+            for m in unreal.AreaMeshLibrary.build_area_meshes(path, MESHES, MATERIALS):
+                unreal.EditorAssetLibrary.save_loaded_asset(m)
+                actor = spawn(unreal.StaticMeshActor, label=m.get_name())
+                actor.static_mesh_component.set_static_mesh(m)
+                meshes.append(m)
+            kit = spawn(unreal.StaticMeshActor, label=f"Kit_{os.path.splitext(os.path.basename(g))[0][5:]}")
+            n += unreal.AreaMeshLibrary.add_kit_instances(kit, path, KIT)
+            kits.append(kit)
+        log(f"{len(meshes)} meshes in {MESHES}, {n} kit parts in {len(kits)} streaming cells")
+    else:
+        kit = spawn(unreal.StaticMeshActor, label="Kit")
+        log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
+        kits = [kit]
+    light_windows(kits)
+    weather = always(spawn(unreal.Weather, label="Weather"))
     weather.set_editor_property("wet", list(wet.values()))
     weather.set_editor_property("wetness", 1.0 if RAIN else 0.0)
     weather.set_editor_property("rain_material", make_rain_material())
     weather.set_editor_property("rain", 1.0 if RAIN else 0.0)
 
-    spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView")
+    always(spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView"))
+    # The story's starts (export_area.py's STARTS), found by their tag: Neil_Start, Napier_2B.
+    for st in AREA_DATA.get("starts", []):
+        start = always(spawn(unreal.PlayerStart, tuple(st["pos"]), (0.0, st["yaw"], 0.0), st["name"]))
+        start.set_editor_property("player_start_tag", st["name"])
 
     if levels.save_current_level():
         log(f"saved {MAP}")

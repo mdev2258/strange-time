@@ -245,7 +245,14 @@ Port the moment-to-moment game, using the Godot scripts as the spec.
 - [ ] Melee; heat 0 to 3 belonging to the body; bobbies on foot; arrests (`wanted_manager.gd`, `police.gd`).
 - [ ] Day/night with the real December sun, the weather states, lamps on at dusk, windows lit at teatime (`sky_cycle.gd`).
 - [ ] Minimap, big map, GPS along the road graph.
-- [ ] PCG + World Partition over Southsea and Fratton, the Acts 1–2 area.
+- [x] PCG + World Partition over Southsea and Fratton, the Acts 1–2 area.
+  Built as a World Partition level without PCG graphs (Python and C++ build the geometry):
+  `/Game/Maps/FrattonSouthsea`, 1.43 × 1.84 km, 6,101 buildings, 848 mesh cells of 64 m in 245
+  streaming cells of 128 m (`unreal/Scripts/make_area.ps1 fratton_southsea`; Python 6.5 min, editor
+  5.8 min). Starts `Neil_Start` (Walmer Road flat 2B) and `Napier_2B` are always loaded. Benched
+  1080p on the 2060: standing 7.6 ms GPU, driving Winter Road 9.7 ms (99.9 % of frames at 60),
+  walking Fratton Road 8.7 ms; VRAM 2.9 of 5.2 GB (`unreal/Perf/m3-fratton-*.json`).
+  Still to do: seafront strip, HLOD, lamp lights and the day/night hookup.
 
 **Done when:** you can walk out of Flat 2B, nick a car, get chased, switch, and black out,
 all in Unreal, at 60 fps.

@@ -7,6 +7,10 @@ unreal/Saved/Area/<area>.mesh.json, which the editor script Python/make_area_lev
 to the C++ mesh builder (UAreaMeshLibrary). It's generated, so it isn't in git: delete it
 and this script makes it again, byte for byte.
 
+A box area (export_area.py's "box_cm", streamed with World Partition) is written in pieces
+instead, one per GRID streaming cell: unreal/Saved/Area/<area>/Grid_<x>_<y>.json, each with
+its mesh cells and the instances standing in it, and <area>.mesh.json lists them.
+
 Everything stays in Unreal's units and axes: centimetres, X east, Y south, Z up.
 
 The output is one mesh per CELL x CELL square, each a list of sections by material:
@@ -34,7 +38,8 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, os.path.join(ROOT, "tools", "pompey"))
 from kit_place import UNIT  # noqa: E402  a house's width (m) by style, as in the Godot map
 
-CELL = 5000.0            # cm: a mesh (and later a World Partition cell) per 50 m square
+CELL = 5000.0            # cm: a mesh per 50 m square (a box area sets its own: "cell_cm")
+GRID = 12800.0           # cm: World Partition's streaming cell, for box areas (a whole number of CELLs)
 PAVE_W = 200.0           # pavement width either side of a road
 SINK = 30.0              # walls go this far below the ground, so slopes never show a gap
 EAVE_OVERHANG = 20.0
@@ -148,8 +153,10 @@ KERB_L, KERB_HALF, KERB_TOP = 104.0, 8.7, 10.2
 SLAB_PATTERNS = 3        # M_Ground's: 600 x 600 stack bond, 450 x 450, 600 x 450 half-bond
 
 
-def along_roads(area, geom, pavement):
-    """geom cut into pieces, each with the uv function of its road segment: [(polygon, uv)]."""
+def along_roads(area, geom, pavement, tiled=False):
+    """geom cut into pieces, each with the uv function of its road segment: [(polygon, uv)].
+    tiled (for big areas): a CELL square at a time, each claimed only by the segments near it;
+    the same ground, but cut differently, so the small areas keep their bytes."""
     segs = []
     for i, rd in enumerate(sorted(area["roads"], key=lambda rd: -rd["width_cm"])):
         if pavement and rd["type"] == "service":
@@ -172,18 +179,33 @@ def along_roads(area, geom, pavement):
         return lambda x, y: ((s0 + (x - a[0]) * u[0] + (y - a[1]) * u[1]) / 100,
                              ((x - a[0]) * u[1] - (y - a[1]) * u[0]) / 100)
 
-    out, taken = [], Polygon()
-    for sg in segs:
-        a, b, L, s0, half, k = sg
-        rect = LineString([a, b]).buffer(half + (PAVE_W + 100.0 if pavement else 50.0), cap_style="flat")
-        piece = geom.intersection(rect).difference(taken)
-        taken = taken.union(rect)
-        out += [(p, frame(*sg)) for p in polys(piece) if isinstance(p, Polygon)]
+    rects = [LineString([sg[0], sg[1]]).buffer(sg[4] + (PAVE_W + 100.0 if pavement else 50.0), cap_style="flat")
+             for sg in segs]
     lines = [LineString([sg[0], sg[1]]) for sg in segs]
-    for p in polys(geom.difference(taken)):
-        if isinstance(p, Polygon) and segs:
-            c = p.centroid
-            out.append((p, frame(*segs[min(range(len(segs)), key=lambda j: lines[j].distance(c))])))
+
+    def claim(g, near):
+        out, taken = [], Polygon()
+        for j in near:
+            piece = g.intersection(rects[j]).difference(taken)
+            taken = taken.union(rects[j])
+            out += [(p, frame(*segs[j])) for p in polys(piece) if isinstance(p, Polygon)]
+        for p in polys(g.difference(taken)):
+            if isinstance(p, Polygon) and near:
+                c = p.centroid
+                out.append((p, frame(*segs[min(near, key=lambda j: lines[j].distance(c))])))
+        return out
+
+    if not tiled:
+        return claim(geom, range(len(segs)))
+    tree = shapely.STRtree(rects)
+    out = []
+    x0, y0, x1, y1 = geom.bounds
+    for cx in range(math.floor(x0 / CELL), math.floor(x1 / CELL) + 1):
+        for cy in range(math.floor(y0 / CELL), math.floor(y1 / CELL) + 1):
+            tile = geom.intersection(shapely.box(cx * CELL, cy * CELL, (cx + 1) * CELL, (cy + 1) * CELL))
+            if not tile.is_empty:
+                near = sorted(int(j) for j in tree.query(tile))
+                out += claim(tile, near or sorted(int(j) for j in tree.query_nearest(tile)))
     return out
 
 
@@ -191,7 +213,14 @@ def build_ground(m, area, buildings_geom, instances):
     """Roads at z = 0; everything else at pavement height, with kerbs between."""
     pave_h = area["pave_h_cm"]
     r = area["radius_m"] * 100.0
-    bound = Point(0, 0).buffer(r + 3000.0, 32)
+    if "box_cm" in area:
+        x0, x1, y0, y1 = area["box_cm"]
+        bound = shapely.box(x0 - 3000.0, y0 - 3000.0, x1 + 3000.0, y1 + 3000.0)
+        edge = lambda p, b=area["box_cm"]: not (b[0] - 2900.0 < p.x < b[1] + 2900.0 and   # noqa: E731
+                                                b[2] - 2900.0 < p.y < b[3] + 2900.0)
+    else:
+        bound = Point(0, 0).buffer(r + 3000.0, 32)
+        edge = lambda p: p.distance(Point(0, 0)) > r + 2900.0      # noqa: E731
 
     road_parts, pave_parts = [], []
     for rd in area["roads"]:
@@ -206,7 +235,8 @@ def build_ground(m, area, buildings_geom, instances):
     rest = bound.difference(road).difference(pave).difference(buildings_geom)
 
     for geom, mat, z in ((road, "road", 0.0), (pave, "pavement", pave_h), (rest, "yard", pave_h)):
-        for p, uv in (along_roads(area, geom, mat == "pavement") if mat != "yard" else [(g, None) for g in polys(geom)]):
+        for p, uv in (along_roads(area, geom, mat == "pavement", "box_cm" in area) if mat != "yard"
+                      else [(g, None) for g in polys(geom)]):
             # Cut into cells, so each mesh stays local.
             x0, y0, x1, y1 = p.bounds
             for cx in range(math.floor(x0 / CELL), math.floor(x1 / CELL) + 1):
@@ -220,7 +250,7 @@ def build_ground(m, area, buildings_geom, instances):
     # and Mesh.wall faces right, so walk each edge backwards).
     for p in polys(road):
         for a, b in ccw_edges(p):
-            if Point(a).distance(Point(0, 0)) > r + 2900.0:
+            if edge(Point(a)):
                 continue      # the cut edge of the area, not a kerb
             mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             m.wall(cell_of(*mid), "kerb", b, a, -5.0, pave_h)      # fills the gaps on curves
@@ -236,7 +266,7 @@ def build_ground(m, area, buildings_geom, instances):
                 xy = (a[0] + u[0] * s + side[0] * o, a[1] + u[1] * s + side[1] * o)
                 put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + 1.0 - KERB_TOP,
                        yaw, L / k / KERB_L)
-    road_markings(m, area, road, r)
+    road_markings(m, area, road, edge)
 
 
 # Road markings and ironwork (UK sizes): double yellows 10 m round each junction, following the
@@ -286,7 +316,7 @@ def junctions(area):
     return lines, found, mouths
 
 
-def road_markings(m, area, road, r):
+def road_markings(m, area, road, edge):
     lines, junctions_, mouths = junctions(area)
     if not junctions_:
         return
@@ -295,7 +325,7 @@ def road_markings(m, area, road, r):
     for p in polys(road):
         run, count = 0.0, 0
         for a, b in ccw_edges(p):
-            if Point(a).distance(Point(0, 0)) > r + 2900.0:
+            if edge(Point(a)):
                 continue
             L = math.dist(a, b)
             if L < 1.0:
@@ -850,11 +880,11 @@ def build_house(m, b, chimneys, pave_h, instances):
 
 
 def view_point(area):
-    """Where the bench camera stands: on the pavement halfway along Walmer Road, at eye height,
-    looking along it (the Street View spot for M2's side-by-side)."""
+    """Where the bench camera stands: on the pavement halfway along Walmer Road (or the area's
+    "view_road"), at eye height, looking along it (the Street View spot for M2's side-by-side)."""
     best = None
     for rd in area["roads"]:
-        if rd["name"] == "Walmer Road":
+        if rd["name"] == (area.get("view_road") or "Walmer Road"):
             line = LineString(rd["points"])
             if best is None or line.length > best[0].length:
                 best = (line, rd["width_cm"])
@@ -1084,17 +1114,18 @@ def street_furniture(m, area, houses):
 # where you may turn in, or a pair of no-entry signs where you may not; and Portsmouth's 20 mph
 # repeaters, back to back on about half the lamp columns of the 20 mph streets (OSM's maxspeed;
 # residential streets without one count as 20). OSM has no parking zones here, so no zone signs.
+SIGNS = "signs"            # the atlas and its material; a box area has its own (main)
 SIGNS_PNG = os.path.join(ROOT, "unreal", "Saved", "Area", "signs.png")
 PLATE_PX, PLATE_H, ROUNDEL_R = 112, 25.0, 15.0
 NO_ENTRY_R, ONE_WAY = 30.0, (60.0, 30.0)            # cm: radius; width, height
 SIGN_Z = 210.0                                      # bottom of a post-mounted sign over the pavement
 
 
-def sign_atlas(names):
+def sign_atlas(names, size=2048):
     """Draw the atlas; return the UV rect (u0, v0, u1, v1) of each symbol ("20", "no_entry",
-    "one_way", its arrow pointing right) and of each name's plate."""
+    "one_way", its arrow pointing right) and of each name's plate. Twice the size if they don't fit."""
     from PIL import Image, ImageDraw, ImageFont
-    size, pad = 2048, 8
+    pad = 8
     img = Image.new("RGB", (size, size), (255, 255, 255))
     d = ImageDraw.Draw(img)
     red, blue = (200, 16, 30), (0, 48, 135)
@@ -1119,7 +1150,9 @@ def sign_atlas(names):
         d.text((x + w / 2, y + PLATE_PX / 2), n.upper(), font=font, fill=(0, 0, 0), anchor="mm")
         rects[n] = (x, y, x + w, y + PLATE_PX)
         x += w + 2 * pad
-    assert y + PLATE_PX <= size, "sign atlas full"
+    if y + PLATE_PX > size:
+        assert size < 8192, "sign atlas full"
+        return sign_atlas(names, size * 2)
     os.makedirs(os.path.dirname(SIGNS_PNG), exist_ok=True)
     img.save(SIGNS_PNG)
     return {k: (a / size, b / size, c / size, e / size) for k, (a, b, c, e) in rects.items()}
@@ -1131,7 +1164,7 @@ def street_signs(m, area, houses):
     lines, _, mouths = junctions(area)
     uv = sign_atlas({mo[1]["name"] for mo in mouths if mo[1]["name"]})
 
-    def face(cell, c, f, half_w, z0, z1, r, mat="signs"):
+    def face(cell, c, f, half_w, z0, z1, r, mat=SIGNS):
         """A textured quad centred on c (2D), facing f, half_w wide, showing atlas rect r."""
         w = (-f[1], f[0])                                  # the viewer's left, looking at it (Y is south)
         a = (c[0] + w[0] * half_w, c[1] + w[1] * half_w)  # (Unreal faces are clockwise from the front)
@@ -1139,7 +1172,7 @@ def street_signs(m, area, houses):
         m.quad(cell, mat, (a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1),
                (f[0], f[1], 0.0), [(r[0], r[3]), (r[2], r[3]), (r[2], r[1]), (r[0], r[1])])
 
-    def disc(cell, c, z, f, r, rad=ROUNDEL_R, mat="signs"):
+    def disc(cell, c, z, f, r, rad=ROUNDEL_R, mat=SIGNS):
         """A roundel, a 16-gon, centred on c (2D) at height z, facing f."""
         w = (-f[1], f[0])
         cu, cv, hu, hv = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2, (r[2] - r[0]) / 2, (r[3] - r[1]) / 2
@@ -1250,23 +1283,55 @@ def build(area):
             "view": view_point(area)}
 
 
+def split_grid(out, folder):
+    """Write out's cells and instances in pieces, one per GRID square (folder/Grid_<x>_<y>.json),
+    and return the index: out without them, plus "grids" (the pieces' paths) and "parts" (every
+    instance's part, for the editor to get ready)."""
+    k = round(GRID / CELL)
+    pieces = defaultdict(lambda: {"cells": [], "instances": []})
+    for c in out["cells"]:
+        cx, cy = (int(v) for v in c["name"].split("_")[1:])
+        pieces[(cx // k, cy // k)]["cells"].append(c)
+    for i in out["instances"]:
+        pieces[(math.floor(i["t"][0] / GRID), math.floor(i["t"][1] / GRID))]["instances"].append(i)
+    os.makedirs(folder, exist_ok=True)
+    for f in os.listdir(folder):
+        os.remove(os.path.join(folder, f))
+    grids = []
+    for (gx, gy), piece in sorted(pieces.items()):
+        p = os.path.join(folder, f"Grid_{gx}_{gy}.json")
+        with open(p, "w") as f:
+            f.write(json.dumps(piece, separators=(",", ":")))
+        grids.append(os.path.relpath(p, os.path.dirname(folder)).replace(os.sep, "/"))
+    print(f"{folder}: {len(grids)} streaming cells of {GRID / 100:.0f} m")
+    return {**{key: v for key, v in out.items() if key not in ("cells", "instances")},
+            "grid_cm": GRID, "grids": grids, "parts": sorted({i["part"] for i in out["instances"]})}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--area", default="walmer_road")
     a = ap.parse_args()
     with open(os.path.join(ROOT, "unreal", "Data", f"{a.area}.json")) as f:
         area = json.load(f)
+    global CELL, SIGNS, SIGNS_PNG
+    CELL = area.get("cell_cm", CELL)
+    if "box_cm" in area:
+        SIGNS = f"signs_{a.area}"
+        SIGNS_PNG = os.path.join(ROOT, "unreal", "Saved", "Area", f"{SIGNS}.png")
     out = build(area)
     path = os.path.join(ROOT, "unreal", "Saved", "Area", f"{a.area}.mesh.json")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(out, f, separators=(",", ":"))
     tris = sum(len(s["idx"]) // 3 for c in out["cells"] for s in c["sections"])
-    print(f"{path}: {len(out['cells'])} cells, {tris} triangles, {len(out['instances'])} kit parts "
-          f"({os.path.getsize(path) // 1024} KB)")
-    kit_path = os.path.join(ROOT, "unreal", "Saved", "Area", "kit.mesh.json")
+    print(f"{path}: {len(out['cells'])} cells, {tris} triangles, {len(out['instances'])} kit parts")
+    if "box_cm" in area:
+        out = split_grid(out, os.path.join(os.path.dirname(path), a.area))
+    with open(path, "w") as f:
+        f.write(json.dumps(out, separators=(",", ":")))       # not json.dump: that's the slow, pure-Python encoder
+    # A box area has its own kit (make_area_level.py rebuilds it), so building it leaves the others' alone.
+    kit_path = os.path.join(ROOT, "unreal", "Saved", "Area", f"{a.area}.kit.mesh.json" if "box_cm" in area else "kit.mesh.json")
     with open(kit_path, "w") as f:
-        json.dump(kit_meshes({i["part"] for i in out["instances"] if not i["part"].startswith("/")}), f,
+        json.dump(kit_meshes({p for p in out.get("parts") or {i["part"] for i in out["instances"]} if not p.startswith("/")}), f,
                   separators=(",", ":"))
     print(f"{kit_path}: {os.path.getsize(kit_path) // 1024} KB")
 
