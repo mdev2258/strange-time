@@ -272,7 +272,7 @@ FMinimalViewInfo USwitchManager::Blend(const FMinimalViewInfo& A, const FMinimal
 void USwitchManager::SetControls(bool bOn)
 {
 	// The sample's character reads its own input; pulling it off the stack is what stops it.
-	if (APawn* P = GetActive(); P && PC.IsValid())
+	if (APawn* P = PC.IsValid() ? PC->GetPawn() : nullptr)   // the body he controls: a car, if he's in one
 	{
 		if (bOn)
 		{

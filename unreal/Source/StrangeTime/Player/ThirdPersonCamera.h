@@ -72,4 +72,5 @@ protected:
 private:
 	void OnSwitchPressed();
 	void OnInteractPressed();
+	void OnMapPressed();
 };

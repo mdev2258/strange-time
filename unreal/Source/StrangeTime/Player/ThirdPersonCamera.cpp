@@ -7,6 +7,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "../UI/MapUI.h"
 #include "../UI/Minimap.h"
 #include "Engine/Engine.h"
 #include "UnrealClient.h"
@@ -179,6 +180,7 @@ void AStrangeTimePlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AStrangeTimePlayerController::OnSwitchPressed);
 	InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AStrangeTimePlayerController::OnInteractPressed);
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AStrangeTimePlayerController::OnInteractPressed);
+	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AStrangeTimePlayerController::OnMapPressed);
 }
 
 void AStrangeTimePlayerController::BeginPlay()
@@ -210,6 +212,14 @@ void AStrangeTimePlayerController::PlayerTick(float DeltaTime)
 		const float ViewY = GEngine->GameViewport->Viewport->GetSizeXY().Y;
 		Minimap->SetPositionInViewport(FVector2D(24.0, ViewY - 24.0 - MinimapSize), false);
 		Minimap->bDriving = GetPawn() && !GetPawn()->IsA<ACharacter>();
+	}
+}
+
+void AStrangeTimePlayerController::OnMapPressed()
+{
+	if (UMapUI* Maps = GetWorld()->GetSubsystem<UMapUI>())
+	{
+		Maps->ToggleBigMap();   // it pauses, and closes itself on Esc or M
 	}
 }
 
