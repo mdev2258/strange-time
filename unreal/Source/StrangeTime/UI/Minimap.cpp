@@ -1,4 +1,5 @@
 #include "Minimap.h"
+#include "MapUI.h"
 
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
@@ -45,6 +46,15 @@ UMinimap::UMinimap(const FObjectInitializer& ObjectInitializer)
 	// A round brush: half the height rounds a square widget into a circle.
 	Disc = MakeShared<FSlateRoundedBoxBrush>(FLinearColor(0.03f, 0.035f, 0.04f, 0.92f), FLinearColor(0.f, 0.f, 0.f, 0.95f), 3.f);
 	Disc->OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
+}
+
+void UMinimap::NativeConstruct()
+{
+	Super::NativeConstruct();
+	if (UMapUI* UI = GetWorld()->GetSubsystem<UMapUI>())
+	{
+		UI->Radar = this;
+	}
 }
 
 int32 UMinimap::NativePaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull,
@@ -146,7 +156,12 @@ int32 UMinimap::NativePaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	}
 
 	// The route, then where it's going: a diamond, or pinned to the rim in its direction.
-	PolyLine(Layer + 3, Route, false, RouteColour, 3.f);
+	const UMapUI* UI = GetWorld()->GetSubsystem<UMapUI>();
+	const FLinearColor RouteColour = UI ? UI->ActiveColour() : FLinearColor::White;
+	if (UI)
+	{
+		PolyLine(Layer + 3, UI->ActiveRoute(), false, RouteColour, 3.f);
+	}
 	auto Pin = [&](const FVector2f& W, float Inset) -> FVector2f
 	{
 		FVector2f P = ToRadar(W);
@@ -160,15 +175,18 @@ int32 UMinimap::NativePaint(const FPaintArgs& Args, const FGeometry& G, const FS
 				C + At + FVector2f(-S, 0), C + At + FVector2f(0, -S)},
 			ESlateDrawEffect::None, Col, true, 3.f);
 	};
-	if (Waypoint)
+	if (UI && UI->ActiveWaypoint())
 	{
-		Diamond(Pin(*Waypoint, 8.f), 7.f, RouteColour);
+		Diamond(Pin(*UI->ActiveWaypoint(), 8.f), 7.f, RouteColour);
 	}
 	const bool bBlink = FMath::Fmod(FPlatformTime::Seconds(), 0.5) < 0.25;
-	for (const FBlip& B : Blips)
+	if (UI)
 	{
-		const FLinearColor Col = B.bFlash ? (bBlink ? FLinearColor(1.f, 0.1f, 0.1f) : FLinearColor(0.2f, 0.4f, 1.f)) : B.Colour;
-		Diamond(Pin(B.At, 5.f), 4.f, Col);
+		for (const FMapBlip& B : UI->Blips)
+		{
+			const FLinearColor Col = B.bFlash ? (bBlink ? FLinearColor(1.f, 0.1f, 0.1f) : FLinearColor(0.2f, 0.4f, 1.f)) : B.Colour;
+			Diamond(Pin(B.At, 5.f), 4.f, Col);
+		}
 	}
 
 	// You: an arrow, always pointing up.
