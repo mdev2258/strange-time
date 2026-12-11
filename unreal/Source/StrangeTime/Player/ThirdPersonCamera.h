@@ -45,6 +45,7 @@ private:
 	FVector Pivot = FVector::ZeroVector;
 	float Dist = -1.f;           // how far back the camera actually is (smoothed); < 0 before the first frame
 	float RoofCheck = 0.f;
+	float LastLook = -10.f;      // when the mouse last moved, in a car
 	bool bIndoors = false;
 	bool bHidden = false;
 	TWeakObjectPtr<APawn> LastPawn;
@@ -70,4 +71,6 @@ protected:
 
 private:
 	void OnSwitchPressed();
+	void OnInteractPressed();
+	void OnMapPressed();
 };

@@ -1,5 +1,6 @@
 #include "SwitchManager.h"
 
+#include "StrangeTimeGameMode.h"
 #include "ThirdPersonCamera.h"
 #include "../StrangeTime.h"
 #include "AIController.h"
@@ -82,7 +83,7 @@ void USwitchManager::SwitchPressed()
 		// They're stood together: swing the camera across.
 		const FMinimalViewInfo Here = Cam->LastPOV;
 		Possess(Target);
-		BeginPhase(EPhase::Whip, WhipSeconds, Here, Cam->Snap(New));
+		BeginPhase(EPhase::Whip, WhipSeconds, Here, Cam->Snap(PC->GetPawn()));
 	}
 	else
 	{
@@ -184,7 +185,7 @@ void USwitchManager::EndPhase()
 	{
 		const FMinimalViewInfo Over = Aerial(SkyTo);
 		Possess(Target);
-		BeginPhase(EPhase::SkyDown, SkyDownSeconds, Over, Cam->Snap(New));
+		BeginPhase(EPhase::SkyDown, SkyDownSeconds, Over, Cam->Snap(PC->GetPawn()));
 		break;
 	}
 	case EPhase::SkyDown:
@@ -195,7 +196,7 @@ void USwitchManager::EndPhase()
 		break;
 	case EPhase::FadeOut:
 		Possess(Target);
-		Cam->Snap(New);
+		Cam->Snap(PC->GetPawn());
 		OnBlackout.Broadcast(LostMinutes);
 		++BlackoutCount;
 		BeginPhase(EPhase::Dark, 1.3f, FMinimalViewInfo(), FMinimalViewInfo());
@@ -229,15 +230,18 @@ void USwitchManager::Possess(int32 Index)
 	{
 		Brain->Destroy();
 	}
-	PC->Possess(New);
-	if (Old && !Old->GetController())
+	// If he's sitting in a car, the player takes the car.
+	const AStrangeTimeGameMode* GM = Cast<AStrangeTimeGameMode>(GetOwner());
+	APawn* Body = GM ? GM->BodyOf(New) : New;
+	PC->Possess(Body);
+	if (Old && !Old->GetController() && !(GM && GM->IsSeated(Old)))
 	{
 		Old->AIControllerClass = AAIController::StaticClass();
 		Old->SpawnDefaultController();
 	}
 	Active = Index;
 	// Looking the way he's facing, a little down on him: camera_rig.gd's snap().
-	PC->SetControlRotation(FRotator(PitchDown, New->GetActorRotation().Yaw, 0.0));
+	PC->SetControlRotation(FRotator(PitchDown, Body->GetActorRotation().Yaw, 0.0));
 }
 
 void USwitchManager::Flash()
@@ -268,7 +272,7 @@ FMinimalViewInfo USwitchManager::Blend(const FMinimalViewInfo& A, const FMinimal
 void USwitchManager::SetControls(bool bOn)
 {
 	// The sample's character reads its own input; pulling it off the stack is what stops it.
-	if (APawn* P = GetActive(); P && PC.IsValid())
+	if (APawn* P = PC.IsValid() ? PC->GetPawn() : nullptr)   // the body he controls: a car, if he's in one
 	{
 		if (bOn)
 		{
