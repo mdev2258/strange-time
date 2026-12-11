@@ -77,10 +77,12 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 	Brain->Target = Target;
 	Brain->OnArrested.AddUObject(this, &UPoliceSpawner::Arrested);
 
-	UClass* Look = LoadClass<AActor>(nullptr, TEXT("/Game/Characters/Police/BP_Police.BP_Police_C"));
+	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
+	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
+		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
+	UClass* Look = LoadClass<AActor>(nullptr, Looks[Rng.RandRange(0, 1)]);
 	if (!Look)
 	{
-		// Until the police have a uniform of their own: Kane's look.
 		Look = LoadClass<AActor>(nullptr, TEXT("/Game/Characters/Kane/BP_Kane.BP_Kane_C"));
 	}
 	if (Look)
