@@ -19,7 +19,7 @@ the project half-ported.
 | Godot build | **Frozen as v1.** Fix game-breakers only, tag it, package it for the portfolio. Its code becomes the gameplay spec for the port. |
 | Assets | **Fab / Megascans** photoscanned materials and props, placed procedurally from data. |
 | Characters | **MetaHumans** (Neil and Kane share one face; clothes and posture differ) + Epic's **Game Animation Sample** (motion matching). |
-| Map | Python keeps turning OSM into data (footprints, roads, zones, heights as JSON). **UE5 PCG** builds the geometry; **World Partition** + HLODs stream it. |
+| Map | Python keeps turning OSM into data (footprints, roads, zones, heights as JSON). **Our Python and C++** (`build_area.py`, `UAreaMeshLibrary`) build the geometry, not PCG graphs: those are binary assets agents can't read or diff. **World Partition** + HLODs stream it. Revisit runtime generation (in C++) at M5 if baking the island is too slow or too big. |
 | Streets | **Mass** traffic and crowds on the OSM road graph. |
 | Release | **Personal / portfolio.** |
 | Repos | **Code public, assets private.** Fab and MetaHuman source files can't be redistributed, so Unreal `Content/` lives in **Perforce or Diversion**; C++, config and Python tools stay on public GitHub. |
