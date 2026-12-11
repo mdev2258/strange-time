@@ -401,6 +401,15 @@ DOORS = [("pk_door_vic_L0", 0.4), ("pk_door_upvc_L0", 0.35), ("pk_door_comp_L0",
 # Painted doors' colours (the Godot map's DOOR_PAL); make_area_level.py has a paint_<colour> for each.
 DOOR_PAINT = [("maroon", 0.2), ("navy", 0.2), ("green", 0.15), ("black", 0.2), ("white", 0.1), ("wood", 0.15)]
 NO_FACADE = {"industrial", "outbuilding"}
+# Box areas (the big ones) give every exposed wall openings, not just the street-facing ones, and
+# put shopfronts on the ground floor along the shopping streets. A small area (Walmer Road) is
+# built as it was: set by build().
+ALL_WALLS = False
+SHOP_STREETS = {"Fratton Road", "Kingston Road", "Albert Road", "Marmion Road", "Palmerston Road", "Elm Grove",
+                "Castle Road", "Fawcett Road"}
+SHOP_STYLES = TERRACE_STYLES | {"shopfront"}
+SHOP_LINE = None           # the shopping streets' centre lines, set by build()
+CLOSED = []                # (style, exposed wall length) of each building left with no openings
 # Rendered houses are each painted their own colour: render_<n> is make_area_level.py's
 # RENDER_PAINTS[n] (white, cream, magnolia, pale grey, pale blue, sage, primrose).
 RENDER_PAINTS = [(0, 0.3), (1, 0.2), (2, 0.15), (3, 0.1), (4, 0.08), (5, 0.07), (6, 0.1)]
@@ -431,6 +440,37 @@ def garage_doors(m, cell, b, p, q, pave_h, instances):
         put_at(instances, "lintel_L0", at(sc, 0.0), z1, yaw, (GARAGE_DOOR_W + 24.0) / 100.0)
 
 
+def industrial(m, cell, b, p, q, h, pave_h, wall_mat, instances):
+    """A warehouse or workshop wall: a row of high windows and a roller door every 25 m or so
+    (painted onto the wall like the garages'). Returns the window holes."""
+    L = math.dist(p, q)
+    u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+    out = (u[1], -u[0])
+    yaw = round(math.degrees(math.atan2(u[1], u[0])), 2)
+    at = lambda s, o=0.0: (p[0] + u[0] * s + out[0] * o, p[1] + u[1] * s + out[1] * o)
+    doors = []
+    if h > 450.0:
+        nd = int(L // 2500.0)
+        doors = [(k + 0.5) * L / nd for k in range(nd)] if nd else ([L / 2] if L > 700.0 else [])
+    holes = []
+    z0 = pave_h + 300.0
+    if z0 + WIN_H <= h - 30.0:
+        for k in range(int(L // 450.0)):
+            sc = (k + 0.5) * L / int(L // 450.0)
+            if any(abs(sc - d) < 330.0 for d in doors):
+                continue
+            holes.append((sc - WIN_W / 2, sc + WIN_W / 2, z0, z0 + WIN_H))
+            put_at(instances, "pk_upvc_L0__" + wall_mat, at(sc), z0, yaw)
+            put_at(instances, "sill_L0", at(sc), z0, yaw, (WIN_W + 16.0) / 100.0)
+            put_at(instances, "lintel_L0", at(sc), z0 + WIN_H, yaw, (WIN_W + 24.0) / 100.0)
+    for k, sc in enumerate(doors):
+        mat = f"garage_door_{pick(GARAGE_PAINTS, 'ind', b['id'], k)}"
+        z1 = pave_h + 360.0
+        m.wall(cell, mat, at(sc - 200.0, 3.0), at(sc + 200.0, 3.0), pave_h, z1)
+        put_at(instances, "lintel_L0", at(sc), z1, yaw, 4.24)
+    return holes
+
+
 def pick(options, *seed):
     r = h01(*seed)
     for name, p in options:
@@ -440,13 +480,15 @@ def pick(options, *seed):
     return options[-1][0]
 
 
-def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None):
+def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=False, shop=False):
     """The openings in one street wall p->q (outside on its right). Returns the holes as
     (s0, s1, z0, z1), s along p->q, and adds the kit parts that fill them to instances (the
     pockets as <part>__<wall_mat>, so their reveals match the wall).
     Terraces get a door and a window per house downstairs, doors all on the same side
     along the row, and often a canted bay in place of the window (built into m here);
-    anything else a plain grid of windows. paint(house) is the material for a bay's walls."""
+    anything else a plain grid of windows. paint(house) is the material for a bay's walls.
+    side: a wall that doesn't face a street (an end or a back): a plain grid of windows, even on a
+    terrace. shop: the ground floor is shopfronts (big windows, a fascia board), flats above."""
     L = math.dist(p, q)
     u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
     out = (u[1], -u[0])
@@ -457,26 +499,27 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None):
     floor0 = pave_h + STEP
     at = lambda s, o=0.0: (p[0] + u[0] * s + out[0] * o, p[1] + u[1] * s + out[1] * o)
 
-    def put(part, s, z, sx=1.0):
-        put_at(instances, part, at(s), z, yaw, sx)
+    def put(part, s, z, sx=1.0, sz=1.0):
+        put_at(instances, part, at(s), z, yaw, sx, sz)
 
+    terrace = style in TERRACE_STYLES and not side
     bays, bay_top = set(), 0.0
-    if style in TERRACE_STYLES:
+    if terrace:
         nh = max(1, round(L / (UNIT[style] * 100.0)))
         if L / nh < 330.0:
             return []                 # too narrow for a door and a window
         cols = 2 * nh
         side = 0 if h01("dside", b["id"]) < 0.5 else 1
         doors = {2 * k + side for k in range(nh)}
-        if h01("bay", b["id"]) < BAY_P.get(style, 0.0) and min(BAY_W, L / cols * 0.85) >= 160.0:
+        if not shop and h01("bay", b["id"]) < BAY_P.get(style, 0.0) and min(BAY_W, L / cols * 0.85) >= 160.0:
             bays = {2 * k + 1 - side for k in range(nh)}
             two = h01("bay2", b["id"]) < TWO_STOREY_BAY.get(style, 0.0)
             bay_top = pave_h + (2 * storey - 5.0 if two else storey + 15.0)
             if bay_top + 64.0 > h + 20.0:        # the cap's roof would poke through the eaves
                 bay_top = pave_h + storey + 15.0
     else:
-        cols = int(L // 260.0)
-        doors = set()
+        cols = int(L // (330.0 if shop else 260.0))
+        doors = {c for c in range(cols) if c % 3 == 1 or cols == 1} if shop else set()
     holes = []
     for col in range(cols):
         sc = (col + 0.5) * L / cols
@@ -499,6 +542,16 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None):
                 put("lintel_L0", sc, zf + DOOR_H, (DOOR_W + 24.0) / 100.0)
                 put("step_L0", sc, zf - STEP)
                 continue
+            if f == 0 and shop and not (col in bays):
+                sw, sh = min(L / cols * 0.92, 340.0), 230.0
+                z0 = zf + 30.0
+                holes.append((sc - sw / 2, sc + sw / 2, z0, z0 + sh))
+                put(win, sc, z0, sw / WIN_W, sh / WIN_H)
+                put("sill_L0", sc, z0, (sw + 16.0) / 100.0)
+                fz = z0 + sh + 8.0                  # the fascia board over the shop, painted by shop
+                fm = f"garage_door_{pick(GARAGE_PAINTS, 'shop', b['id'], col // 3)}"
+                m.wall(cell, fm, at(sc - sw / 2 - 12.0, 3.0), at(sc + sw / 2 + 12.0, 3.0), fz, fz + 60.0)
+                continue
             z0 = zf + SILL_Z
             if z0 + WIN_H > h - 30.0 or (col in bays and z0 < bay_top):
                 continue
@@ -506,7 +559,7 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None):
             put(win, sc, z0)
             put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
             put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
-    if doors:
+    if doors and terrace:
         wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
         for j in range(nh):              # where a phone line would come in: under the eaves, door end
             DROPS.append((*at((j + (0.85 if side else 0.15)) * L / nh, 2.0), h - 55.0, b["id"], j))
@@ -832,19 +885,32 @@ def build_house(m, b, chimneys, pave_h, instances):
         (lambda j: f"render_{pick(RENDER_PAINTS, 'paint', b['id'], j)}")
     ccw = poly.exterior.is_ccw      # as plain numbers: a ccw ring has its outside on the right
 
-    u = 0.0
+    u, opened, bare = 0.0, False, 0.0
     for i, a in enumerate(ring):
         c = ring[(i + 1) % len(ring)]
         if math.dist(a, c) < 0.5:
             continue
         p, q = (a, c) if ccw else (c, a)      # Mesh.wall faces right of p->q
         street = b["walls"][i] not in ("", "p") and math.dist(a, c) >= 200.0
+        side = ALL_WALLS and not street and b["walls"][i] == "" and math.dist(a, c) >= 300.0 and \
+            b.get("kind") not in ("garage", "garages") and (not b.get("shed") or b.get("style") == "industrial")
+        shop = False
+        if ALL_WALLS and street and b.get("style") == "shopfront":
+            shop = True
+        elif ALL_WALLS and street and SHOP_LINE is not None and b.get("style") in SHOP_STYLES:
+            shop = SHOP_LINE.distance(Point((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)) < 1500.0
         holes = []
         if street and b.get("kind") == "garages":
             garage_doors(m, cell, b, p, q, pave_h, instances)
-        elif street and b.get("style") not in NO_FACADE and not b.get("shed") and h <= 1600.0:
-            holes = facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint)
-        if holes and wall_mat == "render" and b.get("style") in TERRACE_STYLES:
+        elif (street or side) and b.get("style") == "industrial" and ALL_WALLS:        # warehouses are "sheds" too
+            holes = industrial(m, cell, b, p, q, h, pave_h, wall_mat, instances)
+        elif (street or side) and b.get("style") not in NO_FACADE and not b.get("shed") and \
+                (h <= 1600.0 or ALL_WALLS):
+            holes = facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint, side=not street, shop=shop)
+        opened = opened or bool(holes) or (street and b.get("kind") == "garages")
+        if not holes and b["walls"][i] != "p":
+            bare += math.dist(a, c)
+        if holes and wall_mat == "render" and b.get("style") in TERRACE_STYLES and street:
             L = math.dist(p, q)       # a wall per house, each in its own paint (as facade splits them)
             nh = max(1, round(L / (UNIT[b["style"]] * 100.0)))
             for j in range(nh):
@@ -859,6 +925,8 @@ def build_house(m, b, chimneys, pave_h, instances):
             m.wall(cell, paint(0), p, q, -SINK, h, u)
         u += math.dist(a, c)
 
+    if not opened:
+        CLOSED.append((b.get("style"), bare))
     if b.get("kind") in FLAT_KINDS or b.get("shed") or h > 1400.0:
         flat_roof(m, cell, poly, h, paint(0), b.get("kind") not in ("garage", "garages"))
         return
@@ -1275,6 +1343,12 @@ def build(area):
     street_lamps(m, area)
     street_furniture(m, area, houses)
     street_signs(m, area, houses)
+    by = defaultdict(lambda: [0, 0.0])
+    for style, bare in CLOSED:
+        by[style][0] += 1
+        by[style][1] += bare / 100.0
+    print(f"{len(CLOSED)} of {len(area['buildings'])} buildings with no openings; by style (count, bare wall m): "
+          + ", ".join(f"{k} {v[0]}/{v[1]:.0f}" for k, v in sorted(by.items(), key=lambda kv: -kv[1][0])))
     cells = []
     for (cx, cy), secs in sorted(m.cells.items()):
         cells.append({"name": f"Cell_{cx}_{cy}",
@@ -1314,8 +1388,11 @@ def main():
     a = ap.parse_args()
     with open(os.path.join(ROOT, "unreal", "Data", f"{a.area}.json")) as f:
         area = json.load(f)
-    global CELL, SIGNS, SIGNS_PNG
+    global CELL, SIGNS, SIGNS_PNG, ALL_WALLS, SHOP_LINE
     CELL = area.get("cell_cm", CELL)
+    ALL_WALLS = "box_cm" in area
+    shops = [LineString(r["points"]) for r in area["roads"] if r.get("name") in SHOP_STREETS and len(r["points"]) >= 2]
+    SHOP_LINE = unary_union(shops) if ALL_WALLS and shops else None
     if "box_cm" in area:
         SIGNS = f"signs_{a.area}"
         SIGNS_PNG = os.path.join(ROOT, "unreal", "Saved", "Area", f"{SIGNS}.png")
