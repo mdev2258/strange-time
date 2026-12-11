@@ -2,9 +2,13 @@
 (from Fab, in /Game/Fab/MetaHuman), built with the optimised pipeline to /Game/Characters/Neil.
 With --kane, builds Kane instead: a copy of Neil's character, so the same face and body
 (STORY.md), in the same outfit with a red jacket, to /Game/Characters/Kane.
+With --cop=<Preset> (e.g. --cop=Bruce), builds a police officer instead: that Epic preset's face (never
+Neil's: Kane has Neil's face "and nobody else", STORY.md), the same outfit in navy with black boots, to
+/Game/Characters/Police/Cop<Preset>. Pass --rig --textures the first time for each.
 Run headless, like make_area_level.py.
 Pass --rig --textures the first time (Neil): auto-rigging and the skin textures are Epic cloud services.
 """
+import re
 import unreal
 
 PRESET = "/MetaHumanCharacter/Optional/Presets/Orlando.Orlando"
@@ -27,9 +31,17 @@ COLOURS = {
 }
 
 args = unreal.SystemLibrary.get_command_line()
-WHO = "Kane" if "--kane" in args else "Neil"
-ASSET = "/Game/Characters/%s/%s" % (WHO, WHO)
-SOURCE = PRESET if WHO == "Neil" else "/Game/Characters/Neil/Neil"   # Kane has Neil's face
+COP = re.search(r"--cop=(\w+)", args)
+WHO = "Cop" + COP.group(1) if COP else "Kane" if "--kane" in args else "Neil"
+BUILD_DIR = "/Game/Characters/Police" if COP else "/Game/Characters"
+ASSET = "%s/%s/%s" % (BUILD_DIR, WHO, WHO)
+SOURCE = ("/MetaHumanCharacter/Optional/Presets/" + COP.group(1) if COP
+          else PRESET if WHO == "Neil" else "/Game/Characters/Neil/Neil")   # Kane has Neil's face
+if COP:
+    NAVY, BOOTS = rgb(0.025, 0.04, 0.11), rgb(0.01, 0.01, 0.012)
+    COLOURS[WHO] = {"JacketBodyColor": NAVY, "JacketYokeColor": NAVY, "JacketCuffsColor": NAVY,
+                    "JacketTrimColor": DARK, "PantsPrimaryColor": NAVY, "PantsCuffsColor": NAVY,
+                    "ShoesPrimaryColor": BOOTS, "ShoesSecondaryColor": BOOTS}
 
 eal = unreal.EditorAssetLibrary
 mh = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
@@ -74,7 +86,7 @@ try:
     p = unreal.MetaHumanCharacterEditorBuildParameters()
     p.pipeline_type = unreal.MetaHumanDefaultPipelineType.OPTIMIZED
     p.pipeline_quality = QUALITY
-    p.absolute_build_path = "/Game/Characters"
+    p.absolute_build_path = BUILD_DIR
     p.common_folder_path = "/Game/Characters/MetaHumanCommon"   # not Kellan's: Bridge owns that one
     p.enable_wardrobe_item_validation = False
     try:
@@ -85,4 +97,4 @@ finally:
     if mh.is_object_added_for_editing(character):
         mh.remove_object_to_edit(character)
 unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-print("%s: built:" % WHO.upper(), eal.list_assets("/Game/Characters/" + WHO, recursive=False))
+print("%s: built:" % WHO.upper(), eal.list_assets(BUILD_DIR + "/" + WHO, recursive=False))

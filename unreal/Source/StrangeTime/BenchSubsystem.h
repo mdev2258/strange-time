@@ -27,6 +27,9 @@ class STRANGETIME_API UBenchSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 public:
+	/** The -BenchWalker, once spawned (the police chase it under -Police=). */
+	class ACharacter* GetWalker() const { return Walker.Get(); }
+
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
