@@ -92,7 +92,8 @@ $p = python Scripts\street_path.py "Renny Road" --side 360 --z 100
 ```
 
 The character is the Game Animation Sample's (motion matching); `Python/make_neil.py` builds
-Neil's MetaHuman (`--rig --textures` the first time: those are Epic cloud services).
+Neil's MetaHuman (`--rig --textures` the first time: those are Epic cloud services), in Epic's free
+Techwear Outfit from Fab; `--kane` builds Kane from Neil's character (same face, STORY.md) with a red jacket.
 The first run after new content compiles shaders for a minute or two, so warm up long.
 `-Game /Script/StrangeTime.StrangeTimeGameMode` benches as the player instead (Neil at the
 PlayerStart, our camera): `Scripts/play.ps1` (or `Play.bat`) plays the same.
