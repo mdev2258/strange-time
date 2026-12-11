@@ -203,3 +203,9 @@ Nothing in the level is placed by hand: delete it and the script makes it again 
 `Source/StrangeTime/UI/`: `UMinimap` is a round radar, drawn straight in Slate from `FMapData` (the roads and buildings in `Data/*.json`, picked from the map name). It rotates with the camera, zooms out when you drive, and takes a `Route` (the GPS line), a `Waypoint` and flashing `Blips`. Add it from C++ with `CreateWidget<UMinimap>(PC)` and put it in a corner; no Blueprint needed.
 
 For checking it without the game's HUD: `st.Minimap 1` shows it bottom left. To get widgets into `shot.png`, bench with `-UI` (`.\Scripts\bench.ps1 ... -UI -Exec "st.Minimap 1"`). Cost is in the noise (Walmer Road 11.82 ms GPU on, 11.88 off; `Perf/m3-minimap-*.json`).
+
+### Big map and GPS
+
+`UMapUI` (a world subsystem) holds the mission waypoint, your own waypoint, the blips and the sat-nav routes; the radar and the big map (`UBigMap`) just draw them. `UMapUI::ToggleBigMap()` is the M key: it pauses the game; Esc or M gets back. Pan with drag or WASD, zoom with the wheel, right-click / double-click / Enter drops a waypoint on the nearest road. The route comes from `FMapData::Route`, an A* over the road points (roads join where they share a point exactly), obeying one-ways only when the radar says you're driving. Roads in the area data are not all joined up; where the two ends are in separate pieces there is no route.
+
+Quick looks: `st.BigMap 1`, `st.Waypoint <x> <y>` (level cm) or `st.Waypoint off`, with `bench.ps1 -UI`. Big map open on Walmer Road: 11.41 ms GPU (`Perf/m3-bigmap.json`).
