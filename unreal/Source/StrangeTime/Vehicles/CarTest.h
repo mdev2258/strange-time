@@ -12,6 +12,8 @@
  *                                                  0-60 mph, top speed, the stop from 30, Neil's limiter,
  *                                                  and lateral g at full lock from 45 mph.
  *                                                  Writes car_test.json next to the bench's report.json.
+ *   -CarNick=X,Y                                   nick the parked car nearest that spot (cm), then drive it
+ *                                                  off after 5 s, leaving the gap (use with -BenchView)
  * Run either through Scripts/bench.ps1 -Extra "...".
  */
 UCLASS()
@@ -25,13 +27,15 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UCarTestSubsystem, STATGROUP_Tickables); }
 
 private:
-	enum class EPhase : uint8 { Spawn, Launch, Stop, ToThirty, Brake, Neil, Corner, Done };
+	enum class EPhase : uint8 { Spawn, Launch, Stop, ToThirty, Brake, Neil, Corner, Nick, Done };
 	EPhase Phase = EPhase::Spawn;
 	TWeakObjectPtr<class AStrangeCar> Car;
 	bool bTest = false, bDumped = false;
 	double T = 0.0, PhaseT = 0.0, BestT = 0.0;
 	float Best = 0.f, ZeroTo60 = 0.f, Top = 0.f, StopDist = 0.f, NeilSpeed = 0.f, PeakG = 0.f, SteadyG = 0.f;
 	FVector Start = FVector::ZeroVector;
+	TArray<FVector> NickRoute;
+	bool bNickDriving = false;
 
 	bool SpawnCar(UWorld* World);
 	void Next(EPhase P) { Phase = P; PhaseT = 0.0; }
