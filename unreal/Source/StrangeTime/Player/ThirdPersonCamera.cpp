@@ -1,5 +1,7 @@
 #include "ThirdPersonCamera.h"
 
+#include "StrangeTimeGameMode.h"
+#include "SwitchManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -28,10 +30,43 @@ AThirdPersonCamera::AThirdPersonCamera()
 void AThirdPersonCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 {
 	APawn* Pawn = PCOwner ? PCOwner->GetPawn() : nullptr;
-	if (!Pawn)
+	if (bOverride)
+	{
+		OutVT.POV = OverridePOV;
+	}
+	else if (Pawn)
+	{
+		OutVT.POV = Compute(Pawn, DeltaTime);
+	}
+	else
 	{
 		Super::UpdateViewTarget(OutVT, DeltaTime);
-		return;
+	}
+}
+
+FMinimalViewInfo AThirdPersonCamera::Snap(APawn* Pawn)
+{
+	Dist = -1.f;
+	RoofCheck = 0.f;
+	return Compute(Pawn, 0.f);
+}
+
+FMinimalViewInfo AThirdPersonCamera::Compute(APawn* Pawn, float DeltaTime)
+{
+	if (Pawn != LastPawn.Get())
+	{
+		// A new body: whoever the camera hid is in plain view again.
+		bHidden = false;
+		if (APawn* Old = LastPawn.Get())
+		{
+			TArray<AActor*> OldAttached;
+			Old->GetAttachedActors(OldAttached, true, true);
+			for (AActor* A : OldAttached)
+			{
+				A->SetActorHiddenInGame(false);
+			}
+		}
+		LastPawn = Pawn;
 	}
 	UWorld* World = GetWorld();
 	FCollisionQueryParams Ignore(TEXT("ThirdPersonCamera"), false, Pawn);
@@ -74,9 +109,10 @@ void AThirdPersonCamera::UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime)
 		LP->ViewportClient->GetViewportSize(Size);
 	}
 	const double Aspect = Size.Y > 0.0 ? Size.X / Size.Y : 16.0 / 9.0;
-	OutVT.POV.Location = Pivot + Back * Dist;
-	OutVT.POV.Rotation = Rotation;
-	OutVT.POV.FOV = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFov / 2.0)) * Aspect));
+	LastPOV.Location = Pivot + Back * Dist;
+	LastPOV.Rotation = Rotation;
+	LastPOV.FOV = FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VerticalFov / 2.0)) * Aspect));
+	return LastPOV;
 }
 
 void AThirdPersonCamera::SetIndoors(bool bOn)
@@ -104,4 +140,18 @@ void AThirdPersonCamera::HidePlayer(APawn* Pawn, bool bHide)
 AStrangeTimePlayerController::AStrangeTimePlayerController()
 {
 	PlayerCameraManagerClass = AThirdPersonCamera::StaticClass();
+}
+
+void AStrangeTimePlayerController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AStrangeTimePlayerController::OnSwitchPressed);
+}
+
+void AStrangeTimePlayerController::OnSwitchPressed()
+{
+	if (AStrangeTimeGameMode* GM = GetWorld()->GetAuthGameMode<AStrangeTimeGameMode>())
+	{
+		GM->Switcher->SwitchPressed();
+	}
 }
