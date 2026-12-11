@@ -248,7 +248,7 @@ Port the moment-to-moment game, using the Godot scripts as the spec.
 - [ ] Melee; heat 0 to 3 belonging to the body; bobbies on foot; arrests (`wanted_manager.gd`, `police.gd`).
   - Done so far: Player/MeleeComponent (punch, health, knock-out) and Player/HeatComponent (heat 0-3, suspicion, cooling), with StrangeTime.Player automation tests. Not wired into the game mode; no police yet.
 - [ ] Day/night with the real December sun, the weather states, lamps on at dusk, windows lit at teatime (`sky_cycle.gd`).
-- [ ] Minimap, big map, GPS along the road graph.
+- [x] Minimap, big map, GPS along the road graph.
 - [x] PCG + World Partition over Southsea and Fratton, the Acts 1–2 area.
   Built as a World Partition level without PCG graphs (Python and C++ build the geometry):
   `/Game/Maps/FrattonSouthsea`, 1.43 × 1.84 km, 6,101 buildings, 848 mesh cells of 64 m in 245
