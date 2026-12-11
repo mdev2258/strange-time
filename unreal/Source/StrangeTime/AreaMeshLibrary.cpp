@@ -192,6 +192,19 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 				FName(*(FPaths::GetBaseFilename(MeshPath) + (MaterialName.IsEmpty() ? TEXT("") : TEXT("_") + MaterialName)))),
 			RF_Transactional);
 		Component->SetStaticMesh(Mesh);
+		// Kit that sits flat on a wall (the wall's own collision covers it) gets none: a physics body per
+		// instance, ~3000 a streaming cell, is created on the game thread as the cell loads. What can be
+		// walked or driven into (bins, steps, hedges, walls, bays) keeps its collision.
+		static const TCHAR* Flat[] = {TEXT("pk_"), TEXT("sill_"), TEXT("lintel_"), TEXT("gutter_"), TEXT("downpipe_"),
+			TEXT("hopper_"), TEXT("alarm_box_"), TEXT("satellite_")};
+		for (const TCHAR* Prefix : Flat)
+		{
+			if (!bPath && Part.Key.StartsWith(Prefix))
+			{
+				Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				break;
+			}
+		}
 		if (!MaterialName.IsEmpty())
 		{
 			// A Fab car: hundreds of them, each many materials, would keep Lumen capturing their cards
