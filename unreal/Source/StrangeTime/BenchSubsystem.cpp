@@ -178,7 +178,7 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 		{
 			GEngine->Exec(GetGameInstance()->GetWorld(), TEXT("ProfileGPU"));
 		}
-		FScreenshotRequest::RequestScreenshot(OutDir / TEXT("shot.png"), false, false);
+		FScreenshotRequest::RequestScreenshot(OutDir / TEXT("shot.png"), FParse::Param(FCommandLine::Get(), TEXT("BenchUI")), false);
 		return true;
 	}
 

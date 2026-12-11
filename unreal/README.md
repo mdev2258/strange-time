@@ -159,3 +159,9 @@ it the levels fall back to a grey gradient).
    `M_Flat` so they can blend); each level's Weather actor blends between the two.
 
 Nothing in the level is placed by hand: delete it and the script makes it again from the data.
+
+## Minimap
+
+`Source/StrangeTime/UI/`: `UMinimap` is a round radar, drawn straight in Slate from `FMapData` (the roads and buildings in `Data/*.json`, picked from the map name). It rotates with the camera, zooms out when you drive, and takes a `Route` (the GPS line), a `Waypoint` and flashing `Blips`. Add it from C++ with `CreateWidget<UMinimap>(PC)` and put it in a corner; no Blueprint needed.
+
+For checking it without the game's HUD: `st.Minimap 1` shows it bottom left. To get widgets into `shot.png`, bench with `-UI` (`.\Scripts\bench.ps1 ... -UI -Exec "st.Minimap 1"`). Cost is in the noise (Walmer Road 11.82 ms GPU on, 11.88 off; `Perf/m3-minimap-*.json`).
