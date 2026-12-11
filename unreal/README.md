@@ -203,3 +203,9 @@ Nothing in the level is placed by hand: delete it and the script makes it again 
 `Source/StrangeTime/UI/`: `UMinimap` is a round radar, drawn straight in Slate from `FMapData` (the roads and buildings in `Data/*.json`, picked from the map name). It rotates with the camera, zooms out when you drive, and takes a `Route` (the GPS line), a `Waypoint` and flashing `Blips`. Add it from C++ with `CreateWidget<UMinimap>(PC)` and put it in a corner; no Blueprint needed.
 
 For checking it without the game's HUD: `st.Minimap 1` shows it bottom left. To get widgets into `shot.png`, bench with `-UI` (`.\Scripts\bench.ps1 ... -UI -Exec "st.Minimap 1"`). Cost is in the noise (Walmer Road 11.82 ms GPU on, 11.88 off; `Perf/m3-minimap-*.json`).
+
+## Police
+
+`Source/StrangeTime/Police/`: `UPoliceSpawner` (a world subsystem) keeps 2 officers per heat level around the player, 38-50 m away on a road and out of sight where it can, bins any left 110 m behind, and tells `UHeatComponent::bCopSeesPlayer` whether an upright officer within 35 m has a clear line to the player. Officers are the Game Animation Sample's character with `UPoliceBrain` (chase, punch through `UMeleeComponent`, arrest) added: it only nicks someone knocked out in the last 8 s or standing still; a runner just gets chased. `OnArrested` fires and nothing else; the game mode decides. Uniform: `/Game/Characters/Police/BP_Police` if it exists, else Kane's look (the police MetaHuman isn't made yet).
+
+Bench: `-Extra "-Police=4"` puts four officers on the `-Walker` (`Perf/m3-police-0.json`, `m3-police-4.json`). Test: `Automation RunTests StrangeTime.Police`.

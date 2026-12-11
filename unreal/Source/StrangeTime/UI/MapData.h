@@ -36,4 +36,7 @@ public:
 	FString Area;
 	TArray<FMapRoad> Roads;
 	TArray<FMapBuilding> Buildings;
+
+	/** A random point on a road between Min and Max cm from Centre (to spawn people on a street). False if none found. */
+	bool RandomRoadSpot(const FVector2f& Centre, float Min, float Max, FRandomStream& Rng, FVector2f& Out) const;
 };
