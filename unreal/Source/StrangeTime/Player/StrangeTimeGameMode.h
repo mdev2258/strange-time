@@ -5,11 +5,16 @@
 #include "StrangeTimeGameMode.generated.h"
 
 class ACharacter;
+class USwitchManager;
 
 /**
  * The game: you're Neil. The pawn is the Game Animation Sample's motion-matched character
  * (SandboxCharacter_CMC, which brings its own input), wearing Neil's MetaHuman; the camera is
- * AThirdPersonCamera. He starts at the PlayerStart tagged "Neil_Start", or any PlayerStart.
+ * AThirdPersonCamera. He starts at the PlayerStart tagged "Neil_Start", or any PlayerStart, with
+ * Kane (the same character in his MetaHuman) beside him, and Tab switches (USwitchManager).
+ * URL options: ?mode=buddy|sky|merged|solo (how Tab works, default sky), ?companion=0 (no Kane),
+ * ?switchat=<seconds> (a test hook: press Tab for the player that long after he spawns, or with
+ * ?blackout=1 black him out instead).
  *
  * Not the project's default game mode (the bench wants the spectator): play it with
  * ?game=/Script/StrangeTime.StrangeTimeGameMode on the map, as Scripts/play.ps1 does.
@@ -30,6 +35,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Strange Time")
 	TSoftClassPtr<AActor> Look;
 
+	/** Who the other one looks like (BP_Kane). */
+	UPROPERTY(EditDefaultsOnly, Category = "Strange Time")
+	TSoftClassPtr<AActor> CompanionLook;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Strange Time")
+	TObjectPtr<USwitchManager> Switcher;
+
 	/**
 	 * Dresses a Game Animation Sample character as a MetaHuman: spawns LookClass on the
 	 * character's mesh, hides that mesh (still animating) and retargets the MetaHuman's body
@@ -42,4 +54,10 @@ protected:
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
+
+private:
+	bool bCompanion = true;
+	float SwitchAt = -1.f;
+	bool bBlackoutTest = false;
+	TWeakObjectPtr<APawn> Companion;
 };

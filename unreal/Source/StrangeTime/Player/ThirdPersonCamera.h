@@ -13,7 +13,8 @@
  * and lower, and the pitch range narrower. Forced right up against him, he vanishes.
  *
  * It works the pose out itself from the possessed pawn, so the sample character's own cameras
- * (spring arm, Gameplay Camera) are ignored.
+ * (spring arm, Gameplay Camera) are ignored. USwitchManager can take the view over (bOverride)
+ * for the whip-pan and the sky cam.
  */
 UCLASS()
 class STRANGETIME_API AThirdPersonCamera : public APlayerCameraManager
@@ -23,10 +24,21 @@ class STRANGETIME_API AThirdPersonCamera : public APlayerCameraManager
 public:
 	AThirdPersonCamera();
 
+	/** While set, the view is OverridePOV and nothing else. */
+	bool bOverride = false;
+	FMinimalViewInfo OverridePOV;
+
+	/** The last pose worked out for the pawn (what OverridePOV is tweened from and to). */
+	FMinimalViewInfo LastPOV;
+
+	/** Jumps straight to where the camera belongs behind Pawn, no easing, and returns that pose. */
+	FMinimalViewInfo Snap(APawn* Pawn);
+
 protected:
 	virtual void UpdateViewTarget(FTViewTarget& OutVT, float DeltaTime) override;
 
 private:
+	FMinimalViewInfo Compute(APawn* Pawn, float DeltaTime);
 	void SetIndoors(bool bOn);
 	void HidePlayer(APawn* Pawn, bool bHide);
 
@@ -35,9 +47,10 @@ private:
 	float RoofCheck = 0.f;
 	bool bIndoors = false;
 	bool bHidden = false;
+	TWeakObjectPtr<APawn> LastPawn;
 };
 
-/** The player's controller: only here to use AThirdPersonCamera. */
+/** The player's controller: only here to use AThirdPersonCamera, and to press Tab. */
 UCLASS()
 class STRANGETIME_API AStrangeTimePlayerController : public APlayerController
 {
@@ -45,4 +58,10 @@ class STRANGETIME_API AStrangeTimePlayerController : public APlayerController
 
 public:
 	AStrangeTimePlayerController();
+
+protected:
+	virtual void SetupInputComponent() override;
+
+private:
+	void OnSwitchPressed();
 };

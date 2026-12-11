@@ -240,7 +240,7 @@ and the lighting work all carry over. No sunk-cost spiral.
 Port the moment-to-moment game, using the Godot scripts as the spec.
 - [x] Character controller and camera (Game Animation Sample as the base): `Player/StrangeTimeGameMode` + `ThirdPersonCamera`, `play.ps1`; 11.7 ms GPU standing, 12.6 walking Renny Road.
 - [x] Neil and Kane as data assets (`personalities.gd` stats): speed, punch, Neil's 30 mph limiter: `Player/CharacterProfile`, `DA_Neil` / `DA_Kane` from `Python/make_profiles.py`.
-- [ ] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`).
+- [x] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`): `Player/SwitchManager`, Tab; 11.3 ms GPU with Neil and Kane both out. Seat-swapping, Merged take-over and Acts 3-4's glitch/show_scene still to do.
 - [ ] Chaos Vehicles car with handling tuned against `car.gd`; nicking parked cars; tyre FX.
 - [ ] Melee; heat 0 to 3 belonging to the body; bobbies on foot; arrests (`wanted_manager.gd`, `police.gd`).
   - Done so far: Player/MeleeComponent (punch, health, knock-out) and Player/HeatComponent (heat 0-3, suspicion, cooling), with StrangeTime.Player automation tests. Not wired into the game mode; no police yet.
