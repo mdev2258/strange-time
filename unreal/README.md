@@ -112,7 +112,7 @@ mode, because the bench wants the spectator: pick it with `?game=` on the map.
 Kane stands beside Neil and **Tab** switches (`Player/SwitchManager`): `?mode=buddy` whip-pans across,
 `?mode=sky` (the default) pulls up 80 m, pans over town and drops on the other one, and a blackout
 (fade, lost hours, wake up as the other one) comes on a timer once `bBlackoutsEnabled` is set.
-`?companion=0` leaves Kane out, `?hud=0` leaves the HUD out (the minimap, bottom left, lives on `AStrangeTimePlayerController`). Neil and Kane run on `DA_Neil` / `DA_Kane`: walk, jog and jump speeds, and `AStrangeTimeGameMode::ProfileOf` gives the cars their power and limiter. Test hooks: `?switchat=<s>` presses Tab that long after spawn,
+`?companion=0` leaves Kane out, `?hud=0` leaves the HUD out (the minimap, bottom left, lives on `AStrangeTimePlayerController`). Neil and Kane run on `DA_Neil` / `DA_Kane`: walk, jog and jump speeds, and `AStrangeTimeGameMode::ProfileOf` gives the cars their power and limiter. **E** or **F** gets Neil or Kane into the nearest car (a live empty one, else a parked one is nicked, 3.8 m reach) and out again; in a car the camera sits 6.5 m back and the mouse looks round, and Tab still switches (the car is left with its driver in it). The car runs at the driver's limiter and power from `DA_Neil` / `DA_Kane`. Test hooks: `?enterat=<s>` / `?leaveat=<s>` press E that long after spawn (the first walks him to the nearest parked car), `?switchagain=<s>` presses Tab a second time, `?switchat=<s>` presses Tab that long after spawn,
 `?blackout=1` makes it a blackout, e.g. `bench.ps1 -Game "/Script/StrangeTime.StrangeTimeGameMode?mode=sky?switchat=6"`.
 
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
