@@ -24,6 +24,8 @@ static TAutoConsoleVariable<FString> CVarWeather(TEXT("st.Weather"), TEXT(""),
 	TEXT("Start a spell of weather, as if it had been doing it for a while, and hold it: clear, cloudy, "
 		 "overcast, drizzle, rain, downpour, fog. Empty: let it change."));
 
+static TAutoConsoleVariable<float> CVarSunStep(TEXT("st.SunStep"), 0.5f,
+	TEXT("Degrees the sun (or moon) must move before the light is turned to follow; 0 turns it every frame. Every turn re-renders the virtual shadow maps."));
 static TAutoConsoleVariable<int32> CVarSkyCycle(TEXT("st.SkyCycle"), 1,
 	TEXT("0: leave the level's sky, sun and weather as built (for A/B benches). Read at the start of play."));
 
@@ -343,10 +345,26 @@ void USkyCycle::Apply()
 			SunCol = FLinearColor(0.62f, 0.72f, 1.f);
 			Lux = MoonLux * Smooth(-3.f, -9.f, Elev) * Smooth(0.f, 0.15f, Dir.Z) * (1.f - Cloud);
 		}
-		L->SetActorRotation((-Dir).Rotation());
+		// Move the light in steps, not every frame: a moved light throws away the virtual shadow
+		// map's cache, and re-rendering every page every frame cost ~2 ms. (It moves 0.25 degrees
+		// a second at one game minute a second, so the default 0.5 is a step every two seconds.)
+		const float Step = CVarSunStep.GetValueOnGameThread();
+		const bool bMoon = Elev <= -2.5f;
+		if (Step <= 0.f || bMoon != bAppliedMoon || FVector::DotProduct(Dir, AppliedDir) < FMath::Cos(FMath::DegreesToRadians(Step)))
+		{
+			L->SetActorRotation((-Dir).Rotation());
+			AppliedDir = Dir;
+			bAppliedMoon = bMoon;
+		}
 		C->SetIntensity(Lux);
 		C->SetLightColor(SunCol);
-		C->SetLightSourceAngle(Elev > -2.5f ? FMath::Lerp(1.f, 13.f, Cloud) : 1.f);
+		// Source angle in whole degrees (a soft shadow's width also invalidates the cache).
+		const float Angle = Elev > -2.5f ? FMath::RoundToFloat(FMath::Lerp(1.f, 13.f, Cloud)) : 1.f;
+		if (Angle != AppliedAngle)
+		{
+			C->SetLightSourceAngle(Angle);
+			AppliedAngle = Angle;
+		}
 		// No light (and no 0.5-1 ms of shadows) for a sun or moon too faint to see, like a moon
 		// behind the overcast.
 		C->SetVisibility(Lux > 0.02f);

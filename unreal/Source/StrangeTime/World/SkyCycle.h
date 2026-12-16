@@ -43,6 +43,13 @@ public:
 	float Cloud = 0.92f, Rain = 0.f, Fog = 0.25f, Wetness = 0.f;
 	/** Degrees above the horizon, for anyone who wants to know. */
 	float SunElevation = 0.f;
+
+private:
+	// What the light was last turned to / set to (see st.SunStep)
+	FVector AppliedDir = FVector::ZeroVector;
+	float AppliedAngle = -1.f;
+	bool bAppliedMoon = false;
+public:
 	/** 0 in the dark, 1 with the sun a few degrees up. */
 	float Day = 1.f;
 
