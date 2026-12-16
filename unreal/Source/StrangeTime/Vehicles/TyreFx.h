@@ -55,6 +55,7 @@ private:
 	float LogT = 0.f;
 	bool bLog = false;
 
+	class UDecalComponent* MakeDecal();
 	void LayMark(int32 Wheel, const FVector& From, const FVector& To);
 	void Puff(const FVector& At, const FVector& CarVelocity, float Intensity);
 };

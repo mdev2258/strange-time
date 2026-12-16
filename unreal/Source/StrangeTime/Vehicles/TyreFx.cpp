@@ -63,6 +63,24 @@ void UStrangeTyreFx::BeginPlay()
 		Quads->SetCustomDataValue(I, 0, 0.f, false);
 	}
 	Marks.Init(nullptr, MaxMarks);
+	for (int32 I = 0; I < MaxMarks; ++I)
+	{
+		Marks[I] = MakeDecal();       // all of them now, parked far below the road: first use is then a move, not a spawn and a shader compile
+	}
+}
+
+UDecalComponent* UStrangeTyreFx::MakeDecal()
+{
+	UDecalComponent* D = NewObject<UDecalComponent>(GetOwner());
+	D->SetDecalMaterial(SkidMaterial);
+	D->DecalSize = FVector(8.f, 11.f, 20.f);
+	D->SetUsingAbsoluteLocation(true);
+	D->SetUsingAbsoluteRotation(true);
+	D->SetUsingAbsoluteScale(true);
+	D->SetWorldLocation(FVector(0.f, 0.f, -100000.f));
+	D->SetFadeScreenSize(0.002f);
+	D->RegisterComponent();
+	return D;
 }
 
 void UStrangeTyreFx::LayMark(int32 Wheel, const FVector& From, const FVector& To)
@@ -73,27 +91,20 @@ void UStrangeTyreFx::LayMark(int32 Wheel, const FVector& From, const FVector& To
 		return;
 	}
 	UDecalComponent* D = Marks[NextMark];
-	if (D && IsValid(D))
+	if (!D || !IsValid(D))
 	{
-		D->DestroyComponent();       // the pool is full: the oldest goes (it has mostly faded by then)
+		D = Marks[NextMark] = MakeDecal();      // one that faded out and was destroyed
 	}
-	D = NewObject<UDecalComponent>(GetOwner());
-	D->SetDecalMaterial(SkidMaterial);
 	// Projects down, wide across the tyre, long along the road: local X down, Z along.
 	D->DecalSize = FVector(8.f, 11.f, (To - From).Size2D() * 0.5f + 4.f);
-	D->SetUsingAbsoluteLocation(true);
-	D->SetUsingAbsoluteRotation(true);
-	D->SetUsingAbsoluteScale(true);
 	D->SetWorldLocationAndRotation((From + To) * 0.5f, FRotationMatrix::MakeFromXZ(FVector(0.f, 0.f, -1.f), Along).Rotator());
-	D->SetFadeScreenSize(0.002f);
-	D->RegisterComponent();
+	D->MarkRenderStateDirty();
 	D->SetFadeOut(MarkFade, MarkFadeLen, false);
-	Marks[NextMark] = D;
 	NextMark = (NextMark + 1) % Marks.Num();
 	// The next one to be reused starts fading now, so a full pool never pops a mark out of nothing.
 	if (UDecalComponent* Old = Marks[NextMark])
 	{
-		if (IsValid(Old))
+		if (IsValid(Old) && Old->GetComponentLocation().Z > -50000.f)      // one that has been used
 		{
 			Old->SetFadeOut(0.f, 1.5f, false);
 		}
