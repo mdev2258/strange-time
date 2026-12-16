@@ -58,8 +58,12 @@ Tell him what you decided afterwards, in a line.
 - **Before every push, check the branch's PR is still open.** If it has merged, start a new
   branch from the latest default branch and open a new PR. (Pushing to a merged PR's branch
   once left a day's work off main without anyone noticing.)
-- **Max merges.** Don't merge your own PRs. To keep his part to one tap, say in a line what each
-  PR does and that it built and benched clean, with the link.
+- **The orchestrator merges** (Max's call, 16 Dec). Worker agents never merge. The orchestrator
+  merges a PR once it has looked at the shots and numbers itself and the PR built and benched
+  clean, in dependency order, sending conflicts back to the PR's agent. It tells Max in a line
+  what went in.
+- **Max still merges** anything his eyes are the test for (likeness to Street View, the M2-style
+  gates) and anything that changes the plan or the Decisions table: send him the link and why.
 - If you change `tools/pompey`, the rebuilt map must come out byte-identical to the committed
   one unless the change is meant to alter it: diff `data/pompey.json` and the tiles.
 
