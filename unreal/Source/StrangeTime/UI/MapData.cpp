@@ -313,3 +313,24 @@ TArray<FVector2f> FMapData::Route(const FVector2f& From, const FVector2f& To, bo
 	Algo::Reverse(Path);
 	return Path;
 }
+
+bool FMapData::RandomRoadSpot(const FVector2f& Centre, float Min, float Max, FRandomStream& Rng, FVector2f& Out) const
+{
+	for (int32 Try = 0; Try < 400 && Roads.Num(); ++Try)
+	{
+		const FMapRoad& R = Roads[Rng.RandRange(0, Roads.Num() - 1)];
+		if (R.Points.Num() < 2)
+		{
+			continue;
+		}
+		const int32 i = Rng.RandRange(0, R.Points.Num() - 2);
+		const FVector2f P = FMath::Lerp(R.Points[i], R.Points[i + 1], Rng.FRand());
+		const float D = FVector2f::Distance(P, Centre);
+		if (D >= Min && D <= Max)
+		{
+			Out = P;
+			return true;
+		}
+	}
+	return false;
+}

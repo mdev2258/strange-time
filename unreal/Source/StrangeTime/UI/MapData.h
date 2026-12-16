@@ -46,6 +46,9 @@ public:
 	TArray<FMapPoi> Pois;
 	FBox2f Bounds = FBox2f(ForceInit);       // of everything above
 
+	/** A random point on a road between Min and Max cm from Centre (to spawn people on a street). False if none found. */
+	bool RandomRoadSpot(const FVector2f& Centre, float Min, float Max, FRandomStream& Rng, FVector2f& Out) const;
+
 	/** The nearest point on any road (P itself if the area has none). */
 	FVector2f NearestOnRoad(const FVector2f& P) const;
 
