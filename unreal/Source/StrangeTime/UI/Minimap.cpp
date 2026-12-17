@@ -149,8 +149,27 @@ int32 UMinimap::NativePaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			}
 		}
 		const FLinearColor Tarmac(0.74f, 0.75f, 0.77f);
-		for (const FMapRoad& Road : Data->Roads)
+		if (RoadBounds.Num() != Data->Roads.Num())
 		{
+			RoadBounds.Reset();
+			for (const FMapRoad& Road : Data->Roads)
+			{
+				FBox2f Box(ForceInit);
+				for (const FVector2f& P : Road.Points)
+				{
+					Box += P;
+				}
+				const FVector2f Mid = Box.bIsValid ? Box.GetCenter() : FVector2f::ZeroVector;
+				RoadBounds.Add(FVector3f(Mid.X, Mid.Y, Box.bIsValid ? Box.GetExtent().Size() + Road.WidthCm : 0.f));
+			}
+		}
+		for (int32 R2 = 0; R2 < Data->Roads.Num(); ++R2)
+		{
+			const FMapRoad& Road = Data->Roads[R2];
+			if (FVector2f::Distance(FVector2f(RoadBounds[R2].X, RoadBounds[R2].Y), Centre) > Range + RoadBounds[R2].Z)
+			{
+				continue;   // wholly off the radar
+			}
 			PolyLine(Layer + 2, Road.Points, false, Tarmac, FMath::Clamp(Road.WidthCm * Scale, 1.5f, 8.f));
 		}
 	}

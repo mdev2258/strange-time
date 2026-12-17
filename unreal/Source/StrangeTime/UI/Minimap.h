@@ -49,4 +49,6 @@ private:
 	// Paint is const but the radar eases its zoom and caches what it reads.
 	mutable TSharedPtr<const FMapData> Data;
 	mutable float Range = 11000.f;
+	// Each road's bounding circle (centre, radius), worked out once, so the ones out of range cost nothing a frame.
+	mutable TArray<FVector3f> RoadBounds;
 };

@@ -1,0 +1,27 @@
+{
+  "map": "FrattonSouthsea",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 41.2,
+  "frames": 2680,
+  "avg_fps": 65.1,
+  "low_1pct_fps": 52.6,
+  "frame_ms": {"avg": 15.36, "p50": 13.77, "p99": 19.03, "max": 980.27},
+  "gpu_ms": {"avg": 12.40, "p50": 12.33, "p99": 14.69},
+  "game_ms": {"avg": 11.43, "p99": 16.65},
+  "pct_frames_at_60": 97.6,
+  "vram_mb": {"used": 3322, "budget": 5187},
+  "beats": [
+    {"beat": "1-start", "frames": 152, "frame_ms": {"avg": 19.74, "p99": 17.94, "max": 980.27}, "gpu_ms_avg": 12.03, "game_ms_avg": 11.81},
+    {"beat": "2-walk", "frames": 61, "frame_ms": {"avg": 18.11, "p99": 14.71, "max": 373.34}, "gpu_ms_avg": 11.56, "game_ms_avg": 12.46},
+    {"beat": "3-at-car", "frames": 151, "frame_ms": {"avg": 16.61, "p99": 21.38, "max": 364.80}, "gpu_ms_avg": 11.51, "game_ms_avg": 12.55},
+    {"beat": "4-nicked", "frames": 229, "frame_ms": {"avg": 17.52, "p99": 39.98, "max": 423.39}, "gpu_ms_avg": 11.67, "game_ms_avg": 14.59},
+    {"beat": "5-heat", "frames": 465, "frame_ms": {"avg": 15.06, "p99": 17.37, "max": 419.73}, "gpu_ms_avg": 12.15, "game_ms_avg": 12.60},
+    {"beat": "6-chase", "frames": 917, "frame_ms": {"avg": 14.18, "p99": 18.27, "max": 149.06}, "gpu_ms_avg": 12.80, "game_ms_avg": 10.52},
+    {"beat": "7-switched", "frames": 92, "frame_ms": {"avg": 17.52, "p99": 16.99, "max": 387.24}, "gpu_ms_avg": 12.76, "game_ms_avg": 12.62},
+    {"beat": "8-blackout", "frames": 347, "frame_ms": {"avg": 14.13, "p99": 17.37, "max": 144.06}, "gpu_ms_avg": 12.71, "game_ms_avg": 9.61},
+    {"beat": "9-woke", "frames": 153, "frame_ms": {"avg": 16.39, "p99": 16.80, "max": 382.41}, "gpu_ms_avg": 12.77, "game_ms_avg": 11.99}
+  ],
+  "sky": "set by -Exec"
+}
