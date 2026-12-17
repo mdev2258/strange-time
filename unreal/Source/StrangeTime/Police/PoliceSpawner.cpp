@@ -13,6 +13,10 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarPrewarm(TEXT("st.PolicePrewarm"), 1,
+	TEXT("1: make the first officer at the start, hidden, for the first real spawn to take. 0: make it when needed (the hitch)."));
 
 bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -185,7 +189,7 @@ void UPoliceSpawner::Tick(float)
 	}
 
 	// Once the world has settled: have an officer ready for the first spawn.
-	if (!bWarmed && Now > 2.0 && (World->GetAuthGameMode<AStrangeTimeGameMode>() || BenchCount > 0))
+	if (!bWarmed && Now > 2.0 && CVarPrewarm.GetValueOnGameThread() && (World->GetAuthGameMode<AStrangeTimeGameMode>() || BenchCount > 0))
 	{
 		bWarmed = true;
 		PreWarm(Target);
