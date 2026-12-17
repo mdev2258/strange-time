@@ -257,7 +257,11 @@ Port the moment-to-moment game, using the Godot scripts as the spec.
   5.8 min). Starts `Neil_Start` (Walmer Road flat 2B) and `Napier_2B` are always loaded. Benched
   1080p on the 2060: standing 7.6 ms GPU, driving Winter Road 9.7 ms (99.9 % of frames at 60),
   walking Fratton Road 8.7 ms; VRAM 2.9 of 5.2 GB (`unreal/Perf/m3-fratton-*.json`).
-  Still to do: seafront strip, HLOD, lamp lights and the day/night hookup.
+  The seafront strip east to Clarence Pier is its own level, `/Game/Maps/SouthseaSeafront` (3.0 × 0.8 km,
+  2,326 buildings, same origin as FrattonSouthsea so they line up; `make_area.ps1 southsea_seafront`):
+  standing 8.1-9.6 ms GPU, driving the Esplanade 10.0 ms, p99 frame 14-16 ms, VRAM 3.5 GB. It has the
+  terraces, roads, lamps and parked cars; the sea, prom, piers and groynes are M5.
+  Still to do: HLOD.
 
 **Done when:** you can walk out of Flat 2B, nick a car, get chased, switch, and black out,
 all in Unreal, at 60 fps.
