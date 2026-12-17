@@ -276,7 +276,7 @@ police spawn. Still rough: Neil_Start's camera sits behind a pair of bins, the n
 ### M4: Living streets
 - [ ] Generate ZoneGraph lanes from the `pompey.json` road graph (junctions, give-ways, roundabouts).
 - [ ] Mass traffic: hundreds of cheap cars, promoted to full Chaos vehicles near the player.
-- [ ] Mass crowds on the pavements, denser on Commercial Road and Albert Road, emptier at 3 am and in rain.
+- [x] Mass crowds on the pavements, denser on Commercial Road and Albert Road, emptier at 3 am and in rain: `Crowd/`, 200 people, +0.7 ms GPU and +1.2 ms game thread on Albert Road at noon (`Perf/m4-crowd-albert-road-*.json`); 11 people at 3 am in rain. People walk one road each and turn round at its end (no junction choices yet), mannequins near and grey capsules far.
 - [ ] **Police cars that chase you**, which the Godot version never had.
 - [ ] Reactions: people flee, film you, call it in.
 

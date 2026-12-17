@@ -170,6 +170,23 @@ Nicking a parked car: `AStrangeCar::FindParked(World, At, Radius)` asks whether 
 
 Tyre effects (`Vehicles/TyreFx.*`, on every `AStrangeCar`): when a wheel's Chaos slip or skid passes about 1 m/s, it lays skid-mark decals along its path (an 80-decal pool per car; the oldest fade out first) and puffs smoke (a pool of 64 camera-facing quads in one instanced mesh; no Niagara, which can't be authored from code). Both stop beyond 60 m of the camera. The two materials come from `Python/make_tyre_fx.py` (run it once in `UnrealEditor-Cmd`). Test: `-CarRunway -CarSkid -CarChase` (a handbrake turn on the flat strip, chase camera, shots in `-BenchOut`).
 
+## The crowd
+
+`Crowd/CrowdSubsystem` keeps up to 200 people walking the pavements round the player, as Mass entities
+(the MassGameplay plugin; `Crowd/CrowdMass` is their walk, `Crowd/CrowdPed` the close-up body). It's on
+in the game itself (the `AStrangeTimeGameMode`) and nowhere else, so other benches aren't charged: `-Crowd=<n>`
+on the command line or `st.Crowd <n>` in the console turns it on for a bench (0 off).
+
+Each person walks one side of one road, 2 m out from the kerb where `build_area.py` lays the pavement, and
+turns round at its end (junction choices are for later). Roads weigh by street: Albert Road and Commercial
+Road 4, primaries 2.5, residential 1, service lanes 0.15. The number out follows the clock and the weather
+(about 8% of 200 at 3 am, full from midday to 5, a bit under half again in heavy rain). People appear
+90-140 m from the player and are binned 170 m away. Mass draws each one as the UEFN mannequin on a looping
+walk inside 25 m (at most 40 of them), and as a person-sized grey capsule beyond.
+
+The three Mass processors that sort people by distance and draw them ship switched off; the subsystem
+switches them on (and Mass writes that to `Config/DefaultMass.ini`).
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
