@@ -1,0 +1,9 @@
+{
+  "what": "Fratton street lamps: 4x intensity, 50 deg outer / 10 deg inner cone, 1800 cm radius (st.LampScale/Cone/Inner/Radius defaults), unshadowed. 1080p, RTX 2060, view -11254,25115,250 yaw 100.4, overcast.",
+  "as_built_midnight": {"frame_ms": 9.72, "game_ms": 3.14},
+  "new_midnight": {"frame_ms": 10.14, "gpu_ms": 8.74, "game_ms": 3.68, "vram_mb": 2954},
+  "new_dusk_19_6": {"frame_ms": 9.53, "gpu_ms": 8.76, "game_ms": 3.21, "vram_mb": 2987},
+  "new_noon": {"frame_ms": 10.96, "gpu_ms": 10.30, "game_ms": 3.32, "vram_mb": 3007},
+  "variants_midnight_frame_ms": {"as built": 9.72, "cone60 inner15": 9.50, "cone60 inner15 x3": 9.44, "cone50 inner10 x4 r1800": 9.45},
+  "note": "Lamp variants cost the same as built to within noise; the 10.14 above is the 10 s final run."
+}
