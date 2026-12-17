@@ -138,6 +138,33 @@ void UStrangeTyreFx::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 	const bool bNear = FVector::DistSquared(CamAt, Car->GetActorLocation()) < FMath::Square(Range);
 	const FVector Velocity = Car->GetVelocity();
 	LogT += DeltaTime;
+
+	// First use of a material compiles its shaders and pipelines: a hitch of a second or more mid-skid. So the first car
+	// near the camera draws a decal and a puff once, under itself, for a few frames, and parks them again.
+	static bool bWarmedUp = false;
+	if (bNear && !bWarmedUp && Marks.Num() > 0 && Puffs.Num() > 0)
+	{
+		const FVector Under = Car->GetActorLocation();
+		if (WarmLeft < 0)
+		{
+			WarmLeft = 8;
+		}
+		Marks[0]->SetWorldLocationAndRotation(Under, FRotationMatrix::MakeFromXZ(FVector(0.f, 0.f, -1.f), Car->GetActorForwardVector()).Rotator());
+		Marks[0]->MarkRenderStateDirty();
+		Quads->UpdateInstanceTransform(0, FTransform(FRotationMatrix::MakeFromZ(CamAt - Under).Rotator(), Under + FVector(0.f, 0.f, 40.f), FVector(0.3f)), true, false, true);
+		Quads->SetCustomDataValue(0, 0, 0.02f, false);
+		Quads->MarkRenderStateDirty();
+		if (--WarmLeft == 0)
+		{
+			bWarmedUp = true;
+			Marks[0]->SetWorldLocation(FVector(0.f, 0.f, -100000.f));
+			Marks[0]->MarkRenderStateDirty();
+			Quads->UpdateInstanceTransform(0, FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, -100000.f), FVector::ZeroVector), true, false, true);
+			Quads->SetCustomDataValue(0, 0, 0.f, false);
+			Quads->MarkRenderStateDirty();
+		}
+		return;
+	}
 	for (int32 W = 0; W < V->GetNumWheels() && W < 4; ++W)
 	{
 		const FWheelStatus& S = V->GetWheelState(W);

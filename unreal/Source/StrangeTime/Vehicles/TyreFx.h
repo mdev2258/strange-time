@@ -53,6 +53,7 @@ private:
 	bool bHasMark[4] = {false, false, false, false};
 	float Emit[4] = {0.f, 0.f, 0.f, 0.f};
 	float LogT = 0.f;
+	int32 WarmLeft = -1;
 	bool bLog = false;
 
 	class UDecalComponent* MakeDecal();
