@@ -1,0 +1,123 @@
+{
+ "note": "Decal pool made up front plus a first-use warm-up (one decal and one puff drawn under the car). Handbrake turn on the flat strip (-CarRunway -CarSkid -CarChase), 1080p, RTX 2060, quiet PC (lock held, no other UnrealEditor running); three skid/plain pairs. Against m3-tyre-fx.json the skid run's p99 frame fell from 30.22 ms to about 13-14 ms and the 1051 ms first-use hitch is gone (max 15-20 ms). Skid and plain GPU ms are the same within noise (8.51-8.54 vs 8.50-8.56), so tyre FX cost is under 0.1 ms.",
+ "skid-1": {
+  "avg_fps": 97.0,
+  "low_1pct_fps": 70.7,
+  "frame_ms": {
+   "avg": 10.31,
+   "p50": 9.94,
+   "p99": 14.14,
+   "max": 17.44
+  },
+  "gpu_ms": {
+   "avg": 8.53,
+   "p50": 8.51,
+   "p99": 9.02
+  },
+  "vram_mb": {
+   "used": 3159,
+   "budget": 5187
+  },
+  "pct_frames_at_60": 99.9
+ },
+ "plain-1": {
+  "avg_fps": 99.0,
+  "low_1pct_fps": 77.0,
+  "frame_ms": {
+   "avg": 10.1,
+   "p50": 9.95,
+   "p99": 12.99,
+   "max": 15.53
+  },
+  "gpu_ms": {
+   "avg": 8.5,
+   "p50": 8.45,
+   "p99": 9.42
+  },
+  "vram_mb": {
+   "used": 3097,
+   "budget": 5187
+  },
+  "pct_frames_at_60": 100.0
+ },
+ "skid-2": {
+  "avg_fps": 98.5,
+  "low_1pct_fps": 74.9,
+  "frame_ms": {
+   "avg": 10.16,
+   "p50": 9.96,
+   "p99": 13.35,
+   "max": 19.68
+  },
+  "gpu_ms": {
+   "avg": 8.54,
+   "p50": 8.5,
+   "p99": 9.41
+  },
+  "vram_mb": {
+   "used": 3095,
+   "budget": 5187
+  },
+  "pct_frames_at_60": 99.9
+ },
+ "plain-2": {
+  "avg_fps": 100.1,
+  "low_1pct_fps": 78.3,
+  "frame_ms": {
+   "avg": 9.99,
+   "p50": 9.8,
+   "p99": 12.77,
+   "max": 16.8
+  },
+  "gpu_ms": {
+   "avg": 8.56,
+   "p50": 8.52,
+   "p99": 9.55
+  },
+  "vram_mb": {
+   "used": 3095,
+   "budget": 5187
+  },
+  "pct_frames_at_60": 100.0
+ },
+ "skid-3": {
+  "avg_fps": 102.5,
+  "low_1pct_fps": 78.4,
+  "frame_ms": {
+   "avg": 9.76,
+   "p50": 9.58,
+   "p99": 12.75,
+   "max": 15.03
+  },
+  "gpu_ms": {
+   "avg": 8.51,
+   "p50": 8.46,
+   "p99": 9.45
+  },
+  "vram_mb": {
+   "used": 3096,
+   "budget": 5187
+  },
+  "pct_frames_at_60": 100.0
+ },
+ "plain-3": {
+  "avg_fps": 102.0,
+  "low_1pct_fps": 79.5,
+  "frame_ms": {
+   "avg": 9.81,
+   "p50": 9.65,
+   "p99": 12.58,
+   "max": 21.35
+  },
+  "gpu_ms": {
+   "avg": 8.55,
+   "p50": 8.52,
+   "p99": 9.42
+  },
+  "vram_mb": {
+   "used": 3097,
+   "budget": 5187
+  },
+  "pct_frames_at_60": 99.9
+ }
+}
