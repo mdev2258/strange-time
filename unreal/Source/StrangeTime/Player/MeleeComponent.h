@@ -15,8 +15,10 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnPunchLanded, AActor* /*Victim*/);
  * range, in front of the puncher, takes the hit. At zero health it refills and says it was
  * knocked out (the game decides what that means). Distances are centimetres.
  *
- * Not wired into the game mode yet: no input, and no animation (the Game Animation Sample
- * has no punch). UCharacterProfile's PunchDamage and PunchCooldown are what to set here.
+ * The Game Animation Sample has no punch, so Punch() also swings an arm by hand: after the
+ * animation has been worked out, the upper arm and forearm (and everything on them) are
+ * rotated in component space, alternating arms. UCharacterProfile's PunchDamage and
+ * PunchCooldown are what to set here.
  */
 UCLASS(ClassGroup = "Strange Time", meta = (BlueprintSpawnableComponent))
 class STRANGETIME_API UMeleeComponent : public UActorComponent
@@ -54,6 +56,9 @@ public:
 
 	UMeleeComponent() { bWantsInitializeComponent = true; }
 
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
 	virtual void InitializeComponent() override { Health = MaxHealth; }
 
 	/** Throws a punch. False if the last one was too recent. */
@@ -64,6 +69,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Fighting")
 	void TakeHit(float Damage, FVector FromDir);
 
+	/** Seconds a swing takes. */
+	static constexpr double SwingTime = 0.5;
+
 private:
 	double NextPunchTime = 0.0;
+
+	// The arm swing: when it began (negative: not swinging), which arm, and who to tell when the pose is done.
+	double SwingStart = -1.0;
+	bool bRightArm = false;
+	TWeakObjectPtr<class USkeletalMeshComponent> SwingMesh;
+	FDelegateHandle PoseHook;
+	void SwingArm();
 };
