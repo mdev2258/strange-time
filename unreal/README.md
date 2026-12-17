@@ -147,7 +147,19 @@ Straight-line numbers, braking and ordinary cornering match car.gd.
 
 The mesh's own centre of mass came out 17 cm behind the midpoint and 69 cm up (car.gd has it at hub height), which made full lock at 45 mph spin the car; `CenterOfMassOverride` puts it 8 cm ahead of the midpoint and 38 cm up and it now holds a steady 1.1 g corner like car.gd's. If you change the COM, the per-axle spring rates in `StrangeCar.cpp` need re-measuring (`-CarTest` logs the ride height of each axle against the model's 27.1 cm).
 
-Nicking a parked car: `AStrangeCar::FindParked(World, At, Radius)` asks whether there is one, `AStrangeCar::NickNearest(World, At, Radius)` does it. The nearest parked hatch, saloon or coupe instance is removed from its `InstancedStaticMeshComponent` and a live car appears in its spot, heading and paint. Every nicked car is the hatchback for now, whatever it was parked as. Vans aren't swappable yet (the van is a body plus four wheel components). A live car with nobody in it sits on its handbrake. `-CarNick=X,Y` tests it: with `-BenchView` it drives the car off after 5 s and leaves the gap.
+Bodies: `AStrangeCar` is the hatchback; `AStrangeCarSports`, `AStrangeCarSuv` and `AStrangeCarPickup` are the Variety Pack's sports car, SUV and pickup. They're the same car model scaled by the body (mass, wheel radius, wheelbase, centre of mass; spring rates per kg on the axle, brake torque with mass x wheel radius, engine torque with mass, final drive with the driven wheel's radius, drag with mass), so nothing is tuned by hand per body, and each does about what car.gd does. `-CarTest -CarBody=sports|suv|pickup` measures one:
+
+| body | mass | 0-60 mph | top speed | 30-0 | full-lock 45 mph, steady |
+|---|---|---|---|---|---|
+| hatch | 1100 kg | 7.8 s | 97.5 mph | 9.5 m | 1.10 g |
+| sports | 1300 kg | 7.9 s | 97.6 mph | 9.8 m | 1.13 g |
+| suv | 1800 kg | 7.7 s | 97.6 mph | 10.1 m | 1.00 g |
+| pickup | 2000 kg | 7.7 s | 97.6 mph | 10.0 m | 1.00 g |
+| car.gd | 1100 kg | 7.5 s | 97 mph | 9.5 m | |
+
+(`unreal/Perf/m3-car-bodies.json`.) The streets park only these four, in these shares: hatch 60%, SUV 25%, pickup 10%, sports 5% (`tools/ue/build_area.py`, FAB_CARS), so a nicked car is the car that was parked. Add a body by adding a row to `BodyOf` in `StrangeCar.cpp`, a wheel-class pair and a car subclass.
+
+Nicking a parked car: `AStrangeCar::FindParked(World, At, Radius)` asks whether there is one, `AStrangeCar::NickNearest(World, At, Radius)` does it. The nearest parked car (by mesh name: `SM_Hatchback`, `SM_SportsCar`, `SM_SUV`, `SM_Pickup`) is removed from its `InstancedStaticMeshComponent` and the same body appears live in its spot, heading and paint. A live car with nobody in it sits on its handbrake. `-CarNick=X,Y` tests it: with `-BenchView` it drives the car off after 5 s and leaves the gap.
 
 Tyre effects (`Vehicles/TyreFx.*`, on every `AStrangeCar`): when a wheel's Chaos slip or skid passes about 1 m/s, it lays skid-mark decals along its path (an 80-decal pool per car; the oldest fade out first) and puffs smoke (a pool of 64 camera-facing quads in one instanced mesh; no Niagara, which can't be authored from code). Both stop beyond 60 m of the camera. The two materials come from `Python/make_tyre_fx.py` (run it once in `UnrealEditor-Cmd`). Test: `-CarRunway -CarSkid -CarChase` (a handbrake turn on the flat strip, chase camera, shots in `-BenchOut`).
 

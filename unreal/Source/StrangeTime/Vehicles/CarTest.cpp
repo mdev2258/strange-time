@@ -103,7 +103,13 @@ bool UCarTestSubsystem::SpawnCar(UWorld* World)
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	AStrangeCar* C = World->SpawnActor<AStrangeCar>(At, Facing, Params);
+	UClass* Class = AStrangeCar::StaticClass();
+	FString BodyArg;
+	FParse::Value(FCommandLine::Get(), TEXT("CarBody="), BodyArg);       // hatch (default), sports, suv, pickup
+	if (BodyArg == TEXT("sports")) { Class = AStrangeCarSports::StaticClass(); }
+	else if (BodyArg == TEXT("suv")) { Class = AStrangeCarSuv::StaticClass(); }
+	else if (BodyArg == TEXT("pickup")) { Class = AStrangeCarPickup::StaticClass(); }
+	AStrangeCar* C = Cast<AStrangeCar>(World->SpawnActor(Class, &At, &Facing, Params));
 	if (!C)
 	{
 		UE_LOG(LogStrangeTime, Error, TEXT("CarTest: couldn't spawn the car"));
@@ -204,6 +210,15 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 		if (PhaseT > 5.0 && !bNickDriving)
 		{
 			bNickDriving = true;
+			for (float Z : {30.f, 70.f})
+			{
+				FHitResult Hit;
+				const FVector From = C->GetActorLocation() + FVector(0.f, 0.f, Z) + C->GetActorForwardVector() * 150.f;
+				if (C->GetWorld()->LineTraceSingleByChannel(Hit, From, From + C->GetActorForwardVector() * 1500.f, ECC_Visibility, FCollisionQueryParams(NAME_None, false, C)))
+				{
+					UE_LOG(LogStrangeTime, Display, TEXT("CarTest: nick, at z %.0f the road ahead is blocked %.0f cm on by %s (%s)"), Z, Hit.Distance + 150.f, *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()));
+				}
+			}
 			C->DriveRoute(NickRoute, 500.f);
 		}
 		return;
@@ -238,7 +253,7 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 		}
 		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: phase %d, t %.0f s, %.1f mph, at %s; FL wheel bone %s; bodies%s"), int32(Phase), T, V / Mph,
 			*C->GetActorLocation().ToCompactString(), *Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).ToCompactString(), *Bodies);
-		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: attitude %s; ride Z FL %.1f RL %.1f (rest 27.1)"), *C->GetActorRotation().ToCompactString(), Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).Z, Mesh->GetBoneLocation(TEXT("Wheel_Rear_Left"), EBoneSpaces::ComponentSpace).Z);
+		UE_LOG(LogStrangeTime, Display, TEXT("CarTest: attitude %s; ride Z FL %.1f RL %.1f (rest: the hub heights in StrangeCar.cpp)"), *C->GetActorRotation().ToCompactString(), Mesh->GetBoneLocation(TEXT("Wheel_Front_Left"), EBoneSpaces::ComponentSpace).Z, Mesh->GetBoneLocation(TEXT("Wheel_Rear_Left"), EBoneSpaces::ComponentSpace).Z);
 	}
 	// Keep it on the runway's centre line (Y = 0, heading +X).
 	const float Steer = FMath::Clamp(-C->GetActorLocation().Y / 400.f - C->GetActorRotation().Yaw / 15.f, -0.3f, 0.3f);

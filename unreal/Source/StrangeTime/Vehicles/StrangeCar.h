@@ -6,6 +6,16 @@
 #include "VehicleAnimationInstance.h"
 #include "StrangeCar.generated.h"
 
+/** The bodies: the Vehicle Variety Pack's rigs. The streets park only these, so a nicked car is the car that was parked. */
+UENUM()
+enum class EStrangeBody : uint8
+{
+	Hatch,    // SK_Hatchback: what everything is tuned against
+	Sports,   // SK_SportsCar
+	Suv,      // SK_SUV
+	Pickup,   // SK_Pickup
+};
+
 /**
  * A car you can drive: Chaos wheeled vehicle on the Vehicle Variety Pack's hatchback (the same car
  * as the parked "hatch"), tuned against the Godot game's scripts/car.gd. Rear-wheel drive, because
@@ -21,7 +31,7 @@ class STRANGETIME_API AStrangeCar : public AWheeledVehiclePawn
 	GENERATED_BODY()
 
 public:
-	AStrangeCar();
+	AStrangeCar(const FObjectInitializer& Init);
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Forward speed it won't go past, cm/s, whoever's driving: Neil's 30 mph (1341), missions. 0 = only the car's own. */
@@ -54,6 +64,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Driving")
 	bool IsNickable() const { return bNickable; }
 
+	EStrangeBody Body = EStrangeBody::Hatch;
+
 	/** Where the driver stands once he's out: by the driver's door (right-hand drive, so the car's right), facing along the car. */
 	UFUNCTION(BlueprintPure, Category = "Driving")
 	FTransform GetDriverExit() const;
@@ -65,15 +77,15 @@ public:
 	void OnExited(APawn* Driver);
 
 	/**
-	 * Nicking. The nearest parked car (a hatch, saloon or coupe instance in the level) within Radius cm of At, or none.
+	 * Nicking. The nearest parked car (a hatch, SUV, pickup or sports car instance in the level) within Radius cm of At, or none.
 	 * With OutAt it also says where that car is (its instance transform, heading along X).
 	 */
 	static bool FindParked(UWorld* World, const FVector& At, float Radius, FTransform* OutAt = nullptr);
 
 	/**
 	 * Swaps that parked car for a live one in the same paint, same spot, same heading, and returns it (null if
-	 * none is near). Every nicked car becomes the hatchback for now, whatever it was parked as. The caller
-	 * possesses it and calls OnEntered; idle live cars just sit on the handbrake.
+	 * none is near). The caller possesses it and calls OnEntered; idle live cars just sit on the handbrake.
+	 * The parked car becomes the same body (EStrangeBody).
 	 */
 	static AStrangeCar* NickNearest(UWorld* World, const FVector& At, float Radius = 400.f);
 
@@ -90,7 +102,12 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Tyres")
 	TObjectPtr<class UStrangeTyreFx> TyreFx;
 
+protected:
+	/** For the other bodies: their constructors pass theirs. */
+	AStrangeCar(const FObjectInitializer& Init, EStrangeBody InBody);
+
 private:
+	float ExitSide = 140.f;      // cm from the middle to the driver's door
 	float InThrottle = 0.f, InSteer = 0.f;
 	bool bInHandbrake = false, bInputsSet = false;
 	TArray<FVector> Route;
@@ -101,22 +118,97 @@ private:
 	void RouteInputs();
 };
 
-/** The front wheels: steer, brake most, no drive, no handbrake. */
-UCLASS()
-class STRANGETIME_API UStrangeCarFrontWheel : public UChaosVehicleWheel
+/**
+ * The wheels: Chaos reads a wheel class's defaults, so each body has its own front and rear (radius and
+ * brakes follow the body's wheels; see StrangeCar.cpp). The hatch's are the ones car.gd was tuned on.
+ */
+UCLASS(Abstract)
+class STRANGETIME_API UStrangeCarWheel : public UChaosVehicleWheel
 {
 	GENERATED_BODY()
 public:
-	UStrangeCarFrontWheel();
+	/** Front: steers, brakes most, no drive. Rear: driven, the handbrake locks it. */
+	void Setup(EStrangeBody Body, bool bFront);
 };
 
-/** The rear wheels: driven, and the handbrake locks them. */
 UCLASS()
-class STRANGETIME_API UStrangeCarRearWheel : public UChaosVehicleWheel
+class STRANGETIME_API UStrangeCarFrontWheel : public UStrangeCarWheel
 {
 	GENERATED_BODY()
 public:
-	UStrangeCarRearWheel();
+	UStrangeCarFrontWheel() { Setup(EStrangeBody::Hatch, true); }
+};
+UCLASS()
+class STRANGETIME_API UStrangeCarRearWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangeCarRearWheel() { Setup(EStrangeBody::Hatch, false); }
+};
+UCLASS()
+class STRANGETIME_API UStrangeSportsFrontWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangeSportsFrontWheel() { Setup(EStrangeBody::Sports, true); }
+};
+UCLASS()
+class STRANGETIME_API UStrangeSportsRearWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangeSportsRearWheel() { Setup(EStrangeBody::Sports, false); }
+};
+UCLASS()
+class STRANGETIME_API UStrangeSuvFrontWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangeSuvFrontWheel() { Setup(EStrangeBody::Suv, true); }
+};
+UCLASS()
+class STRANGETIME_API UStrangeSuvRearWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangeSuvRearWheel() { Setup(EStrangeBody::Suv, false); }
+};
+UCLASS()
+class STRANGETIME_API UStrangePickupFrontWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangePickupFrontWheel() { Setup(EStrangeBody::Pickup, true); }
+};
+UCLASS()
+class STRANGETIME_API UStrangePickupRearWheel : public UStrangeCarWheel
+{
+	GENERATED_BODY()
+public:
+	UStrangePickupRearWheel() { Setup(EStrangeBody::Pickup, false); }
+};
+
+/** The other bodies: same car, same physics model, scaled to the body; nothing hand-tuned. */
+UCLASS()
+class STRANGETIME_API AStrangeCarSports : public AStrangeCar
+{
+	GENERATED_BODY()
+public:
+	AStrangeCarSports(const FObjectInitializer& Init) : AStrangeCar(Init, EStrangeBody::Sports) {}
+};
+UCLASS()
+class STRANGETIME_API AStrangeCarSuv : public AStrangeCar
+{
+	GENERATED_BODY()
+public:
+	AStrangeCarSuv(const FObjectInitializer& Init) : AStrangeCar(Init, EStrangeBody::Suv) {}
+};
+UCLASS()
+class STRANGETIME_API AStrangeCarPickup : public AStrangeCar
+{
+	GENERATED_BODY()
+public:
+	AStrangeCarPickup(const FObjectInitializer& Init) : AStrangeCar(Init, EStrangeBody::Pickup) {}
 };
 
 /**

@@ -1,0 +1,43 @@
+{
+ "note": "-CarTest per body (headless, 120 s). car.gd: 0-60 7.5 s, top 97 mph, 30-0 9.5 m. All bodies are the hatch model scaled by mass, wheel radius and wheelbase.",
+ "mass_kg": {
+  "hatch": 1100,
+  "sports": 1300,
+  "suv": 1800,
+  "pickup": 2000
+ },
+ "car_test": {
+  "hatch": {
+   "zero_to_60mph_s": 7.83,
+   "top_speed_mph": 97.5,
+   "stop_from_30mph_m": 9.47,
+   "neil_settled_mph": 28.9,
+   "full_lock_peak_g": 1.15,
+   "full_lock_steady_g": 1.1
+  },
+  "sports": {
+   "zero_to_60mph_s": 7.9,
+   "top_speed_mph": 97.6,
+   "stop_from_30mph_m": 9.83,
+   "neil_settled_mph": 28.9,
+   "full_lock_peak_g": 1.3,
+   "full_lock_steady_g": 1.13
+  },
+  "suv": {
+   "zero_to_60mph_s": 7.74,
+   "top_speed_mph": 97.6,
+   "stop_from_30mph_m": 10.05,
+   "neil_settled_mph": 28.9,
+   "full_lock_peak_g": 1.13,
+   "full_lock_steady_g": 1.0
+  },
+  "pickup": {
+   "zero_to_60mph_s": 7.74,
+   "top_speed_mph": 97.6,
+   "stop_from_30mph_m": 10.01,
+   "neil_settled_mph": 28.9,
+   "full_lock_peak_g": 1.17,
+   "full_lock_steady_g": 1.0
+  }
+ }
+}
