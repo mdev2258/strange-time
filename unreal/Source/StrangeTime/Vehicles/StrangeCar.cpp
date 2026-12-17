@@ -16,57 +16,109 @@
 #include "UObject/UObjectIterator.h"
 
 // The numbers below are car.gd's, turned into Chaos's terms (tools/cars/cargd_ref.py prints what
-// car.gd does in a straight line; the PR that tuned this has the two side by side).
+// car.gd does in a straight line; the PR that tuned this has the two side by side). They were tuned
+// on the hatchback; every other body is the same model scaled by its mass, wheel size and wheelbase
+// (Scale below), so nothing is tuned by hand per body.
 namespace Tune
 {
-	constexpr float Mass = 1100.f;             // kg
-	constexpr float WheelRadius = 27.f;        // cm: the hatchback's wheel bones sit 27 cm off the ground
+	constexpr float Mass = 1100.f;             // kg (the hatchback)
+	constexpr float WheelRadius = 27.1f;       // cm: the hatchback's wheel bones sit 27 cm off the ground
 	constexpr float WheelWidth = 22.f;
 	constexpr float SteerLock = 34.f;          // degrees at walking pace (car.gd lock_slow 0.6 rad)
 	constexpr float SteerLockFast = 0.142f;    // share of the lock left at 85 mph (car.gd: lock_fast 0.085 rad)
-	constexpr float SpringRateFront = 109.f;    // measured: sits the front wheels at the model's rest height (the hatch is front-heavy,
-	constexpr float SpringRateRear = 95.f;    // so the rate follows the sprung mass: about the same ride frequency, like car.gd)
+	constexpr float SpringPerKgFront = 0.1838f; // per kg on the axle: the hatch's 109 and 95 (measured to sit it at the model's rest
+	constexpr float SpringPerKgRear = 0.1873f;  // height), over its 54/46 front/rear weight
 	constexpr float Grip = 1.15f;              // car.gd grip
 	constexpr float BrakeTorqueFront = 870.f;  // Nm: 1 g, 62% on the front (brake_g, brake_front)
 	constexpr float BrakeTorqueRear = 540.f;
+	constexpr float ComAhead = 0.039f;         // the hatch's COM, ahead of the wheelbase midpoint, in wheelbases
+	constexpr float ComHeight = 1.4f;          // and its height, in hub heights (car.gd: at hub height; Chaos's mesh COM spun it)
+	constexpr float ChassisArea = 180.f * 150.f; // the hatch's, for the drag
 }
 
-AStrangeCar::AStrangeCar()
+namespace
+{
+	/** A body: its skeletal mesh, the paint slot, its mass, where its wheel bones sit (cm) and the mesh's half-size. */
+	struct FBody
+	{
+		const TCHAR* Mesh;
+		const TCHAR* PaintSlot;
+		float Mass;
+		float XFront, XRear, HubFront, HubRear;
+		float ExtX, ExtY, ExtZ;
+	};
+
+	const FBody& BodyOf(EStrangeBody B)
+	{
+		static const FBody Bodies[] = {
+			{TEXT("/Game/VehicleVarietyPack/Skeletons/SK_Hatchback.SK_Hatchback"), TEXT("M_Hatchback_BODY"), 1100.f, 118.f, -120.f, 27.1f, 27.1f, 197.f, 90.f, 61.8f},
+			{TEXT("/Game/VehicleVarietyPack/Skeletons/SK_SportsCar.SK_SportsCar"), TEXT("M_Exterior"), 1300.f, 119.3f, -135.1f, 30.2f, 34.1f, 218.f, 112.f, 56.6f},
+			{TEXT("/Game/VehicleVarietyPack/Skeletons/SK_SUV.SK_SUV"), TEXT("M_Body"), 1800.f, 150.4f, -114.1f, 37.6f, 37.8f, 210.6f, 98.2f, 83.4f},
+			{TEXT("/Game/VehicleVarietyPack/Skeletons/SK_Pickup.SK_Pickup"), TEXT("Pickup_Body"), 2000.f, 144.7f, -110.7f, 30.3f, 30.3f, 214.5f, 95.6f, 71.3f},
+		};
+		return Bodies[static_cast<int32>(B)];
+	}
+
+	float FrontShare(const FBody&) { return 0.5f + Tune::ComAhead; }    // the share of the weight on the front axle
+}
+
+AStrangeCar::AStrangeCar(const FObjectInitializer& Init) : AStrangeCar(Init, EStrangeBody::Hatch)
+{
+}
+
+AStrangeCar::AStrangeCar(const FObjectInitializer& Init, EStrangeBody InBody) : Super(Init), Body(InBody)
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/VehicleVarietyPack/Skeletons/SK_Hatchback.SK_Hatchback"));
+	const FBody& B = BodyOf(Body);
+	const float Scale = B.Mass / Tune::Mass;
+	ConstructorHelpers::FObjectFinder<USkeletalMesh> BodyMesh(B.Mesh);
 	USkeletalMeshComponent* M = GetMesh();
-	if (Body.Succeeded())
+	if (BodyMesh.Succeeded())
 	{
-		M->SetSkeletalMesh(Body.Object);
+		M->SetSkeletalMesh(BodyMesh.Object);
 	}
+	ExitSide = B.ExtY + 50.f;
 	M->SetAnimInstanceClass(UStrangeCarAnim::StaticClass());
 	M->BodyInstance.bSimulatePhysics = true;
 
 	UChaosWheeledVehicleMovementComponent* V = CastChecked<UChaosWheeledVehicleMovementComponent>(GetVehicleMovement());
-	V->Mass = Tune::Mass;
-	V->ChassisWidth = 180.f;
-	V->ChassisHeight = 150.f;
-	V->DragCoefficient = 0.25f;                // 0.5 rho Cd A = car.gd's drag, 0.42 N per (m/s)^2
-	V->DownforceCoefficient = 0.5f;
+	V->Mass = B.Mass;
+	V->ChassisWidth = 2.f * B.ExtY;
+	V->ChassisHeight = 2.43f * B.ExtZ;
+	// 0.5 rho Cd A = car.gd's drag, 0.42 N per (m/s)^2 for the hatch; kept in proportion to the mass, so every body
+	// accelerates and tops out alike (car.gd has one car model).
+	const float AreaRatio = Tune::ChassisArea / (V->ChassisWidth * V->ChassisHeight);
+	V->DragCoefficient = 0.25f * Scale * AreaRatio;
+	V->DownforceCoefficient = 0.5f * Scale * AreaRatio;
 	// The mesh's own COM came out 17 cm behind the midpoint and 69 cm up (car.gd: hub height, 35 cm): it spun at
 	// full lock. A hatch is about 55/45 front-heavy and carries its weight low.
 	V->SetRequiresControllerForInputs(false);   // traffic and the bench drive it with nobody in it
 	V->bEnableCenterOfMassOverride = true;
-	V->CenterOfMassOverride = FVector(8.f, 0.f, 38.f);
+	V->CenterOfMassOverride = FVector((B.XFront + B.XRear) * 0.5f + Tune::ComAhead * (B.XFront - B.XRear), 0.f, Tune::ComHeight * (B.HubFront + B.HubRear) * 0.5f);
 
 	V->WheelSetups.SetNum(4);
 	const TCHAR* Bones[] = {TEXT("Wheel_Front_Left"), TEXT("Wheel_Front_Right"), TEXT("Wheel_Rear_Left"), TEXT("Wheel_Rear_Right")};
+	TSubclassOf<UChaosVehicleWheel> Front = UStrangeCarFrontWheel::StaticClass(), Rear = UStrangeCarRearWheel::StaticClass();
+	switch (Body)
+	{
+	case EStrangeBody::Sports: Front = UStrangeSportsFrontWheel::StaticClass(); Rear = UStrangeSportsRearWheel::StaticClass(); break;
+	case EStrangeBody::Suv: Front = UStrangeSuvFrontWheel::StaticClass(); Rear = UStrangeSuvRearWheel::StaticClass(); break;
+	case EStrangeBody::Pickup: Front = UStrangePickupFrontWheel::StaticClass(); Rear = UStrangePickupRearWheel::StaticClass(); break;
+	default: break;
+	}
 	for (int32 I = 0; I < 4; ++I)
 	{
 		V->WheelSetups[I].BoneName = Bones[I];
-		V->WheelSetups[I].WheelClass = I < 2 ? UStrangeCarFrontWheel::StaticClass() : UStrangeCarRearWheel::StaticClass();
+		V->WheelSetups[I].WheelClass = I < 2 ? Front : Rear;
 	}
 
 	// Engine: car.gd launches at 5.2 m/s^2 (grip-limited) and is power-limited past 12 m/s, which is
 	// 69 kW. Chaos loses more to its drivetrain, so 212 Nm flat to 3300 rpm (measured: car.gd's 0-60), constant power after.
-	V->EngineSetup.MaxTorque = 212.f;
+	// Torque goes with the mass, and the final drive with the driven wheel's radius: the same force per kg at the
+	// same road speed, so every body does car.gd's 0-60 and top speed.
+	const float DrivenRadius = B.HubRear / Tune::WheelRadius;
+	V->EngineSetup.MaxTorque = 212.f * Scale;
 	V->EngineSetup.MaxRPM = 6500.f;
 	FRichCurve* Torque = V->EngineSetup.TorqueCurve.GetRichCurve();
 	Torque->Reset();
@@ -77,7 +129,7 @@ AStrangeCar::AStrangeCar()
 	Torque->AddKey(6500.f, 0.51f);
 	V->DifferentialSetup.DifferentialType = EVehicleDifferential::RearWheelDrive;
 	V->TransmissionSetup.bUseAutomaticGears = true;
-	V->TransmissionSetup.FinalRatio = 3.0f;
+	V->TransmissionSetup.FinalRatio = 3.0f * DrivenRadius;
 	V->TransmissionSetup.ForwardGearRatios = {3.2f, 2.1f, 1.5f, 1.15f, 0.92f};
 	V->TransmissionSetup.ChangeUpRPM = 6000.f;
 	V->TransmissionSetup.ChangeDownRPM = 2500.f;
@@ -90,9 +142,9 @@ AStrangeCar::AStrangeCar()
 
 	Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
 	Boom->SetupAttachment(M);
-	Boom->SetRelativeLocation(FVector(0.f, 0.f, 120.f));
+	Boom->SetRelativeLocation(FVector(0.f, 0.f, 1.94f * B.ExtZ));
 	Boom->SetRelativeRotation(FRotator(-12.f, 0.f, 0.f));
-	Boom->TargetArmLength = 650.f;
+	Boom->TargetArmLength = 650.f * B.ExtX / 197.f;
 	Boom->bEnableCameraRotationLag = true;
 	Boom->CameraRotationLagSpeed = 6.f;
 	Boom->bDoCollisionTest = true;
@@ -119,7 +171,7 @@ void AStrangeCar::DriveRoute(const TArray<FVector>& Points, float Speed)
 FTransform AStrangeCar::GetDriverExit() const
 {
 	// ponytail: a fixed spot beside the door; check for a wall or a parked car there when step 2 needs it.
-	return FTransform(GetActorRotation(), GetActorTransform().TransformPosition(FVector(20.f, 140.f, 20.f)));
+	return FTransform(GetActorRotation(), GetActorTransform().TransformPosition(FVector(20.f, ExitSide, 20.f)));
 }
 
 void AStrangeCar::OnEntered_Implementation(APawn* Driver)
@@ -134,19 +186,23 @@ void AStrangeCar::OnExited_Implementation(APawn* Driver)
 
 namespace
 {
-	/** Which way the parked car's mesh faces, as degrees from its local X (build_area.py places it at yaw - face); -1 = not one we swap. */
-	float FaceOf(const UStaticMesh* M)
+	/** The parked car's mesh: the body it becomes (the same car, so a nick keeps its body). All four face +X, as the hatch always did (build_area.py places them at yaw - face). */
+	bool KindOf(const UStaticMesh* M, EStrangeBody& Body, float& Face)
 	{
+		static const TPair<const TCHAR*, EStrangeBody> Meshes[] = {
+			{TEXT("SM_Hatchback"), EStrangeBody::Hatch}, {TEXT("SM_SportsCar"), EStrangeBody::Sports},
+			{TEXT("SM_SUV"), EStrangeBody::Suv}, {TEXT("SM_Pickup"), EStrangeBody::Pickup}};
 		const FString N = M ? M->GetName() : FString();
-		if (N == TEXT("SM_Hatchback"))
+		Face = 0.f;
+		for (const TPair<const TCHAR*, EStrangeBody>& P : Meshes)
 		{
-			return 0.f;
+			if (N == P.Key)
+			{
+				Body = P.Value;
+				return true;
+			}
 		}
-		if (N == TEXT("generic_sedan_car") || N == TEXT("generic_sport_coupe_car"))
-		{
-			return 90.f;
-		}
-		return -1.f;    // vans: a body and four wheels in six components; not yet
+		return false;
 	}
 
 	struct FParkedCar
@@ -155,6 +211,7 @@ namespace
 		int32 Index = INDEX_NONE;
 		FTransform At;
 		float Face = 0.f;
+		EStrangeBody Body = EStrangeBody::Hatch;
 		float Dist = TNumericLimits<float>::Max();
 	};
 
@@ -164,8 +221,9 @@ namespace
 		// ponytail: a scan of every instance, ~1000 of them: fine on a keypress, index it if it ever runs per frame.
 		for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
 		{
-			const float Face = FaceOf(It->GetStaticMesh());
-			if (Face < 0.f || It->GetWorld() != World)
+			EStrangeBody Body;
+			float Face;
+			if (It->GetWorld() != World || !KindOf(It->GetStaticMesh(), Body, Face))
 			{
 				continue;
 			}
@@ -181,6 +239,7 @@ namespace
 						Best.Index = I;
 						Best.At = T;
 						Best.Face = Face;
+						Best.Body = Body;
 						Best.Dist = D;
 					}
 				}
@@ -222,11 +281,19 @@ AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Ra
 	P.Comp->RemoveInstance(P.Index);                                      // first, so it doesn't spawn inside its own ghost
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AStrangeCar* Car = World->SpawnActor<AStrangeCar>(Where, Heading, Params);
+	UClass* Class = AStrangeCar::StaticClass();
+	switch (P.Body)
+	{
+	case EStrangeBody::Sports: Class = AStrangeCarSports::StaticClass(); break;
+	case EStrangeBody::Suv: Class = AStrangeCarSuv::StaticClass(); break;
+	case EStrangeBody::Pickup: Class = AStrangeCarPickup::StaticClass(); break;
+	default: break;
+	}
+	AStrangeCar* Car = Cast<AStrangeCar>(World->SpawnActor(Class, &Where, &Heading, Params));
 	UE_LOG(LogStrangeTime, Display, TEXT("Nick: %s instance %d of %s, paint %s"), *GetNameSafe(Car), P.Index, *GetNameSafe(P.Comp->GetStaticMesh()), *GetNameSafe(Paint));
 	if (Car && Paint)
 	{
-		Car->GetMesh()->SetMaterialByName(TEXT("M_Hatchback_BODY"), Paint);
+		Car->GetMesh()->SetMaterialByName(BodyOf(P.Body).PaintSlot, Paint);
 	}
 	return Car;
 }
@@ -304,44 +371,42 @@ void AStrangeCar::Tick(float DeltaSeconds)
 	M->SetHandbrakeInput(bInHandbrake);
 }
 
-UStrangeCarFrontWheel::UStrangeCarFrontWheel()
+void UStrangeCarWheel::Setup(EStrangeBody Body, bool bFront)
 {
-	AxleType = EAxleType::Front;
-	WheelRadius = Tune::WheelRadius;
-	WheelWidth = Tune::WheelWidth;
-	bAffectedBySteering = true;
-	MaxSteerAngle = Tune::SteerLock;
-	bAffectedByEngine = false;
-	bAffectedByHandbrake = false;
-	MaxBrakeTorque = Tune::BrakeTorqueFront;
+	const FBody& B = BodyOf(Body);
+	const float R = bFront ? B.HubFront : B.HubRear;
+	const float Scale = B.Mass / Tune::Mass;
+	const float Brake = Scale * R / Tune::WheelRadius;       // a stop in the same g needs torque with the mass and the wheel's radius
+	const float Share = bFront ? FrontShare(B) : 1.f - FrontShare(B);
+	WheelRadius = R;
+	WheelWidth = Tune::WheelWidth * R / Tune::WheelRadius;
 	FrictionForceMultiplier = 2.f * Tune::Grip;      // Chaos's default is 2
 	SuspensionMaxRaise = 11.f;                  // car.gd bump_travel / droop_travel
 	SuspensionMaxDrop = 13.f;
 	SuspensionDampingRatio = 0.38f;
-	SpringRate = Tune::SpringRateFront;
+	SpringRate = (bFront ? Tune::SpringPerKgFront : Tune::SpringPerKgRear) * B.Mass * Share;
 	SpringPreload = 0.f;
 	RollbarScaling = 0.25f;                     // anti_roll
-}
-
-UStrangeCarRearWheel::UStrangeCarRearWheel()
-{
-	AxleType = EAxleType::Rear;
-	WheelRadius = Tune::WheelRadius;
-	WheelWidth = Tune::WheelWidth;
-	bAffectedBySteering = false;
-	MaxSteerAngle = 0.f;
-	bAffectedByEngine = true;
-	bAffectedByHandbrake = true;
-	bTractionControlEnabled = true;             // car.gd trims the engine before the rear steps out
-	MaxBrakeTorque = Tune::BrakeTorqueRear;
-	MaxHandBrakeTorque = 3000.f;
-	FrictionForceMultiplier = 2.f * Tune::Grip;
-	SuspensionMaxRaise = 11.f;
-	SuspensionMaxDrop = 13.f;
-	SuspensionDampingRatio = 0.38f;
-	SpringRate = Tune::SpringRateRear;
-	SpringPreload = 0.f;
-	RollbarScaling = 0.25f;
+	if (bFront)
+	{
+		AxleType = EAxleType::Front;
+		bAffectedBySteering = true;
+		MaxSteerAngle = Tune::SteerLock;
+		bAffectedByEngine = false;
+		bAffectedByHandbrake = false;
+		MaxBrakeTorque = Tune::BrakeTorqueFront * Brake;
+	}
+	else
+	{
+		AxleType = EAxleType::Rear;
+		bAffectedBySteering = false;
+		MaxSteerAngle = 0.f;
+		bAffectedByEngine = true;
+		bAffectedByHandbrake = true;
+		bTractionControlEnabled = true;             // car.gd trims the engine before the rear steps out
+		MaxBrakeTorque = Tune::BrakeTorqueRear * Brake;
+		MaxHandBrakeTorque = 3000.f * Brake;
+	}
 }
 
 namespace
