@@ -8,7 +8,9 @@ public class StrangeTime : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AIModule",
 			"Slate", "SlateCore", "UMG", "ChaosVehicles" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore", "Json", "MeshDescription",
-			"StaticMeshDescription", "AssetRegistry" });
+			"StaticMeshDescription", "AssetRegistry",
+			"MassCore", "MassEntity", "MassCommon", "MassActors", "MassSpawner", "MassSimulation", "MassLOD", "MassMovement",
+			"MassRepresentation" });
 
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

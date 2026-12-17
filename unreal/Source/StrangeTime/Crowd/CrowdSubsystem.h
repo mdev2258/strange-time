@@ -1,0 +1,77 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MassEntityConfigAsset.h"
+#include "MassEntityTypes.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "CrowdSubsystem.generated.h"
+
+class FMapData;
+
+/** A line of pavement, cm: the walk lane beside one side of a road. */
+struct FCrowdPath
+{
+	TArray<FVector2f> Pts;
+	TArray<float> Cum;       // distance to each point
+	float Length = 0.f;
+
+	/** The point S cm along, and the way the path runs there. */
+	FVector2f At(float S, FVector2f& Dir) const;
+};
+
+/** A place a person can be put: every 4 m along every path. */
+struct FCrowdSample
+{
+	FVector2f P;
+	int32 Path;
+	float S;
+	float Weight;    // busy streets more
+};
+
+/**
+ * The pavement crowd (M4): up to MaxAgents Mass entities walking the pavements around the player,
+ * thicker on the busy roads (Albert Road, the primaries), thinner at 3 am and in the rain. Game
+ * worlds with map data, and only in the game itself, with -Crowd=<n> or with `st.Crowd <n>`:
+ * a bench of something else isn't charged for people.
+ *
+ * Everyone is within Spawn ring of the player: fill 8-140 m at first, replace the ones left
+ * 170 m behind at 90-140 m. Each walks one side of one road back and forth (no junction choices yet).
+ * Mass draws them: the UEFN mannequin (ACrowdPed) inside about 25 m, a grey capsule's worth of
+ * instanced mesh further out.
+ */
+UCLASS()
+class STRANGETIME_API UCrowdSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual TStatId GetStatId() const override;
+
+	TArray<FCrowdPath> Paths;
+	float GroundZ = 6.f;     // the pavement's height
+
+	int32 NumAgents() const { return Agents.Num(); }
+	int32 MaxAgents = 200;
+
+private:
+	bool IsWanted();
+	void BuildPaths(const FMapData& Data);
+	void BuildConfig();
+	float Density() const;
+	void Cull(const FVector2f& Origin, int32 Want);
+	void Fill(const FVector2f& Origin, int32 Want);
+
+	UPROPERTY()
+	FMassEntityConfig Config;
+
+	TArray<FCrowdSample> Samples;
+	TArray<FMassEntityHandle> Agents;
+	FRandomStream Rng{4242};
+	float Accum = 0.f;
+	double NextLog = 0.0;
+	int32 Mode = -2;         // -2 not asked yet, 0 off, 1 on
+	bool bBuilt = false;
+};
