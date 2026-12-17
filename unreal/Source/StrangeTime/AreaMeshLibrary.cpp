@@ -192,6 +192,19 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 				FName(*(FPaths::GetBaseFilename(MeshPath) + (MaterialName.IsEmpty() ? TEXT("") : TEXT("_") + MaterialName)))),
 			RF_Transactional);
 		Component->SetStaticMesh(Mesh);
+		// Kit has no collision except what you can walk or drive into (garden walls, piers, railings,
+		// hedges): a physics body per instance, ~3000 a streaming cell, is created on the game thread as
+		// the cell loads, and was the driving hitch. Windows, doors, bins and so on aren't solid anyway.
+		static const TCHAR* Solid[] = {TEXT("st_wall"), TEXT("st_pier"), TEXT("st_coping"), TEXT("st_railing"), TEXT("st_hedge")};
+		bool bSolid = bPath;
+		for (const TCHAR* Prefix : Solid)
+		{
+			bSolid = bSolid || Part.Key.StartsWith(Prefix);
+		}
+		if (!bSolid)
+		{
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
 		if (!MaterialName.IsEmpty())
 		{
 			// A Fab car: hundreds of them, each many materials, would keep Lumen capturing their cards

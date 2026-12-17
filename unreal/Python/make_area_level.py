@@ -20,6 +20,12 @@ AREA = ARGS[ARGS.index("--area") + 1] if "--area" in ARGS else "walmer_road"
 MAP_NAME = "".join(w.title() for w in AREA.split("_"))
 MAP = f"/Game/Maps/{MAP_NAME}"
 MESHES = f"/Game/Area/{AREA}"
+# --variant <x>: a copy of the level (/Game/Maps/<Area>_<x>, /Game/Area/<area>_<x>) to try a rule
+# on without touching the one others bench on.
+VARIANT = ARGS[ARGS.index("--variant") + 1] if "--variant" in ARGS else ""
+if VARIANT:
+    MAP += f"_{VARIANT}"
+    MESHES += f"_{VARIANT}"
 MATERIALS = "/Game/Area/Materials"
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 MESH_JSON = os.path.join(PROJECT, "Saved", "Area", f"{AREA}.mesh.json")
@@ -1221,7 +1227,8 @@ def main():
         # The shared materials are the Walmer Road build's (it runs with the Unreal lock): a box
         # area only loads them, so it can build headless (-nullrhi) without the lock. Its own
         # sign atlas is its own.
-        make_signs_material()
+        if not (VARIANT and unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/M_{SIGNS}")):
+            make_signs_material()
         wet = {p.split(".")[0].split("/")[-1][3:-4]: unreal.load_asset(p)
                for p in unreal.EditorAssetLibrary.list_assets(MATERIALS, recursive=False)
                if p.split(".")[0].split("/")[-1].startswith("MI_") and p.split(".")[0].endswith("_wet")}
