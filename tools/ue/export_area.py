@@ -33,6 +33,10 @@ AREAS = {
     # Partition, so its meshes are cut in 64 m cells (half a 128 m streaming cell) and the bench
     # camera stands on Fratton Road.
     "fratton_southsea": {"box": [135.0, 1568.0, -1049.0, 794.0], "cell_m": 64.0, "view_road": "Fratton Road"},
+    # The seafront south of it, from Clarence Pier to the Cockleshell memorial and South Parade Pier
+    # to the Castle. centre_of: the same origin as Fratton/Southsea, so the two levels line up.
+    "southsea_seafront": {"box": [-1300.0, 1700.0, 794.0, 1500.0], "cell_m": 64.0, "view_road": "Clarence Esplanade",
+                          "centre_of": "fratton_southsea"},
 }
 
 # Player starts in a box area: name -> story plot. Each stands on the pavement 0.9 m out from
@@ -146,7 +150,8 @@ def main():
 
     box = [float(v) for v in a.box.split(",")] if a.box else preset.get("box")
     if box:
-        cx, cz = (box[0] + box[1]) / 2, (box[2] + box[3]) / 2
+        ob = AREAS[preset["centre_of"]]["box"] if preset.get("centre_of") else box
+        cx, cz = (ob[0] + ob[1]) / 2, (ob[2] + ob[3]) / 2
     elif a.centre:
         cx, cz = (float(v) for v in a.centre.split(","))
     else:
