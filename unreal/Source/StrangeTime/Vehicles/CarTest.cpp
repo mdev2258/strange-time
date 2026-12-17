@@ -15,6 +15,8 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "Camera/CameraActor.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/PlayerController.h"
 
 namespace
@@ -27,7 +29,7 @@ bool UCarTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UWorld* World = Cast<UWorld>(Outer);
 	return World && World->IsGameWorld() && (FParse::Param(FCommandLine::Get(), TEXT("CarTest"))
-		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarRunway")));
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("CarDrive=")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarNick")) || FCString::Strifind(FCommandLine::Get(), TEXT("CarRunway")));
 }
 
 bool UCarTestSubsystem::SpawnCar(UWorld* World)
@@ -133,10 +135,102 @@ bool UCarTestSubsystem::SpawnCar(UWorld* World)
 	return true;
 }
 
+void UCarTestSubsystem::NickRow(UWorld* World)
+{
+	// A row of parked cars, one of each body, so the nick can be checked per type whatever the level has parked.
+	APlayerController* PC = UGameplayStatics::GetPlayerController(World, 0);
+	FString Arg, Out;
+	FParse::Value(FCommandLine::Get(), TEXT("CarNickRow="), Arg, false);
+	FParse::Value(FCommandLine::Get(), TEXT("BenchOut="), Out);
+	TArray<FString> Points;
+	Arg.ParseIntoArray(Points, TEXT(";"));
+	TArray<FVector> Route;
+	for (const FString& P : Points)
+	{
+		TArray<FString> Xyz;
+		if (P.ParseIntoArray(Xyz, TEXT(",")) == 3)
+		{
+			Route.Add(FVector(FCString::Atod(*Xyz[0]), FCString::Atod(*Xyz[1]), FCString::Atod(*Xyz[2])));
+		}
+	}
+	if (!PC || Route.Num() < 2)
+	{
+		return;
+	}
+	const FVector Dir = (Route[1] - Route[0]).GetSafeNormal2D();
+	static ACameraActor* Cam = nullptr;
+	if (RowStage == 0)
+	{
+		static const TCHAR* Meshes[] = {TEXT("SM_Hatchback"), TEXT("SM_SUV"), TEXT("SM_SportsCar"), TEXT("SM_Pickup")};
+		static const TCHAR* Slots[] = {TEXT("M_Hatchback_BODY"), TEXT("M_Main"), TEXT("Mi_SportsCar_Body"), TEXT("Pickup_Body")};
+		AActor* Holder = World->SpawnActor<AActor>(Route[0], FRotator::ZeroRotator);
+		USceneComponent* Root = NewObject<USceneComponent>(Holder);
+		Holder->SetRootComponent(Root);
+		Root->RegisterComponent();
+		for (int32 I = 0; I < 4; ++I)
+		{
+			UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/VehicleVarietyPack/Meshes/%s.%s"), Meshes[I], Meshes[I]));
+			UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Area/Materials/M_carpaint_%d.M_carpaint_%d"), I * 2, I * 2));
+			if (!M)
+			{
+				UE_LOG(LogStrangeTime, Error, TEXT("CarTest: no %s"), Meshes[I]);
+				continue;
+			}
+			UInstancedStaticMeshComponent* Comp = NewObject<UInstancedStaticMeshComponent>(Holder);
+			Comp->SetStaticMesh(M);
+			Comp->SetMobility(EComponentMobility::Movable);
+			if (Paint)
+			{
+				Comp->SetMaterial(M->GetMaterialIndex(Slots[I]), Paint);
+			}
+			Comp->RegisterComponent();
+			FVector P = Route[0] + Dir * (600.f * I) + FVector(0.f, 0.f, 0.f);
+			FHitResult Ground;
+			if (World->LineTraceSingleByChannel(Ground, P + FVector(0.f, 0.f, 3000.f), P - FVector(0.f, 0.f, 3000.f), ECC_Visibility))
+			{
+				P.Z = Ground.Location.Z;
+			}
+			Comp->AddInstance(FTransform(Dir.Rotation(), P), true);
+			UE_LOG(LogStrangeTime, Display, TEXT("CarTest: parked %s at %s paint %s"), Meshes[I], *P.ToCompactString(), *GetNameSafe(Paint));
+		}
+		RowCentre = Route[0] + Dir * 900.f;
+		const FVector Side(-Dir.Y, Dir.X, 0.f);      // from behind the row, a bit to one side and up, so all four show
+		Cam = World->SpawnActor<ACameraActor>(Route[0] - Dir * 900.f + Side * 350.f + FVector(0.f, 0.f, 330.f), FRotator::ZeroRotator);
+		Cam->SetActorRotation((RowCentre + FVector(0.f, 0.f, 60.f) - Cam->GetActorLocation()).Rotation());
+		PC->SetViewTarget(Cam);
+		RowStage = 1;
+		return;
+	}
+	if (RowStage == 1 && T > 4.0)
+	{
+		FScreenshotRequest::RequestScreenshot(Out / TEXT("nick-before.png"), false, false);
+		RowStage = 2;
+	}
+	else if (RowStage == 2 && T > 5.0)
+	{
+		for (int32 I = 0; I < 4; ++I)
+		{
+			AStrangeCar* N = AStrangeCar::NickNearest(World, Route[0] + Dir * (600.f * I), 250.f);
+			UE_LOG(LogStrangeTime, Display, TEXT("CarTest: nick %d -> %s"), I, N ? *N->GetClass()->GetName() : TEXT("nothing"));
+		}
+		RowStage = 3;
+	}
+	else if (RowStage == 3 && T > 8.0)
+	{
+		FScreenshotRequest::RequestScreenshot(Out / TEXT("nick-after.png"), false, false);
+		RowStage = 4;
+	}
+}
+
 void UCarTestSubsystem::Tick(float DeltaTime)
 {
 	T += DeltaTime;
 	PhaseT += DeltaTime;
+	if (FCString::Strifind(FCommandLine::Get(), TEXT("CarNickRow=")))
+	{
+		NickRow(GetWorld());
+		return;
+	}
 	if (Phase == EPhase::Spawn)
 	{
 		if (SpawnCar(GetWorld()) && Phase == EPhase::Spawn)

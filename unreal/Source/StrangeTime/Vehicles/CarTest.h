@@ -14,6 +14,9 @@
  *                                                  Writes car_test.json next to the bench's report.json.
  *   -CarNick=X,Y                                   nick the parked car nearest that spot (cm), then drive it
  *                                                  off after 5 s, leaving the gap (use with -BenchView)
+ *   -CarNickRow="X,Y,Z;X,Y,Z"                    parks one of each body (hatch, SUV, sports, pickup) in a row
+ *                                                  down that route's first leg, shoots them, nicks all four,
+ *                                                  shoots again (nick-before.png, nick-after.png in -BenchOut)
  * Run either through Scripts/bench.ps1 -Extra "...".
  */
 UCLASS()
@@ -39,6 +42,9 @@ private:
 	TObjectPtr<class ACameraActor> ChaseCam;
 	float ChaseYaw = 0.f;
 	int32 SkidShots = 0;
+	int32 RowStage = 0;
+	FVector RowCentre = FVector::ZeroVector;
+	void NickRow(UWorld* World);
 
 	bool SpawnCar(UWorld* World);
 	void Next(EPhase P) { Phase = P; PhaseT = 0.0; }
