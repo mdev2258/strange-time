@@ -246,7 +246,7 @@ Port the moment-to-moment game, using the Godot scripts as the spec.
         top 97.5 mph (97), 30-0 in 9.4 m (9.5) (`unreal/Perf/m3-car-tuning.json`, `tools/cars/cargd_ref.py`).
   - [x] Nicking parked cars: `AStrangeCar::NickNearest` swaps the parked instance for a live car in its spot and paint (hatch, saloon, coupe; vans later).
 - [ ] Melee; heat 0 to 3 belonging to the body; bobbies on foot; arrests (`wanted_manager.gd`, `police.gd`).
-  - Done so far: Player/MeleeComponent (punch, health, knock-out) and Player/HeatComponent (heat 0-3, suspicion, cooling), with StrangeTime.Player automation tests. Not wired into the game mode; no police yet.
+  - Done so far: Player/MeleeComponent (punch, health, knock-out) and Player/HeatComponent (heat 0-3, suspicion, cooling), with StrangeTime.Player automation tests. Now wired into the game mode (`AStrangeTimeGameMode`): left mouse punches (no animation yet), a punch or a nicked car is a crime, the police's arrest blacks out and wakes Neil at Neil_Start with the heat gone, and the stars show top right (`Player/HeatStars`). Not done: a punch animation, the custody suite, the police's heat-driven spawn rarely finds a spot (World's `UPoliceSpawner`).
 - [ ] Day/night with the real December sun, the weather states, lamps on at dusk, windows lit at teatime (`sky_cycle.gd`).
 - [x] Minimap, big map, GPS along the road graph.
 - [x] PCG + World Partition over Southsea and Fratton, the Acts 1–2 area.

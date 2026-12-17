@@ -63,6 +63,8 @@ public:
 	/** The HUD: the radar, bottom left. Zoomed out while the player's in a car. */
 	UPROPERTY(Transient)
 	TObjectPtr<class UMinimap> Minimap;
+	UPROPERTY(Transient)
+	TObjectPtr<class UHeatStars> Stars;
 
 protected:
 	virtual void SetupInputComponent() override;
@@ -73,4 +75,5 @@ private:
 	void OnSwitchPressed();
 	void OnInteractPressed();
 	void OnMapPressed();
+	void OnPunchPressed();
 };
