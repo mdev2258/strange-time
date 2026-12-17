@@ -188,19 +188,36 @@ def clear_spot(pos, yaw):
                 for i in json.load(f)["instances"]:
                     if i["part"].startswith(("st_bin", "st_hedge", "st_pier", "st_railing")) and math.dist(i["t"][:2], pos[:2]) < 800:
                         pts.append((i["t"][0], i["t"][1], 150.0))
+    # Not in the road, and as near the kerb as it can be: the follow camera sits behind the player and
+    # backs into the house wall if there's no room, so the more pavement behind him the better.
+    roads = [(r["points"], r["width_cm"] / 2.0 + 20.0) for r in AREA_DATA.get("roads", [])
+             if any(math.dist(q, pos[:2]) < 3000 for q in r["points"])]
+
+    def beyond_kerb(x, y):
+        """How far (cm) outside the nearest road's kerb; negative in the road."""
+        best = 1e9
+        for pl, half in roads:
+            for (ax, ay), (bx, by) in zip(pl, pl[1:]):
+                dx, dy = bx - ax, by - ay
+                t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / ((dx * dx + dy * dy) or 1.0)))
+                best = min(best, math.dist((x, y), (ax + t * dx, ay + t * dy)) - half)
+        return best
+
     fx, fy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
     best = None
-    for a in range(0, 501, 25):           # out from the door
+    for a in range(0, 301, 25):           # out from the door
         for s in range(-500, 501, 25):    # along the street
             x, y = pos[0] + fx * a - fy * s, pos[1] + fy * a + fx * s
+            kerb = beyond_kerb(x, y)
             cx, cy = x - fx * 250.0, y - fy * 250.0      # where the camera sits behind the player
-            if (all(math.dist((x, y), (px, py)) >= r for px, py, r in pts)
-                    and all(math.dist((cx, cy), (px, py)) >= 120.0 for px, py, r in pts)
-                    and (best is None or a * a + s * s < best[0])):
-                best = (a * a + s * s, x, y)
+            if (kerb >= 0.0 and all(math.dist((x, y), (px, py)) >= r for px, py, r in pts)
+                    and all(math.dist((cx, cy), (px, py)) >= 120.0 for px, py, r in pts)):
+                score = kerb + 0.3 * math.hypot(a, s)
+                if best is None or score < best[0]:
+                    best = (score, x, y, math.hypot(a, s), kerb)
     if best is None:
         return pos
-    log(f"start moved {math.sqrt(best[0]) / 100:.1f} m to clear ground")
+    log(f"start moved {best[3] / 100:.1f} m to clear ground, {best[4]:.0f} cm from the kerb")
     return [round(best[1], 1), round(best[2], 1), pos[2]]
 
 

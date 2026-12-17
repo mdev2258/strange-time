@@ -650,10 +650,13 @@ CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "T
 # (yaw)). Their paint is our M_carpaint_<variant>, put in the paint slot (AreaMeshLibrary's
 # "<mesh>__<slot>=<material>"). The data's vans are pickups.
 VP = "/Game/VehicleVarietyPack/Meshes/SM_"
-FAB_CARS = {"hatch": (VP + "Hatchback", "M_Hatchback_BODY", 0.0, 0.60, 0.0),
-            "suv": (VP + "SUV", "M_Main", 0.0, 0.25, 0.0),
-            "pickup": (VP + "Pickup", "Pickup_Body", 0.0, 0.10, 0.0),
-            "sports": (VP + "SportsCar", "Mi_SportsCar_Body", 0.0, 0.05, 0.0)}
+# The lift puts the tyres' bottoms 1 cm into the road: the meshes' lowest points are hatch -6.6, SUV +2.5,
+# sports -2.0 cm from the pivot; the pickup's (-0.5) isn't its tyres (they float ~4-10 cm at 0: the rear
+# ones higher than the front), so its lift is by eye, from a low shot beside a parked one.
+FAB_CARS = {"hatch": (VP + "Hatchback", "M_Hatchback_BODY", 5.6, 0.60, 0.0),
+            "suv": (VP + "SUV", "M_Main", -3.5, 0.25, 0.0),
+            "pickup": (VP + "Pickup", "Pickup_Body", -6.5, 0.10, 0.0),
+            "sports": (VP + "SportsCar", "Mi_SportsCar_Body", 1.0, 0.05, 0.0)}
 
 
 def parked_cars(area, instances):
