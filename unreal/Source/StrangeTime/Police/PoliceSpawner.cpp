@@ -11,6 +11,7 @@
 #include "AIController.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
 bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -36,10 +37,9 @@ void UPoliceSpawner::Arrested(AActor*, AActor* Target)
 	OnArrested.Broadcast(Target);
 }
 
-ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
+UClass* UPoliceSpawner::OfficerClass(AActor* Target) const
 {
-	UWorld* World = GetWorld();
-	AStrangeTimeGameMode* GM = World->GetAuthGameMode<AStrangeTimeGameMode>();
+	AStrangeTimeGameMode* GM = GetWorld()->GetAuthGameMode<AStrangeTimeGameMode>();
 	UClass* Class = GM ? GM->Character.LoadSynchronous() : nullptr;
 	if (!Class)
 	{
@@ -49,34 +49,18 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 			Class = W->GetClass();
 		}
 	}
-	if (!Class)
-	{
-		return nullptr;
-	}
-	// The floor under the spot.
-	FHitResult Floor;
-	FVector Pos(At.X, At.Y, Target->GetActorLocation().Z);
-	if (World->LineTraceSingleByChannel(Floor, FVector(At.X, At.Y, Pos.Z + 3000.0), FVector(At.X, At.Y, Pos.Z - 3000.0), ECC_WorldStatic))
-	{
-		Pos.Z = Floor.ImpactPoint.Z + 100.0;
-	}
+	return Class;
+}
+
+ACharacter* UPoliceSpawner::MakeBody(UClass* Class, const FVector& Pos, const FRotator& Rot)
+{
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	ACharacter* C = World->SpawnActor<ACharacter>(Class, Pos, FRotator(0.0, (Target->GetActorLocation() - Pos).Rotation().Yaw, 0.0), Params);
+	ACharacter* C = GetWorld()->SpawnActor<ACharacter>(Class, Pos, Rot, Params);
 	if (!C)
 	{
 		return nullptr;
 	}
-	C->AIControllerClass = AAIController::StaticClass();
-	C->SpawnDefaultController();
-
-	UMeleeComponent* Melee = NewObject<UMeleeComponent>(C, TEXT("Melee"));
-	Melee->RegisterComponent();
-	UPoliceBrain* Brain = NewObject<UPoliceBrain>(C, TEXT("PoliceBrain"));
-	Brain->RegisterComponent();
-	Brain->Target = Target;
-	Brain->OnArrested.AddUObject(this, &UPoliceSpawner::Arrested);
-
 	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
 	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
 		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
@@ -96,6 +80,78 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 	{
 		AStrangeTimeGameMode::Dress(C, Look);
 	}
+	return C;
+}
+
+void UPoliceSpawner::PreWarm(AActor* Target)
+{
+	// The first officer costs a few hundred ms (the Game Animation Sample's character, then the face's
+	// textures), a hitch in the middle of a chase. So make one at the start, parked and hidden at the
+	// player's feet, and the first real spawn takes it.
+	UClass* Class = OfficerClass(Target);
+	if (!Class)
+	{
+		return;
+	}
+	Spare = MakeBody(Class, Target->GetActorLocation() + FVector(0, 0, 300.0), FRotator::ZeroRotator);
+	if (Spare)
+	{
+		Spare->SetActorHiddenInGame(true);
+		Spare->SetActorEnableCollision(false);
+		if (UCharacterMovementComponent* Move = Spare->GetCharacterMovement())
+		{
+			Move->DisableMovement();
+		}
+	}
+}
+
+ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
+{
+	UWorld* World = GetWorld();
+	UClass* Class = OfficerClass(Target);
+	if (!Class)
+	{
+		return nullptr;
+	}
+	// The floor under the spot.
+	FHitResult Floor;
+	FVector Pos(At.X, At.Y, Target->GetActorLocation().Z);
+	if (World->LineTraceSingleByChannel(Floor, FVector(At.X, At.Y, Pos.Z + 3000.0), FVector(At.X, At.Y, Pos.Z - 3000.0), ECC_WorldStatic))
+	{
+		Pos.Z = Floor.ImpactPoint.Z + 100.0;
+	}
+	const FRotator Face(0.0, (Target->GetActorLocation() - Pos).Rotation().Yaw, 0.0);
+	ACharacter* C = nullptr;
+	if (Spare)
+	{
+		C = Spare;
+		Spare = nullptr;
+		C->TeleportTo(Pos, Face);
+		C->SetActorHiddenInGame(false);
+		C->SetActorEnableCollision(true);
+		if (UCharacterMovementComponent* Move = C->GetCharacterMovement())
+		{
+			Move->SetMovementMode(MOVE_Walking);
+		}
+	}
+	else
+	{
+		C = MakeBody(Class, Pos, Face);
+	}
+	if (!C)
+	{
+		return nullptr;
+	}
+	C->AIControllerClass = AAIController::StaticClass();
+	C->SpawnDefaultController();
+
+	UMeleeComponent* Melee = NewObject<UMeleeComponent>(C, TEXT("Melee"));
+	Melee->RegisterComponent();
+	UPoliceBrain* Brain = NewObject<UPoliceBrain>(C, TEXT("PoliceBrain"));
+	Brain->RegisterComponent();
+	Brain->Target = Target;
+	Brain->OnArrested.AddUObject(this, &UPoliceSpawner::Arrested);
+
 	Officers.Add(C);
 	return C;
 }
@@ -126,6 +182,13 @@ void UPoliceSpawner::Tick(float)
 	if (!Target)
 	{
 		return;
+	}
+
+	// Once the world has settled: have an officer ready for the first spawn.
+	if (!bWarmed && Now > 2.0 && (World->GetAuthGameMode<AStrangeTimeGameMode>() || BenchCount > 0))
+	{
+		bWarmed = true;
+		PreWarm(Target);
 	}
 
 	Officers.RemoveAll([](const TWeakObjectPtr<ACharacter>& O) { return !O.IsValid(); });

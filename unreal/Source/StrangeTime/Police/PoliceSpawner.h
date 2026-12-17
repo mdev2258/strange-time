@@ -51,7 +51,15 @@ public:
 
 private:
 	ACharacter* SpawnOfficer(const FVector2f& At, AActor* Target);
+	UClass* OfficerClass(AActor* Target) const;
+	ACharacter* MakeBody(UClass* Class, const FVector& Pos, const FRotator& Rot);
+	void PreWarm(AActor* Target);
 	void Arrested(AActor* Officer, AActor* Target);
+
+	/** An officer made early (hidden, parked) so the first real one doesn't hitch. */
+	UPROPERTY()
+	TObjectPtr<ACharacter> Spare;
+	bool bWarmed = false;
 
 	FRandomStream Rng{1234};
 	double NextSpawn = 0.0;
