@@ -46,6 +46,7 @@ private:
 	float Elapsed = 0.f;
 	TArray<float> FrameMs;
 	TArray<float> GpuMs;
+	TArray<float> GameMs;
 	bool bShotRequested = false;
 	int32 FramesSinceShot = 0;
 	TArray<double> View;          // X, Y, Z, Pitch, Yaw, or empty

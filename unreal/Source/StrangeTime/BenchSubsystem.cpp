@@ -17,6 +17,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "RHI.h"
+#include "RenderTimer.h"
 #include "UnrealClient.h"
 
 #if PLATFORM_WINDOWS
@@ -167,6 +168,7 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 	{
 		FrameMs.Add(DeltaTime * 1000.f);
 		GpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		GameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
 		return true;
 	}
 
@@ -331,6 +333,8 @@ void UBenchSubsystem::WriteReport() const
 	TArray<float> Sorted = FrameMs;
 	Sorted.Sort();
 	TArray<float> GpuSorted = GpuMs;
+	TArray<float> GameSorted = GameMs;
+	GameSorted.Sort();
 	GpuSorted.Sort();
 
 	int32 Under60 = 0;
@@ -366,6 +370,7 @@ void UBenchSubsystem::WriteReport() const
 		TEXT("  \"low_1pct_fps\": %.1f,\n")
 		TEXT("  \"frame_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f, \"max\": %.2f},\n")
 		TEXT("  \"gpu_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f},\n")
+		TEXT("  \"game_ms\": {\"avg\": %.2f, \"p99\": %.2f},\n")
 		TEXT("  \"pct_frames_at_60\": %.1f,\n")
 		TEXT("  \"vram_mb\": {\"used\": %.0f, \"budget\": %.0f}\n")
 		TEXT("}\n"),
@@ -379,6 +384,7 @@ void UBenchSubsystem::WriteReport() const
 		P99Ms > 0.f ? 1000.f / P99Ms : 0.f,
 		AvgMs, Percentile(Sorted, 0.5f), P99Ms, Sorted.Num() ? Sorted.Last() : 0.f,
 		Mean(GpuMs), Percentile(GpuSorted, 0.5f), Percentile(GpuSorted, 0.99f),
+		Mean(GameMs), Percentile(GameSorted, 0.99f),
 		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f,
 		VramUsed, VramBudget);
 
