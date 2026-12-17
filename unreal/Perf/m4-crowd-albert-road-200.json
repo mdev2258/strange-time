@@ -1,0 +1,16 @@
+{
+  "map": "FrattonSouthsea",
+  "resolution": [1920, 1080],
+  "gpu": "NVIDIA GeForce RTX 2060",
+  "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+  "seconds": 10.0,
+  "frames": 948,
+  "avg_fps": 94.8,
+  "low_1pct_fps": 78.7,
+  "frame_ms": {"avg": 10.55, "p50": 10.47, "p99": 12.70, "max": 14.73},
+  "gpu_ms": {"avg": 9.60, "p50": 9.39, "p99": 10.45},
+  "game_ms": {"avg": 4.51, "p99": 6.35},
+  "pct_frames_at_60": 100.0,
+  "vram_mb": {"used": 3184, "budget": 5187},
+  "sky": "set by -Exec"
+}
