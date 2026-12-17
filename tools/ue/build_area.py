@@ -1040,6 +1040,7 @@ def street_lamps(m, area):
 # would pass through a building. At the corners of side roads: now and then a pillar box, a
 # green telecom cabinet, a pair of bollards. The data's litter bins.
 DROPS = []                 # (x, y, z, building id, house): filled in by facade()
+POLES = []                 # (x, y) of the telegraph poles, for the index (make_area_level keeps the start clear of them)
 POLE_EVERY, POLE_H, POLE_REACH = 4000.0, 850.0, 2600.0
 
 
@@ -1089,6 +1090,7 @@ def street_furniture(m, area, houses):
             x, y = c.x - v[1] / k * o * sd, c.y + v[0] / k * o * sd
             if clear(x, y) and not near_junction.contains(Point(x, y)):
                 poles.append((x, y))
+                POLES.append((round(x, 1), round(y, 1)))
                 cylinder(m, "pole_wood", x, y, 12.0, pave_h, pave_h + 300.0)
                 cylinder(m, "pole_wood", x, y, 10.5, pave_h + 300.0, pave_h + 600.0)
                 cylinder(m, "pole_wood", x, y, 9.0, pave_h + 600.0, pave_h + POLE_H)
@@ -1325,6 +1327,7 @@ def build(area):
     houses = [Polygon(b["ring"]) for b in area["buildings"] if len(b["ring"]) >= 3]
     chimneys, instances = set(), []
     DROPS.clear()
+    POLES.clear()
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
             build_house(m, b, chimneys, area["pave_h_cm"], instances)
@@ -1345,7 +1348,7 @@ def build(area):
         cells.append({"name": f"Cell_{cx}_{cy}",
                       "sections": [{"mat": mat, **s} for mat, s in sorted(secs.items()) if s["idx"]]})
     return {"version": 1, "area": area["area"], "cell_cm": CELL, "cells": cells, "instances": instances,
-            "view": view_point(area)}
+            "view": view_point(area), "poles": POLES[:]}
 
 
 def split_grid(out, folder):

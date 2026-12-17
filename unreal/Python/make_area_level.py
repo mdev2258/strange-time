@@ -175,12 +175,14 @@ def make_materials():
 def clear_spot(pos, yaw):
     """The nearest bit of ground to pos with nothing within a metre and a half (bins, poles, hedges, walls,
     trees, cars): the door's step has the neighbours' wheelie bins and a lamp post right by it, and a
-    player standing between them has the camera against a bin. Looks along yaw (out from the door)."""
+    player standing between them has the camera against a bin (and 2.5 m behind, where the follow camera
+    sits, must be clear too). Looks along yaw (out from the door)."""
     pts = [(o["pos"][0], o["pos"][1], 150.0) for k in ("lamps", "trees", "furniture", "garden_walls") for o in AREA_DATA.get(k, [])]
     pts += [(o["pos"][0], o["pos"][1], 280.0) for o in AREA_DATA.get("parked", [])]
     if os.path.exists(MESH_JSON):       # the wheelie bins and hedges are kit parts, not in the data
         with open(MESH_JSON) as f:
             index = json.load(f)
+        pts += [(x, y, 150.0) for x, y in index.get("poles", [])]
         for g in index.get("grids", []):
             with open(os.path.join(os.path.dirname(MESH_JSON), g)) as f:
                 for i in json.load(f)["instances"]:
@@ -191,7 +193,10 @@ def clear_spot(pos, yaw):
     for a in range(0, 501, 25):           # out from the door
         for s in range(-500, 501, 25):    # along the street
             x, y = pos[0] + fx * a - fy * s, pos[1] + fy * a + fx * s
-            if all(math.dist((x, y), (px, py)) >= r for px, py, r in pts) and (best is None or a * a + s * s < best[0]):
+            cx, cy = x - fx * 250.0, y - fy * 250.0      # where the camera sits behind the player
+            if (all(math.dist((x, y), (px, py)) >= r for px, py, r in pts)
+                    and all(math.dist((cx, cy), (px, py)) >= 120.0 for px, py, r in pts)
+                    and (best is None or a * a + s * s < best[0])):
                 best = (a * a + s * s, x, y)
     if best is None:
         return pos
