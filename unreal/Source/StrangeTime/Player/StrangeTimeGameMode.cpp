@@ -16,6 +16,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "EngineUtils.h"
+#include "Containers/Ticker.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
@@ -210,6 +211,42 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	});
 }
 
+namespace
+{
+// Everyone dressed as a MetaHuman has two skeletons: the sample's (hidden, motion matched) and the MetaHuman's (retargeted
+// from it). Four times a second, anyone whose MetaHuman hasn't been on screen lately has the sample's skeleton's pose
+// left alone (movement still goes on, he just isn't posed), and the MetaHuman's own parts only pose when rendered.
+struct FDressed
+{
+	TWeakObjectPtr<ACharacter> Who;
+	TWeakObjectPtr<AActor> Look;
+};
+TArray<FDressed> GDressed;
+
+bool BudgetAnimation(float)
+{
+	for (int32 I = GDressed.Num() - 1; I >= 0; --I)
+	{
+		ACharacter* Who = GDressed[I].Who.Get();
+		AActor* Look = GDressed[I].Look.Get();
+		if (!Who || !Look)
+		{
+			GDressed.RemoveAtSwap(I);
+			continue;
+		}
+		bool bSeen = false;
+		TInlineComponentArray<USkeletalMeshComponent*> Meshes(Look);
+		for (const USkeletalMeshComponent* M : Meshes)
+		{
+			bSeen |= M->WasRecentlyRendered(0.4f);
+		}
+		Who->GetMesh()->VisibilityBasedAnimTickOption = bSeen ? EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones
+			: EVisibilityBasedAnimTickOption::OnlyTickMontagesWhenNotRendered;
+	}
+	return true;
+}
+}
+
 AActor* AStrangeTimeGameMode::Dress(ACharacter* Who, UClass* LookClass)
 {
 	if (!Who || !LookClass)
@@ -223,6 +260,17 @@ AActor* AStrangeTimeGameMode::Dress(ACharacter* Who, UClass* LookClass)
 	{
 		UE_LOG(LogStrangeTime, Error, TEXT("Couldn't spawn %s to dress %s"), *GetNameSafe(LookClass), *Who->GetName());
 		return nullptr;
+	}
+	// The sample's own gameplay camera ticks on every character (15 a frame with the police out, ~0.4 ms of
+	// game thread in an Insights trace) and nothing here looks through it: AThirdPersonCamera does.
+	TInlineComponentArray<UActorComponent*> Parts(Who);
+	for (UActorComponent* Part : Parts)
+	{
+		if (Part->GetClass()->GetName().Contains(TEXT("GameplayCameraComponent")))
+		{
+			Part->SetComponentTickEnabled(false);
+			Part->Deactivate();
+		}
 	}
 	Look->AttachToComponent(Who->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 	Who->GetMesh()->SetVisibility(false);
@@ -238,7 +286,13 @@ AActor* AStrangeTimeGameMode::Dress(ACharacter* Who, UClass* LookClass)
 			M->SetAnimInstanceClass(LoadClass<UAnimInstance>(nullptr,
 				TEXT("/Game/Blueprints/RetargetedCharacters/ABP_GenericRetarget.ABP_GenericRetarget_C")));
 		}
+		M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	}
+	if (GDressed.Num() == 0)
+	{
+		static FTSTicker::FDelegateHandle Handle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&BudgetAnimation), 0.25f);
+	}
+	GDressed.Add({Who, Look});
 	return Look;
 }
 
