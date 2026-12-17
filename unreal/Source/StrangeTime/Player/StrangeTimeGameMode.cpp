@@ -204,9 +204,9 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	});
 	Later(PunchFrom, [this, PC]
 	{
-		// Test hook: throw a punch every second from then on.
+		// Test hook: throw a punch every 0.9 s from then on (so the shot catches different beats).
 		FTimerHandle Loop;
-		GetWorldTimerManager().SetTimer(Loop, FTimerDelegate::CreateLambda([this, PC] { Punch(PC); }), 1.f, true);
+		GetWorldTimerManager().SetTimer(Loop, FTimerDelegate::CreateLambda([this, PC] { Punch(PC); }), 0.9f, true);
 	});
 }
 
@@ -379,7 +379,7 @@ void AStrangeTimeGameMode::Punch(APlayerController* PC)
 	{
 		if (UMeleeComponent* Fists = Now->FindComponentByClass<UMeleeComponent>())
 		{
-			Fists->Punch();   // there's no punch animation in the sample yet: he just hits
+			Fists->Punch();
 		}
 	}
 }
