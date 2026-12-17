@@ -316,19 +316,38 @@ TArray<FVector2f> FMapData::Route(const FVector2f& From, const FVector2f& To, bo
 
 bool FMapData::RandomRoadSpot(const FVector2f& Centre, float Min, float Max, FRandomStream& Rng, FVector2f& Out) const
 {
-	for (int32 Try = 0; Try < 400 && Roads.Num(); ++Try)
+	// Every road point in the ring, then one of them at random: picking a random road and hoping it
+	// passes within 50 m of you missed more often than not on a big area. A miss widens the ring.
+	const FGraph& G = GetGraph();
+	for (int32 Pass = 0; Pass < 3; ++Pass)
 	{
-		const FMapRoad& R = Roads[Rng.RandRange(0, Roads.Num() - 1)];
-		if (R.Points.Num() < 2)
+		const float Lo = Pass == 2 ? Min * 0.5f : Min;
+		const float Hi = Pass == 0 ? Max : Max * (Pass == 1 ? 1.6f : 2.5f);
+		TArray<FVector2f> Found;
+		for (const FGraph::FSeg& S : G.Segs)
 		{
-			continue;
+			const FVector2f A = G.Pos[S.A];
+			const FVector2f D = G.Pos[S.B] - A;
+			const float L2 = D.SizeSquared();
+			const float Near = L2 > 0.f ? FMath::Clamp(FVector2f::DotProduct(Centre - A, D) / L2, 0.f, 1.f) : 0.f;
+			if (FVector2f::Distance(A + D * Near, Centre) > Hi)
+			{
+				continue;
+			}
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt(FMath::Sqrt(L2) / 400.f));    // a point every 4 m
+			for (int32 i = 0; i <= Steps; ++i)
+			{
+				const FVector2f P = A + D * (float(i) / Steps);
+				const float Dist = FVector2f::Distance(P, Centre);
+				if (Dist >= Lo && Dist <= Hi)
+				{
+					Found.Add(P);
+				}
+			}
 		}
-		const int32 i = Rng.RandRange(0, R.Points.Num() - 2);
-		const FVector2f P = FMath::Lerp(R.Points[i], R.Points[i + 1], Rng.FRand());
-		const float D = FVector2f::Distance(P, Centre);
-		if (D >= Min && D <= Max)
+		if (Found.Num())
 		{
-			Out = P;
+			Out = Found[Rng.RandRange(0, Found.Num() - 1)];
 			return true;
 		}
 	}
