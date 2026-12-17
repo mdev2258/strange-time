@@ -203,6 +203,10 @@ void UStrangeTyreFx::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 			Emit[W] = 0.f;
 			continue;
 		}
+		if (!EnsureQuads())      // the first slide makes the smoke quads (any car, not just the one the warm-up used)
+		{
+			return;
+		}
 		if (!bHasMark[W])
 		{
 			LastMark[W] = S.ContactPoint;
