@@ -32,14 +32,27 @@ void UStrangeTyreFx::BeginPlay()
 {
 	Super::BeginPlay();
 	bLog = FParse::Param(FCommandLine::Get(), TEXT("CarFxLog"));
+}
+
+bool UStrangeTyreFx::EnsureQuads()
+{
+	if (Quads)
+	{
+		return true;
+	}
+	if (bNoFx)
+	{
+		return false;
+	}
 	SkidMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Vehicles/Strange/M_SkidMark.M_SkidMark"));
 	UMaterialInterface* Smoke = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Vehicles/Strange/M_TyreSmoke.M_TyreSmoke"));
 	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 	if (!SkidMaterial || !Smoke || !Plane)
 	{
 		UE_LOG(LogStrangeTime, Warning, TEXT("TyreFx: no skid/smoke materials (run Python/make_tyre_fx.py); no tyre effects"));
+		bNoFx = true;
 		SetComponentTickEnabled(false);
-		return;
+		return false;
 	}
 	Quads = NewObject<UInstancedStaticMeshComponent>(GetOwner(), TEXT("TyreSmoke"));
 	Quads->SetStaticMesh(Plane);
@@ -62,11 +75,7 @@ void UStrangeTyreFx::BeginPlay()
 		Quads->AddInstance(FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, -100000.f), FVector::ZeroVector));
 		Quads->SetCustomDataValue(I, 0, 0.f, false);
 	}
-	Marks.Init(nullptr, MaxMarks);
-	for (int32 I = 0; I < MaxMarks; ++I)
-	{
-		Marks[I] = MakeDecal();       // all of them now, parked far below the road: first use is then a move, not a spawn and a shader compile
-	}
+	return true;
 }
 
 UDecalComponent* UStrangeTyreFx::MakeDecal()
@@ -90,23 +99,36 @@ void UStrangeTyreFx::LayMark(int32 Wheel, const FVector& From, const FVector& To
 	{
 		return;
 	}
-	UDecalComponent* D = Marks[NextMark];
-	if (!D || !IsValid(D))
+	// Decals are made as they are needed, up to MaxMarks; after that the oldest is moved to the front.
+	UDecalComponent* D;
+	if (Marks.Num() < MaxMarks)
 	{
-		D = Marks[NextMark] = MakeDecal();      // one that faded out and was destroyed
+		D = MakeDecal();
+		Marks.Add(D);
+	}
+	else
+	{
+		D = Marks[NextMark];
+		if (!D || !IsValid(D))
+		{
+			D = Marks[NextMark] = MakeDecal();      // one that faded out and was destroyed
+		}
 	}
 	// Projects down, wide across the tyre, long along the road: local X down, Z along.
 	D->DecalSize = FVector(8.f, 11.f, (To - From).Size2D() * 0.5f + 4.f);
 	D->SetWorldLocationAndRotation((From + To) * 0.5f, FRotationMatrix::MakeFromXZ(FVector(0.f, 0.f, -1.f), Along).Rotator());
 	D->MarkRenderStateDirty();
 	D->SetFadeOut(MarkFade, MarkFadeLen, false);
-	NextMark = (NextMark + 1) % Marks.Num();
-	// The next one to be reused starts fading now, so a full pool never pops a mark out of nothing.
-	if (UDecalComponent* Old = Marks[NextMark])
+	if (Marks.Num() >= MaxMarks)
 	{
-		if (IsValid(Old) && Old->GetComponentLocation().Z > -50000.f)      // one that has been used
+		NextMark = (NextMark + 1) % Marks.Num();
+		// The next one to be reused starts fading now, so a full pool never pops a mark out of nothing.
+		if (UDecalComponent* Old = Marks[NextMark])
 		{
-			Old->SetFadeOut(0.f, 1.5f, false);
+			if (IsValid(Old))
+			{
+				Old->SetFadeOut(0.f, 1.5f, false);
+			}
 		}
 	}
 }
@@ -130,7 +152,7 @@ void UStrangeTyreFx::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 	const APawn* Car = Cast<APawn>(GetOwner());
 	UChaosWheeledVehicleMovementComponent* V = Car ? Cast<UChaosWheeledVehicleMovementComponent>(Car->GetMovementComponent()) : nullptr;
 	APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
-	if (!V || !Quads || !Cam)
+	if (!V || !Cam)
 	{
 		return;
 	}
@@ -142,23 +164,24 @@ void UStrangeTyreFx::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 	// First use of a material compiles its shaders and pipelines: a hitch of a second or more mid-skid. So the first car
 	// near the camera draws a decal and a puff once, under itself, for a few frames, and parks them again.
 	static bool bWarmedUp = false;
-	if (bNear && !bWarmedUp && Marks.Num() > 0 && Puffs.Num() > 0)
+	if (bNear && !bWarmedUp && EnsureQuads())
 	{
 		const FVector Under = Car->GetActorLocation();
 		if (WarmLeft < 0)
 		{
 			WarmLeft = 8;
+			WarmDecal = MakeDecal();
 		}
-		Marks[0]->SetWorldLocationAndRotation(Under, FRotationMatrix::MakeFromXZ(FVector(0.f, 0.f, -1.f), Car->GetActorForwardVector()).Rotator());
-		Marks[0]->MarkRenderStateDirty();
+		WarmDecal->SetWorldLocationAndRotation(Under, FRotationMatrix::MakeFromXZ(FVector(0.f, 0.f, -1.f), Car->GetActorForwardVector()).Rotator());
+		WarmDecal->MarkRenderStateDirty();
 		Quads->UpdateInstanceTransform(0, FTransform(FRotationMatrix::MakeFromZ(CamAt - Under).Rotator(), Under + FVector(0.f, 0.f, 40.f), FVector(0.3f)), true, false, true);
 		Quads->SetCustomDataValue(0, 0, 0.02f, false);
 		Quads->MarkRenderStateDirty();
 		if (--WarmLeft == 0)
 		{
 			bWarmedUp = true;
-			Marks[0]->SetWorldLocation(FVector(0.f, 0.f, -100000.f));
-			Marks[0]->MarkRenderStateDirty();
+			WarmDecal->DestroyComponent();
+			WarmDecal = nullptr;
 			Quads->UpdateInstanceTransform(0, FTransform(FRotator::ZeroRotator, FVector(0.f, 0.f, -100000.f), FVector::ZeroVector), true, false, true);
 			Quads->SetCustomDataValue(0, 0, 0.f, false);
 			Quads->MarkRenderStateDirty();
@@ -201,6 +224,10 @@ void UStrangeTyreFx::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 		LogT = 0.f;
 	}
 
+	if (!Quads)
+	{
+		return;
+	}
 	// The puffs: drift up and out, grow, fade; every quad faces the camera.
 	bool bAny = false;
 	for (int32 I = 0; I < Puffs.Num(); ++I)
