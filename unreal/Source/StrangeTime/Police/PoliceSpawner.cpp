@@ -80,7 +80,14 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
 	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
 		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
-	UClass* Look = LoadClass<AActor>(nullptr, Looks[Rng.RandRange(0, 1)]);
+	// A random start, then the next if that one isn't made (CopJorge may be missing): never Kane's look
+	// while a cop face exists.
+	UClass* Look = nullptr;
+	const int32 First = Rng.RandRange(0, 1);
+	for (int32 i = 0; i < 2 && !Look; ++i)
+	{
+		Look = LoadClass<AActor>(nullptr, Looks[(First + i) % 2]);
+	}
 	if (!Look)
 	{
 		Look = LoadClass<AActor>(nullptr, TEXT("/Game/Characters/Kane/BP_Kane.BP_Kane_C"));
