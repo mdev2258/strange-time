@@ -30,6 +30,15 @@ public:
 	/** The -BenchWalker, once spawned (the police chase it under -Police=). */
 	class ACharacter* GetWalker() const { return Walker.Get(); }
 
+	/** Story runs (-Story=): true once the warmup is over and frames are being recorded. */
+	bool IsRecording() const { return Elapsed >= WarmupSeconds && Elapsed < WarmupSeconds + BenchSeconds; }
+
+	/** Starts a named beat: takes shot-<Name>.png now, and report.json gets the frame times from here to the next Mark. */
+	void Mark(const FString& Name);
+
+	/** Ends the recording now (the final shot.png, then it quits). */
+	void Finish() { BenchSeconds = FMath::Max(Elapsed - WarmupSeconds, 0.f); }
+
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
@@ -48,6 +57,8 @@ private:
 	TArray<float> GpuMs;
 	TArray<float> GameMs;
 	bool bShotRequested = false;
+	struct FBeat { FString Name; int32 FirstFrame; };
+	TArray<FBeat> Beats;
 	int32 FramesSinceShot = 0;
 	TArray<double> View;          // X, Y, Z, Pitch, Yaw, or empty
 	TArray<FVector> Path;         // -BenchPath, or empty
