@@ -195,6 +195,13 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 	return false;
 }
 
+void UBenchSubsystem::Mark(const FString& Name)
+{
+	Beats.Add({Name, FrameMs.Num()});
+	FScreenshotRequest::RequestScreenshot(OutDir / FString::Printf(TEXT("shot-%s.png"), *Name), FParse::Param(FCommandLine::Get(), TEXT("BenchUI")), false);
+	UE_LOG(LogStrangeTime, Display, TEXT("Bench: beat '%s' at %.1f s"), *Name, Elapsed - WarmupSeconds);
+}
+
 void UBenchSubsystem::ApplyView()
 {
 	// Every frame, so nothing can drift. With no pawn, the controller itself is the camera.
@@ -358,7 +365,7 @@ void UBenchSubsystem::WriteReport() const
 
 	// Written by hand rather than with the Json module: it's flat, and this keeps the
 	// module's dependencies to the engine core.
-	const FString Json = FString::Printf(
+	FString Json = FString::Printf(
 		TEXT("{\n")
 		TEXT("  \"map\": \"%s\",\n")
 		TEXT("  \"resolution\": [%d, %d],\n")
@@ -388,7 +395,37 @@ void UBenchSubsystem::WriteReport() const
 		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f,
 		VramUsed, VramBudget);
 
+	// Each beat: the frames from its Mark to the next (or the end).
+	FString BeatsJson;
+	for (int32 B = 0; B < Beats.Num(); ++B)
+	{
+		const int32 From = Beats[B].FirstFrame;
+		const int32 To = B + 1 < Beats.Num() ? Beats[B + 1].FirstFrame : FrameMs.Num();
+		TArray<float> Ms, Gpu, Game;
+		for (int32 I = From; I < To && I < FrameMs.Num(); ++I)
+		{
+			Ms.Add(FrameMs[I]);
+			Gpu.Add(GpuMs[I]);
+			Game.Add(GameMs.IsValidIndex(I) ? GameMs[I] : 0.f);
+		}
+		Ms.Sort();
+		BeatsJson += FString::Printf(TEXT("%s    {\"beat\": \"%s\", \"frames\": %d, \"frame_ms\": {\"avg\": %.2f, \"p99\": %.2f, \"max\": %.2f}, \"gpu_ms_avg\": %.2f, \"game_ms_avg\": %.2f}"),
+			B ? TEXT(",\n") : TEXT(",\n  \"beats\": [\n"), *Beats[B].Name, Ms.Num(), Mean(Ms), Percentile(Ms, 0.99f),
+			Ms.Num() ? Ms.Last() : 0.f, Mean(Gpu), Mean(Game));
+	}
+	if (!BeatsJson.IsEmpty())
+	{
+		BeatsJson += TEXT("\n  ]");
+	}
+
 	const FString ReportPath = OutDir / TEXT("report.json");
+	// ponytail: splice the beats in before the closing brace rather than reformat the whole Printf.
+	if (!BeatsJson.IsEmpty())
+	{
+		Json.TrimEndInline();
+		Json.LeftChopInline(1);
+		Json = Json.TrimEnd() + BeatsJson + TEXT("\n}\n");
+	}
 	if (FFileHelper::SaveStringToFile(Json, *ReportPath))
 	{
 		UE_LOG(LogStrangeTime, Display, TEXT("Bench: wrote %s"), *ReportPath);

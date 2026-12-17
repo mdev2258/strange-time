@@ -1,4 +1,5 @@
 #include "StrangeTimeGameMode.h"
+#include "StoryRunner.h"
 
 #include "CharacterProfile.h"
 #include "HeatComponent.h"
@@ -158,6 +159,12 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	Companion = Kane;
 	ApplyProfile(Cast<ACharacter>(Kane), KaneData);
 	Switcher->Start(PC, { Neil, Kane });
+	FString StoryName;
+	if (FParse::Value(FCommandLine::Get(), TEXT("Story="), StoryName) && StoryName.Equals(TEXT("m3"), ESearchCase::IgnoreCase))
+	{
+		Story = NewObject<UStoryRunner>(this);
+		Story->Start(this);
+	}
 	if (SwitchAt >= 0.f)
 	{
 		FTimerHandle Handle;

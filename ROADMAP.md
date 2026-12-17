@@ -261,6 +261,13 @@ Port the moment-to-moment game, using the Godot scripts as the spec.
 **Done when:** you can walk out of Flat 2B, nick a car, get chased, switch, and black out,
 all in Unreal, at 60 fps.
 
+Scripted proof (`-Story=m3`, `Player/StoryRunner`, `unreal/Perf/m3-story-run.json`): on FrattonSouthsea, 1080p,
+sun pinned, the run walks out of the start, nicks a car, is seen (2 stars), is arrested, wakes, Tab-switches to Kane
+and blacks out in 42 s at 10.6 ms GPU (VRAM 3.3 of 5.2 GB, 97.7 % of frames at 60). The 400 ms "max" in each
+beat is the beat's own screenshot; the real hitches are the first second (1.0 s, streaming) and the first
+police spawn. Still rough: Neil_Start's camera sits behind a pair of bins, the nicked hatchback is flat grey
+(`M_carpaint_0` lacks the SkeletalMesh usage flag), and the car is arrested after a few seconds, not chased.
+
 ### M4: Living streets
 - [ ] Generate ZoneGraph lanes from the `pompey.json` road graph (junctions, give-ways, roundabouts).
 - [ ] Mass traffic: hundreds of cheap cars, promoted to full Chaos vehicles near the player.

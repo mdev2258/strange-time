@@ -115,6 +115,13 @@ Kane stands beside Neil and **Tab** switches (`Player/SwitchManager`): `?mode=bu
 `?companion=0` leaves Kane out, `?hud=0` leaves the HUD out (the minimap, bottom left, lives on `AStrangeTimePlayerController`). Neil and Kane run on `DA_Neil` / `DA_Kane`: walk, jog and jump speeds, and `AStrangeTimeGameMode::ProfileOf` gives the cars their power and limiter. **E** or **F** gets Neil or Kane into the nearest car (a live empty one, else a parked one is nicked, 3.8 m reach) and out again; in a car the camera sits 6.5 m back and the mouse looks round, and Tab still switches (the car is left with its driver in it). The car runs at the driver's limiter and power from `DA_Neil` / `DA_Kane`. **Left mouse** punches: anyone it lands on is a crime (once each), and so is nicking a parked car; the wanted stars show top right and the police's arrest fades to black and puts Neil back at `Neil_Start` with the heat cleared. More test hooks: `?heat=<n>?heatat=<s>` sets the stars, `?punch=<s>` punches once a second from then on (`bench.ps1 -Extra "-Police=2"` sends officers after Neil). Test hooks: `?enterat=<s>` / `?leaveat=<s>` press E that long after spawn (the first walks him to the nearest parked car), `?switchagain=<s>` presses Tab a second time, `?switchat=<s>` presses Tab that long after spawn,
 `?blackout=1` makes it a blackout, e.g. `bench.ps1 -Game "/Script/StrangeTime.StrangeTimeGameMode?mode=sky?switchat=6"`.
 
+**The M3 run.** `-Story=m3` (with `-BenchSeconds` long enough, e.g. 150) plays the M3 done-when by script
+(`Player/StoryRunner.*`): Neil walks out of `Neil_Start` to the nearest parked car, nicks it, is seen
+(2 stars) and drives off, the police arrest him, he wakes at the start, Tab switches to Kane, and a blackout
+swaps back. Each beat takes a shot (`shot-<n>-<beat>.png`) and `report.json` gets a `beats` list with that
+beat's frame, GPU and game-thread times:
+`.\Scripts\bench.ps1 -Map /Game/Maps/FrattonSouthsea -Warmup 30 -Seconds 150 -Game "/Script/StrangeTime.StrangeTimeGameMode?mode=sky" -UI -Extra "-Story=m3" -Exec "st.Hour 14, st.Weather overcast"`.
+
 `.\Scripts\gate_shots.ps1` takes the M2 gate's frames: a screenshot at each of
 `Scripts/gate_spots.py`'s spots on Walmer Road and its side streets (`Bench\gate\<n>.png`),
 with the Street View link for the same spot and heading in `Bench\gate\spots.txt`.
