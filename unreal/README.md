@@ -170,6 +170,11 @@ level as built. The sky material and `MPC_World` come from `Python/make_sky_cycl
 `Night`, `Daylight`, `Shops`, `Work`. The same code turns every SpotLight in the level (the street
 lamps, including World Partition cells as they stream in) on and off with `Lamps`.
 
+The materials read it: lamp lenses (`M_lamp_glow_on`) glow with `Lamps`; windows (`M_Window`) and
+door glass (`M_glass_night`) light with `Windows` and `Night`. `make_area_level.py` places the lamp
+lights (tag `StreetLamp`) in every level, Fratton included. After editing those three materials,
+`py make_area_level.py --materials` rebuilds just them (seconds, not a level rebuild).
+
 The day sky is a CC0 HDRI that `python3 ../tools/ue/fetch_sky.py` downloads to `Saved/Sky/` (without
 it the levels fall back to a grey gradient).
 
