@@ -1,0 +1,201 @@
+{
+ "note": "Lazy tyre-FX pool (decals and smoke quads made on a car's first slide). WalmerRoad default bench, 1080p, RTX 2060, quiet PC, 3 runs each, main (+ the game_ms bench patch) against this branch: no difference, since no live car exists at start and a car that never skids makes nothing. Strip skid and plain on the lazy build: first-skid max frame 22 ms, GPU 8.5 ms both. The lazy-street run (5 s from a cold start, car spawned into the street) has a 1.2 s frame in it from the spawn and streaming, not the skid; the strip runs show no hitch.",
+ "main-1": {
+  "avg_fps": 88.4,
+  "frame_ms": {
+   "avg": 11.31,
+   "p50": 11.17,
+   "p99": 14.09,
+   "max": 17.0
+  },
+  "gpu_ms": {
+   "avg": 10.37,
+   "p50": 10.3,
+   "p99": 11.57
+  },
+  "game_ms": {
+   "avg": 2.81,
+   "p99": 4.37
+  },
+  "vram_mb": {
+   "used": 3441,
+   "budget": 5187
+  }
+ },
+ "branch-1": {
+  "avg_fps": 88.9,
+  "frame_ms": {
+   "avg": 11.24,
+   "p50": 11.12,
+   "p99": 13.63,
+   "max": 16.01
+  },
+  "gpu_ms": {
+   "avg": 10.34,
+   "p50": 10.27,
+   "p99": 11.58
+  },
+  "game_ms": {
+   "avg": 2.78,
+   "p99": 4.36
+  },
+  "vram_mb": {
+   "used": 3440,
+   "budget": 5187
+  }
+ },
+ "main-2": {
+  "avg_fps": 88.5,
+  "frame_ms": {
+   "avg": 11.3,
+   "p50": 11.18,
+   "p99": 13.86,
+   "max": 15.76
+  },
+  "gpu_ms": {
+   "avg": 10.39,
+   "p50": 10.34,
+   "p99": 11.73
+  },
+  "game_ms": {
+   "avg": 3.29,
+   "p99": 5.4
+  },
+  "vram_mb": {
+   "used": 3440,
+   "budget": 5187
+  }
+ },
+ "branch-2": {
+  "avg_fps": 88.5,
+  "frame_ms": {
+   "avg": 11.3,
+   "p50": 11.2,
+   "p99": 13.86,
+   "max": 16.09
+  },
+  "gpu_ms": {
+   "avg": 10.41,
+   "p50": 10.36,
+   "p99": 11.67
+  },
+  "game_ms": {
+   "avg": 3.29,
+   "p99": 5.22
+  },
+  "vram_mb": {
+   "used": 3439,
+   "budget": 5187
+  }
+ },
+ "main-3": {
+  "avg_fps": 88.9,
+  "frame_ms": {
+   "avg": 11.24,
+   "p50": 11.17,
+   "p99": 13.63,
+   "max": 15.35
+  },
+  "gpu_ms": {
+   "avg": 10.41,
+   "p50": 10.36,
+   "p99": 11.69
+  },
+  "game_ms": {
+   "avg": 3.25,
+   "p99": 5.28
+  },
+  "vram_mb": {
+   "used": 3442,
+   "budget": 5187
+  }
+ },
+ "branch-3": {
+  "avg_fps": 89.1,
+  "frame_ms": {
+   "avg": 11.22,
+   "p50": 11.15,
+   "p99": 13.74,
+   "max": 15.7
+  },
+  "gpu_ms": {
+   "avg": 10.39,
+   "p50": 10.34,
+   "p99": 11.63
+  },
+  "game_ms": {
+   "avg": 3.28,
+   "p99": 5.17
+  },
+  "vram_mb": {
+   "used": 3442,
+   "budget": 5187
+  }
+ },
+ "lazy-skid": {
+  "avg_fps": 100.7,
+  "frame_ms": {
+   "avg": 9.93,
+   "p50": 9.73,
+   "p99": 12.8,
+   "max": 22.37
+  },
+  "gpu_ms": {
+   "avg": 8.56,
+   "p50": 8.53,
+   "p99": 9.43
+  },
+  "game_ms": {
+   "avg": 4.03,
+   "p99": 5.49
+  },
+  "vram_mb": {
+   "used": 3095,
+   "budget": 5187
+  }
+ },
+ "lazy-plain": {
+  "avg_fps": 91.0,
+  "frame_ms": {
+   "avg": 10.99,
+   "p50": 10.83,
+   "p99": 14.95,
+   "max": 30.18
+  },
+  "gpu_ms": {
+   "avg": 8.54,
+   "p50": 8.49,
+   "p99": 9.28
+  },
+  "game_ms": {
+   "avg": 4.14,
+   "p99": 5.69
+  },
+  "vram_mb": {
+   "used": 3094,
+   "budget": 5187
+  }
+ },
+ "lazy-street": {
+  "avg_fps": 38.9,
+  "frame_ms": {
+   "avg": 25.73,
+   "p50": 13.88,
+   "p99": 395.72,
+   "max": 1194.15
+  },
+  "gpu_ms": {
+   "avg": 12.1,
+   "p50": 11.29,
+   "p99": 25.16
+  },
+  "game_ms": {
+   "avg": 11.31,
+   "p99": 343.78
+  },
+  "vram_mb": {
+   "used": 3465,
+   "budget": 5187
+  }
+ }
+}

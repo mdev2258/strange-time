@@ -95,7 +95,7 @@ bool UCarTestSubsystem::SpawnCar(UWorld* World)
 		}
 		At = Route[0] + FVector(0.f, 0.f, 80.f);
 		FHitResult Ground;
-		if (World->LineTraceSingleByChannel(Ground, Route[0] + FVector(0.f, 0.f, 5000.f), Route[0] - FVector(0.f, 0.f, 5000.f), ECC_Visibility))
+		if (World->LineTraceSingleByChannel(Ground, Route[0] + FVector(0.f, 0.f, 400.f), Route[0] - FVector(0.f, 0.f, 1000.f), ECC_Visibility))
 		{
 			At.Z = Ground.Location.Z + 80.f;    // the route's Z is only a guess at the road
 		}
@@ -149,14 +149,16 @@ void UCarTestSubsystem::Tick(float DeltaTime)
 		}
 		if (FParse::Param(FCommandLine::Get(), TEXT("CarSkid")))
 		{
-			if (T > 5.0 && T < 6.0)
+			float At0 = 5.f;
+			FParse::Value(FCommandLine::Get(), TEXT("CarSkidAt="), At0);    // seconds in; the default suits the long strip
+			if (T > At0 && T < At0 + 1.0)
 			{
 				C->SetInputs(0.4f, 0.8f, true);
 			}
 			// The bench's own shot comes at the end of its run; these are mid-skid.
 			FString Out;
 			FParse::Value(FCommandLine::Get(), TEXT("BenchOut="), Out);
-			static const float ShotAt[] = {5.5f, 6.0f, 6.6f};
+			const float ShotAt[] = {At0 + 0.5f, At0 + 1.0f, At0 + 1.6f};
 			static const TCHAR* ShotName[] = {TEXT("skid-1.png"), TEXT("skid-2.png"), TEXT("skid-3.png")};
 			for (int32 I = 0; I < 3; ++I)
 			{

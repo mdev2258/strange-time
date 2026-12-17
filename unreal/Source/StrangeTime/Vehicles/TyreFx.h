@@ -45,6 +45,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UMaterialInterface> SkidMaterial;
 	UPROPERTY()
+	TObjectPtr<class UDecalComponent> WarmDecal;
+	UPROPERTY()
 	TArray<TObjectPtr<class UDecalComponent>> Marks;      // ring: the next one to reuse is at NextMark
 
 	TArray<FPuff> Puffs;
@@ -53,8 +55,12 @@ private:
 	bool bHasMark[4] = {false, false, false, false};
 	float Emit[4] = {0.f, 0.f, 0.f, 0.f};
 	float LogT = 0.f;
+	int32 WarmLeft = -1;
+	bool bNoFx = false;      // the materials are missing
 	bool bLog = false;
 
+	class UDecalComponent* MakeDecal();
+	bool EnsureQuads();      // the smoke quads are made on first use, so a car that never skids costs nothing
 	void LayMark(int32 Wheel, const FVector& From, const FVector& To);
 	void Puff(const FVector& At, const FVector& CarVelocity, float Intensity);
 };
