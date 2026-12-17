@@ -159,12 +159,49 @@ def make_materials():
             log(f"made {path}")
         # Without these flags the game quietly draws Nanite meshes with their low-poly fallback
         # (and the kit's instances with the default material).
-        if mat.get_editor_property("used_with_nanite") and mat.get_editor_property("used_with_instanced_static_meshes"):
+        # Car paint also goes on the skeletal car when a parked one is nicked (StrangeCar swaps it over).
+        skel = name.startswith("carpaint_")
+        if (mat.get_editor_property("used_with_nanite") and mat.get_editor_property("used_with_instanced_static_meshes")
+                and (not skel or mat.get_editor_property("used_with_skeletal_mesh"))):
             continue
         mat.set_editor_property("used_with_nanite", True)
         mat.set_editor_property("used_with_instanced_static_meshes", True)
+        if skel:
+            mat.set_editor_property("used_with_skeletal_mesh", True)
         mel.recompile_material(mat)
         unreal.EditorAssetLibrary.save_loaded_asset(mat)
+
+
+def clear_spot(pos, yaw):
+    """The nearest bit of ground to pos with nothing within a metre and a half (bins, poles, hedges, walls,
+    trees, cars): the door's step has the neighbours' wheelie bins and a lamp post right by it, and a
+    player standing between them has the camera against a bin (and 2.5 m behind, where the follow camera
+    sits, must be clear too). Looks along yaw (out from the door)."""
+    pts = [(o["pos"][0], o["pos"][1], 150.0) for k in ("lamps", "trees", "furniture", "garden_walls") for o in AREA_DATA.get(k, [])]
+    pts += [(o["pos"][0], o["pos"][1], 280.0) for o in AREA_DATA.get("parked", [])]
+    if os.path.exists(MESH_JSON):       # the wheelie bins and hedges are kit parts, not in the data
+        with open(MESH_JSON) as f:
+            index = json.load(f)
+        pts += [(x, y, 150.0) for x, y in index.get("poles", [])]
+        for g in index.get("grids", []):
+            with open(os.path.join(os.path.dirname(MESH_JSON), g)) as f:
+                for i in json.load(f)["instances"]:
+                    if i["part"].startswith(("st_bin", "st_hedge", "st_pier", "st_railing")) and math.dist(i["t"][:2], pos[:2]) < 800:
+                        pts.append((i["t"][0], i["t"][1], 150.0))
+    fx, fy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    best = None
+    for a in range(0, 501, 25):           # out from the door
+        for s in range(-500, 501, 25):    # along the street
+            x, y = pos[0] + fx * a - fy * s, pos[1] + fy * a + fx * s
+            cx, cy = x - fx * 250.0, y - fy * 250.0      # where the camera sits behind the player
+            if (all(math.dist((x, y), (px, py)) >= r for px, py, r in pts)
+                    and all(math.dist((cx, cy), (px, py)) >= 120.0 for px, py, r in pts)
+                    and (best is None or a * a + s * s < best[0])):
+                best = (a * a + s * s, x, y)
+    if best is None:
+        return pos
+    log(f"start moved {math.sqrt(best[0]) / 100:.1f} m to clear ground")
+    return [round(best[1], 1), round(best[2], 1), pos[2]]
 
 
 def cap_textures(mi):
@@ -1370,6 +1407,7 @@ def main():
     always(spawn(unreal.PlayerStart, tuple(view["pos"]), (0.0, view["yaw"], 0.0), "BenchView"))
     # The story's starts (export_area.py's STARTS), found by their tag: Neil_Start, Napier_2B.
     for st in AREA_DATA.get("starts", []):
+        st["pos"] = clear_spot(st["pos"], st["yaw"])
         start = always(spawn(unreal.PlayerStart, tuple(st["pos"]), (0.0, st["yaw"], 0.0), st["name"]))
         start.set_editor_property("player_start_tag", st["name"])
 
