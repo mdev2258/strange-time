@@ -26,6 +26,13 @@ static TAutoConsoleVariable<FString> CVarWeather(TEXT("st.Weather"), TEXT(""),
 
 static TAutoConsoleVariable<float> CVarSunStep(TEXT("st.SunStep"), 0.25f,
 	TEXT("Degrees the sun (or moon) must move before the light is turned to follow; 0 turns it every frame. Every turn re-renders the virtual shadow maps."));
+// Lamp pool tuning without a level rebuild (0 = as built): scale of the intensity, outer and inner cone
+// angle in degrees, attenuation radius in cm.
+static TAutoConsoleVariable<float> CVarLampScale(TEXT("st.LampScale"), 4.f, TEXT("Street lamp intensity multiplier on the built value (Fratton was built at 4000 lm)."));
+static TAutoConsoleVariable<float> CVarLampCone(TEXT("st.LampCone"), 50.f, TEXT("Street lamp outer cone angle, degrees (0 as built)."));
+static TAutoConsoleVariable<float> CVarLampInner(TEXT("st.LampInner"), 10.f, TEXT("Street lamp inner cone angle, degrees (0 as built)."));
+static TAutoConsoleVariable<float> CVarLampRadius(TEXT("st.LampRadius"), 1800.f, TEXT("Street lamp attenuation radius, cm (0 as built)."));
+
 static TAutoConsoleVariable<int32> CVarSkyCycle(TEXT("st.SkyCycle"), 1,
 	TEXT("0: leave the level's sky, sun and weather as built (for A/B benches). Read at the start of play."));
 
@@ -424,15 +431,21 @@ void USkyCycle::Apply()
 		GatherLamps();
 		LampsApplied = -1.f;
 	}
-	if (FMath::Abs(LampsOn - LampsApplied) > 0.01f || (LampsOn != LampsApplied && (LampsOn == 0.f || LampsOn == 1.f)))
+	const FVector4 Tune(CVarLampScale.GetValueOnGameThread(), CVarLampCone.GetValueOnGameThread(),
+		CVarLampInner.GetValueOnGameThread(), CVarLampRadius.GetValueOnGameThread());
+	if (FMath::Abs(LampsOn - LampsApplied) > 0.01f || (LampsOn != LampsApplied && (LampsOn == 0.f || LampsOn == 1.f)) || !Tune.Equals(LampTune, 0.f))
 	{
 		LampsApplied = LampsOn;
+		LampTune = Tune;
 		for (const auto& [Lamp, Full] : Lamps)
 		{
 			if (USpotLightComponent* C = Lamp.Get())
 			{
-				C->SetIntensity(Full * LampsOn);
+				C->SetIntensity(Full * LampsOn * Tune.X);
 				C->SetVisibility(LampsOn > 0.01f);
+				if (Tune.Y > 0.f) C->SetOuterConeAngle(Tune.Y);
+				if (Tune.Z > 0.f) C->SetInnerConeAngle(Tune.Z);
+				if (Tune.W > 0.f) C->SetAttenuationRadius(Tune.W);
 			}
 		}
 	}

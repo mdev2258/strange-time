@@ -48,6 +48,7 @@ private:
 	// What the light was last turned to / set to (see st.SunStep)
 	FVector AppliedDir = FVector::ZeroVector;
 	float AppliedAngle = -1.f;
+	FVector4 LampTune = FVector4(1.0, 0.0, 0.0, 0.0);   // st.LampScale / Cone / Inner / Radius last applied
 	bool bAppliedMoon = false;
 public:
 	/** 0 in the dark, 1 with the sun a few degrees up. */

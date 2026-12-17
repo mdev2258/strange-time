@@ -208,7 +208,11 @@ lamps, including World Partition cells as they stream in) on and off with `Lamps
 
 The materials read it: lamp lenses (`M_lamp_glow_on`) glow with `Lamps`; windows (`M_Window`) and
 door glass (`M_glass_night`) light with `Windows` and `Night`. `make_area_level.py` places the lamp
-lights (tag `StreetLamp`) in every level, Fratton included. After editing those three materials,
+lights (tag `StreetLamp`) in every level, Fratton included. The lamps *look* is tuned at runtime,
+not at build time, so a 66-minute Fratton rebuild isn't needed to change it: `st.LampScale` (4, on the
+built 4000 lm), `st.LampCone` (50), `st.LampInner` (10), `st.LampRadius` (1800 cm) are applied to every
+lamp by `USkyCycle` (0 on the last three means "as built"). That gives distinct pools of light on the
+road at night instead of one even dim wash, at no frame cost (unshadowed, radius tight). After editing those three materials,
 `py make_area_level.py --materials` rebuilds just them (seconds, not a level rebuild).
 
 The day sky is a CC0 HDRI that `python3 ../tools/ue/fetch_sky.py` downloads to `Saved/Sky/` (without
