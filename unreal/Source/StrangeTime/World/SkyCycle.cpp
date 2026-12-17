@@ -24,7 +24,7 @@ static TAutoConsoleVariable<FString> CVarWeather(TEXT("st.Weather"), TEXT(""),
 	TEXT("Start a spell of weather, as if it had been doing it for a while, and hold it: clear, cloudy, "
 		 "overcast, drizzle, rain, downpour, fog. Empty: let it change."));
 
-static TAutoConsoleVariable<float> CVarSunStep(TEXT("st.SunStep"), 0.5f,
+static TAutoConsoleVariable<float> CVarSunStep(TEXT("st.SunStep"), 0.25f,
 	TEXT("Degrees the sun (or moon) must move before the light is turned to follow; 0 turns it every frame. Every turn re-renders the virtual shadow maps."));
 static TAutoConsoleVariable<int32> CVarSkyCycle(TEXT("st.SkyCycle"), 1,
 	TEXT("0: leave the level's sky, sun and weather as built (for A/B benches). Read at the start of play."));
@@ -346,8 +346,8 @@ void USkyCycle::Apply()
 			Lux = MoonLux * Smooth(-3.f, -9.f, Elev) * Smooth(0.f, 0.15f, Dir.Z) * (1.f - Cloud);
 		}
 		// Move the light in steps, not every frame: a moved light throws away the virtual shadow
-		// map's cache, and re-rendering every page every frame cost ~2 ms. (It moves 0.25 degrees
-		// a second at one game minute a second, so the default 0.5 is a step every two seconds.)
+		// map's cache, and re-rendering every page every frame cost ~2 ms. (It moves 0.23 degrees
+		// a second at one game minute a second, so the default 0.25 is a step every second.)
 		const float Step = CVarSunStep.GetValueOnGameThread();
 		const bool bMoon = Elev <= -2.5f;
 		if (Step <= 0.f || bMoon != bAppliedMoon || FVector::DotProduct(Dir, AppliedDir) < FMath::Cos(FMath::DegreesToRadians(Step)))
