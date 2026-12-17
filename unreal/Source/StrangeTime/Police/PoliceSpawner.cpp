@@ -11,7 +11,12 @@
 #include "AIController.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarPrewarm(TEXT("st.PolicePrewarm"), 1,
+	TEXT("1: make the first officer at the start, hidden, for the first real spawn to take. 0: make it when needed (the hitch)."));
 
 bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -36,10 +41,9 @@ void UPoliceSpawner::Arrested(AActor*, AActor* Target)
 	OnArrested.Broadcast(Target);
 }
 
-ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
+UClass* UPoliceSpawner::OfficerClass(AActor* Target) const
 {
-	UWorld* World = GetWorld();
-	AStrangeTimeGameMode* GM = World->GetAuthGameMode<AStrangeTimeGameMode>();
+	AStrangeTimeGameMode* GM = GetWorld()->GetAuthGameMode<AStrangeTimeGameMode>();
 	UClass* Class = GM ? GM->Character.LoadSynchronous() : nullptr;
 	if (!Class)
 	{
@@ -49,6 +53,66 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 			Class = W->GetClass();
 		}
 	}
+	return Class;
+}
+
+ACharacter* UPoliceSpawner::MakeBody(UClass* Class, const FVector& Pos, const FRotator& Rot)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	ACharacter* C = GetWorld()->SpawnActor<ACharacter>(Class, Pos, Rot, Params);
+	if (!C)
+	{
+		return nullptr;
+	}
+	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
+	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
+		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
+	// A random start, then the next if that one isn't made (CopJorge may be missing): never Kane's look
+	// while a cop face exists.
+	UClass* Look = nullptr;
+	const int32 First = Rng.RandRange(0, 1);
+	for (int32 i = 0; i < 2 && !Look; ++i)
+	{
+		Look = LoadClass<AActor>(nullptr, Looks[(First + i) % 2]);
+	}
+	if (!Look)
+	{
+		Look = LoadClass<AActor>(nullptr, TEXT("/Game/Characters/Kane/BP_Kane.BP_Kane_C"));
+	}
+	if (Look)
+	{
+		AStrangeTimeGameMode::Dress(C, Look);
+	}
+	return C;
+}
+
+void UPoliceSpawner::PreWarm(AActor* Target)
+{
+	// The first officer costs a few hundred ms (the Game Animation Sample's character, then the face's
+	// textures), a hitch in the middle of a chase. So make one at the start, parked and hidden at the
+	// player's feet, and the first real spawn takes it.
+	UClass* Class = OfficerClass(Target);
+	if (!Class)
+	{
+		return;
+	}
+	Spare = MakeBody(Class, Target->GetActorLocation() + FVector(0, 0, 300.0), FRotator::ZeroRotator);
+	if (Spare)
+	{
+		Spare->SetActorHiddenInGame(true);
+		Spare->SetActorEnableCollision(false);
+		if (UCharacterMovementComponent* Move = Spare->GetCharacterMovement())
+		{
+			Move->DisableMovement();
+		}
+	}
+}
+
+ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
+{
+	UWorld* World = GetWorld();
+	UClass* Class = OfficerClass(Target);
 	if (!Class)
 	{
 		return nullptr;
@@ -60,9 +124,24 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 	{
 		Pos.Z = Floor.ImpactPoint.Z + 100.0;
 	}
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	ACharacter* C = World->SpawnActor<ACharacter>(Class, Pos, FRotator(0.0, (Target->GetActorLocation() - Pos).Rotation().Yaw, 0.0), Params);
+	const FRotator Face(0.0, (Target->GetActorLocation() - Pos).Rotation().Yaw, 0.0);
+	ACharacter* C = nullptr;
+	if (Spare)
+	{
+		C = Spare;
+		Spare = nullptr;
+		C->TeleportTo(Pos, Face);
+		C->SetActorHiddenInGame(false);
+		C->SetActorEnableCollision(true);
+		if (UCharacterMovementComponent* Move = C->GetCharacterMovement())
+		{
+			Move->SetMovementMode(MOVE_Walking);
+		}
+	}
+	else
+	{
+		C = MakeBody(Class, Pos, Face);
+	}
 	if (!C)
 	{
 		return nullptr;
@@ -77,18 +156,6 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 	Brain->Target = Target;
 	Brain->OnArrested.AddUObject(this, &UPoliceSpawner::Arrested);
 
-	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
-	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
-		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
-	UClass* Look = LoadClass<AActor>(nullptr, Looks[Rng.RandRange(0, 1)]);
-	if (!Look)
-	{
-		Look = LoadClass<AActor>(nullptr, TEXT("/Game/Characters/Kane/BP_Kane.BP_Kane_C"));
-	}
-	if (Look)
-	{
-		AStrangeTimeGameMode::Dress(C, Look);
-	}
 	Officers.Add(C);
 	return C;
 }
@@ -119,6 +186,13 @@ void UPoliceSpawner::Tick(float)
 	if (!Target)
 	{
 		return;
+	}
+
+	// Once the world has settled: have an officer ready for the first spawn.
+	if (!bWarmed && Now > 2.0 && CVarPrewarm.GetValueOnGameThread() && (World->GetAuthGameMode<AStrangeTimeGameMode>() || BenchCount > 0))
+	{
+		bWarmed = true;
+		PreWarm(Target);
 	}
 
 	Officers.RemoveAll([](const TWeakObjectPtr<ACharacter>& O) { return !O.IsValid(); });
