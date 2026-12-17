@@ -6,6 +6,8 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnHurt, float, Damage);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnKnockedOut);
+/** Whoever a punch connected with. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnPunchLanded, AActor* /*Victim*/);
 
 /**
  * Fists and health, from character.gd's _punch() and take_hit(). Put it on any pawn (the
@@ -47,6 +49,8 @@ public:
 
 	UPROPERTY(BlueprintAssignable)
 	FOnKnockedOut OnKnockedOut;
+
+	FOnPunchLanded OnPunchLanded;
 
 	UMeleeComponent() { bWantsInitializeComponent = true; }
 

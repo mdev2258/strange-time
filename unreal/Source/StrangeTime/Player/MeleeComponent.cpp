@@ -27,6 +27,7 @@ bool UMeleeComponent::Punch()
 		if (D < PunchRange && (D < 30.0 || FVector::DotProduct(Forward, To / D) > 0.35))
 		{
 			Target->TakeHit(PunchDamage, Forward);
+			OnPunchLanded.Broadcast(*It);
 		}
 	}
 	return true;

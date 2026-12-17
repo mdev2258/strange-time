@@ -8,6 +8,8 @@ class ACharacter;
 class USwitchManager;
 class UCharacterProfile;
 class AStrangeCar;
+class UHeatComponent;
+class UMeleeComponent;
 
 /**
  * The game: you're Neil. The pawn is the Game Animation Sample's motion-matched character
@@ -15,7 +17,7 @@ class AStrangeCar;
  * AThirdPersonCamera. He starts at the PlayerStart tagged "Neil_Start", or any PlayerStart, with
  * Kane (the same character in his MetaHuman) beside him, and Tab switches (USwitchManager).
  * URL options: ?mode=buddy|sky|merged|solo (how Tab works, default sky), ?companion=0 (no Kane),
- * ?hud=0 (no HUD), ?enterat=<s> / ?leaveat=<s> (test hooks: press E for the player at that time), ?switchat=<seconds> (a test hook: press Tab for the player that long after he spawns, or with
+ * ?heat=<n> (that many stars, at ?heatat=<s>, default 3), ?punch=<s> (punch once a second from then on), ?hud=0 (no HUD), ?enterat=<s> / ?leaveat=<s> (test hooks: press E for the player at that time), ?switchat=<seconds> (a test hook: press Tab for the player that long after he spawns, or with
  * ?blackout=1 black him out instead).
  *
  * Not the project's default game mode (the bench wants the spectator): play it with
@@ -53,6 +55,13 @@ public:
 	/** ?hud=0 leaves the HUD out (to bench what it costs). */
 	bool bHud = true;
 
+	/** The wanted level: one, for the body (it follows whoever you are). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Strange Time")
+	TObjectPtr<UHeatComponent> Heat;
+
+	/** Left mouse: a punch. Anyone it lands on is a crime (once each). */
+	void Punch(APlayerController* PC);
+
 	/** Whose numbers this body runs on: Kane's if it's his, else Neil's. */
 	UCharacterProfile* ProfileOf(const APawn* Who) const;
 
@@ -72,11 +81,14 @@ public:
 
 protected:
 	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void StartPlay() override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
 private:
+	void PunchLanded(AActor* Victim);
+	void Arrested(AActor* Target);   // the police have him: black out, wake up at the start
 	void Enter(APlayerController* PC, ACharacter* Who, AStrangeCar* Car);
 	void Leave(APlayerController* PC, AStrangeCar* Car);
 	void ApplyProfile(ACharacter* Who, UCharacterProfile* Profile) const;
@@ -86,6 +98,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCharacterProfile> KaneData;
 	TMap<TWeakObjectPtr<APawn>, TWeakObjectPtr<AStrangeCar>> Seats;   // who is driving what
+	TSet<TWeakObjectPtr<AActor>> Assaulted;                          // one assault each, however many punches
+	bool bBusted = false;
+	int32 HeatAt = -1, HeatDelay = 3, PunchFrom = -1;               // test hooks: ?heat=<stars>?heatat=<s>, ?punch=<s>
 	float EnterAt = -1.f, LeaveAt = -1.f, SwitchAgainAt = -1.f;      // test hooks
 	bool bCompanion = true;
 	float SwitchAt = -1.f;

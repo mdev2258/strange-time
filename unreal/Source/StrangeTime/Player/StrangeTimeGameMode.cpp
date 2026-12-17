@@ -1,6 +1,10 @@
 #include "StrangeTimeGameMode.h"
 
 #include "CharacterProfile.h"
+#include "HeatComponent.h"
+#include "MeleeComponent.h"
+#include "../Police/PoliceBrain.h"
+#include "../Police/PoliceSpawner.h"
 #include "SwitchManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ThirdPersonCamera.h"
@@ -26,6 +30,7 @@ AStrangeTimeGameMode::AStrangeTimeGameMode()
 	KaneProfile = TSoftObjectPtr<UCharacterProfile>(FSoftObjectPath(TEXT("/Game/Characters/Kane/DA_Kane.DA_Kane")));
 	PlayerControllerClass = AStrangeTimePlayerController::StaticClass();
 	Switcher = CreateDefaultSubobject<USwitchManager>(TEXT("Switcher"));
+	Heat = CreateDefaultSubobject<UHeatComponent>(TEXT("Heat"));
 }
 
 void AStrangeTimeGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -36,6 +41,9 @@ void AStrangeTimeGameMode::InitGame(const FString& MapName, const FString& Optio
 	EnterAt = UGameplayStatics::GetIntOption(Options, TEXT("enterat"), -1);
 	LeaveAt = UGameplayStatics::GetIntOption(Options, TEXT("leaveat"), -1);
 	SwitchAgainAt = UGameplayStatics::GetIntOption(Options, TEXT("switchagain"), -1);
+	HeatAt = UGameplayStatics::GetIntOption(Options, TEXT("heat"), -1);
+	HeatDelay = UGameplayStatics::GetIntOption(Options, TEXT("heatat"), 3);
+	PunchFrom = UGameplayStatics::GetIntOption(Options, TEXT("punch"), -1);
 	SwitchAt = UGameplayStatics::GetIntOption(Options, TEXT("switchat"), -1);
 	bBlackoutTest = UGameplayStatics::GetIntOption(Options, TEXT("blackout"), 0) != 0;
 	const FString Mode = UGameplayStatics::ParseOption(Options, TEXT("mode")).ToLower();
@@ -109,6 +117,16 @@ void AStrangeTimeGameMode::ApplyProfile(ACharacter* Who, UCharacterProfile* Prof
 	{
 		Move->JumpZVelocity = Profile->JumpVelocity;
 	}
+	// Fists and health, so he can punch and the police can hit back.
+	UMeleeComponent* Fists = Who->FindComponentByClass<UMeleeComponent>();
+	if (!Fists)
+	{
+		Fists = NewObject<UMeleeComponent>(Who, TEXT("Melee"));
+		Fists->RegisterComponent();
+		Fists->OnPunchLanded.AddUObject(const_cast<AStrangeTimeGameMode*>(this), &AStrangeTimeGameMode::PunchLanded);
+	}
+	Fists->PunchDamage = Profile->PunchDamage;
+	Fists->PunchCooldown = Profile->PunchCooldown;
 	UE_LOG(LogStrangeTime, Log, TEXT("%s runs on %s: walk %.0f, run %.0f, sprint %.0f, jump %.0f cm/s"), *Who->GetName(), *GetNameSafe(Profile),
 		Walk, Run, Sprint, Profile->JumpVelocity);
 }
@@ -166,6 +184,23 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	});
 	Later(LeaveAt, [this, PC] { Interact(PC); });
 	Later(SwitchAgainAt, [this] { Switcher->SwitchPressed(); });
+	Later(HeatAt >= 0 ? static_cast<float>(HeatDelay) : -1.f, [this]
+	{
+		Heat->SetHeat(HeatAt);
+		// Test hook: say how the chase is going, every 5 s.
+		FTimerHandle Loop;
+		GetWorldTimerManager().SetTimer(Loop, FTimerDelegate::CreateLambda([this]
+		{
+			const UPoliceSpawner* P = GetWorld()->GetSubsystem<UPoliceSpawner>();
+			UE_LOG(LogStrangeTime, Display, TEXT("Heat %d, %d officers, seen %d"), Heat->Heat, P ? P->Officers.Num() : -1, Heat->bCopSeesPlayer);
+		}), 5.f, true);
+	});
+	Later(PunchFrom, [this, PC]
+	{
+		// Test hook: throw a punch every second from then on.
+		FTimerHandle Loop;
+		GetWorldTimerManager().SetTimer(Loop, FTimerDelegate::CreateLambda([this, PC] { Punch(PC); }), 1.f, true);
+	});
 }
 
 AActor* AStrangeTimeGameMode::Dress(ACharacter* Who, UClass* LookClass)
@@ -246,6 +281,11 @@ void AStrangeTimeGameMode::Interact(APlayerController* PC)
 	if (!Car)
 	{
 		Car = AStrangeCar::NickNearest(GetWorld(), Who->GetActorLocation(), Reach);
+		if (Car)
+		{
+			Heat->ReportCrime(1, Heat->bCopSeesPlayer);   // nicking it
+			UE_LOG(LogStrangeTime, Display, TEXT("Crime: nicked %s (heat %d, suspicion %.1f)"), *Car->GetName(), Heat->Heat, Heat->Suspicion);
+		}
 	}
 	if (Car)
 	{
@@ -315,4 +355,98 @@ void AStrangeTimeGameMode::Leave(APlayerController* PC, AStrangeCar* Car)
 	PC->SetControlRotation(FRotator(-17.2, Who->GetActorRotation().Yaw, 0.0));
 	Car->OnExited(Who);
 	UE_LOG(LogStrangeTime, Display, TEXT("%s got out of %s"), *Who->GetName(), *Car->GetName());
+}
+
+void AStrangeTimeGameMode::StartPlay()
+{
+	Super::StartPlay();
+	if (UPoliceSpawner* Police = GetWorld()->GetSubsystem<UPoliceSpawner>())
+	{
+		Police->OnArrested.AddUObject(this, &AStrangeTimeGameMode::Arrested);
+	}
+}
+
+void AStrangeTimeGameMode::Punch(APlayerController* PC)
+{
+	if (const APawn* Now = PC ? PC->GetPawn() : nullptr; Now && Switcher && !Switcher->IsBusy())
+	{
+		if (UMeleeComponent* Fists = Now->FindComponentByClass<UMeleeComponent>())
+		{
+			Fists->Punch();   // there's no punch animation in the sample yet: he just hits
+		}
+	}
+}
+
+void AStrangeTimeGameMode::PunchLanded(AActor* Victim)
+{
+	// wanted_manager.gd: hitting someone is a crime, once each; the other of the two doesn't count.
+	if (!Victim || Victim == Companion.Get() || Assaulted.Contains(Victim))
+	{
+		return;
+	}
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && Victim == PC->GetPawn())
+	{
+		return;
+	}
+	Assaulted.Add(Victim);
+	Heat->ReportCrime(1, Heat->bCopSeesPlayer);
+	UE_LOG(LogStrangeTime, Display, TEXT("Crime: punched %s (heat %d, suspicion %.1f)"), *GetNameSafe(Victim), Heat->Heat, Heat->Suspicion);
+}
+
+void AStrangeTimeGameMode::Arrested(AActor* Target)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (bBusted || !PC || !Target || Target != PC->GetPawn() || Switcher->IsBusy())
+	{
+		return;
+	}
+	bBusted = true;
+	Switcher->bCanSwitch = false;
+	Target->DisableInput(PC);
+	UE_LOG(LogStrangeTime, Display, TEXT("Arrested: %s (heat %d)"), *Target->GetName(), Heat->Heat);
+	// wanted_manager.gd's _busted(): a beat, black, wake up at the start with the heat gone, black off.
+	// For now the start is Neil_Start rather than a custody suite.
+	FTimerHandle H;
+	GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([this, PC]
+	{
+		PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, 0.6f, FLinearColor::Black, false, true);
+		FTimerHandle H2;
+		GetWorldTimerManager().SetTimer(H2, FTimerDelegate::CreateLambda([this, PC]
+		{
+			if (AStrangeCar* Car = Cast<AStrangeCar>(PC->GetPawn()))
+			{
+				Leave(PC, Car);
+			}
+			if (ACharacter* Who = Cast<ACharacter>(PC->GetPawn()))
+			{
+				if (const AActor* Start = ChoosePlayerStart(PC))
+				{
+					Who->TeleportTo(Start->GetActorLocation() + FVector(0.0, 0.0, 100.0), Start->GetActorRotation());
+					PC->SetControlRotation(FRotator(-17.2, Start->GetActorRotation().Yaw, 0.0));
+					UE_LOG(LogStrangeTime, Display, TEXT("Released: %s wakes at %s"), *Who->GetName(), *Start->GetActorLocation().ToCompactString());
+				}
+				if (AThirdPersonCamera* Cam = Cast<AThirdPersonCamera>(PC->PlayerCameraManager))
+				{
+					Cam->Snap(Who);
+				}
+			}
+			Heat->Clear();
+			Assaulted.Empty();
+			FTimerHandle H3;
+			GetWorldTimerManager().SetTimer(H3, FTimerDelegate::CreateLambda([this, PC]
+			{
+				PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 0.9f, FLinearColor::Black, false, false);
+				FTimerHandle H4;
+				GetWorldTimerManager().SetTimer(H4, FTimerDelegate::CreateLambda([this, PC]
+				{
+					if (APawn* P = PC->GetPawn())
+					{
+						P->EnableInput(PC);
+					}
+					Switcher->bCanSwitch = true;
+					bBusted = false;
+				}), 1.f, false);
+			}), 0.8f, false);
+		}), 0.9f, false);
+	}), 1.0f, false);
 }

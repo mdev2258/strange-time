@@ -7,6 +7,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "HeatStars.h"
 #include "../UI/MapUI.h"
 #include "../UI/Minimap.h"
 #include "Engine/Engine.h"
@@ -180,6 +181,7 @@ void AStrangeTimePlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AStrangeTimePlayerController::OnSwitchPressed);
 	InputComponent->BindKey(EKeys::E, IE_Pressed, this, &AStrangeTimePlayerController::OnInteractPressed);
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AStrangeTimePlayerController::OnInteractPressed);
+	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AStrangeTimePlayerController::OnPunchPressed);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AStrangeTimePlayerController::OnMapPressed);
 }
 
@@ -192,6 +194,9 @@ void AStrangeTimePlayerController::BeginPlay()
 		Minimap = CreateWidget<UMinimap>(this);
 		Minimap->SetDesiredSizeInViewport(FVector2D(MinimapSize, MinimapSize));
 		Minimap->AddToViewport();
+		Stars = CreateWidget<UHeatStars>(this);
+		Stars->SetDesiredSizeInViewport(FVector2D(UHeatStars::Width, UHeatStars::Height));
+		Stars->AddToViewport();
 	}
 }
 
@@ -212,6 +217,20 @@ void AStrangeTimePlayerController::PlayerTick(float DeltaTime)
 		const float ViewY = GEngine->GameViewport->Viewport->GetSizeXY().Y;
 		Minimap->SetPositionInViewport(FVector2D(24.0, ViewY - 24.0 - MinimapSize), false);
 		Minimap->bDriving = GetPawn() && !GetPawn()->IsA<ACharacter>();
+		if (Stars)
+		{
+			// Top right, the way the radar is bottom left.
+			const float ViewX = GEngine->GameViewport->Viewport->GetSizeXY().X;
+			Stars->SetPositionInViewport(FVector2D(ViewX - 24.0 - UHeatStars::Width, 24.0), false);
+		}
+	}
+}
+
+void AStrangeTimePlayerController::OnPunchPressed()
+{
+	if (AStrangeTimeGameMode* GM = GetWorld()->GetAuthGameMode<AStrangeTimeGameMode>())
+	{
+		GM->Punch(this);
 	}
 }
 

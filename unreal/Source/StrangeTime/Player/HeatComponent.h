@@ -71,8 +71,12 @@ public:
 		Step(DeltaTime);
 	}
 
-private:
+	/** Straight to this many stars (missions, tests). */
 	void SetHeat(int32 NewHeat);
 
+	/** Heat gone: the police let it go (after an arrest, say). */
+	void Clear() { SetHeat(0); Suspicion = 0.f; Unseen = 0.f; }
+
+private:
 	float Unseen = 0.f;
 };
