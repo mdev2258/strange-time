@@ -19,7 +19,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerArrested, AActor* /*Target*/);
  *
  * The heat is the game mode's UHeatComponent (found each time; no component, no police). Officers
  * are the Game Animation Sample's character (the game mode's Character) in a uniform
- * (/Game/Characters/Police/BP_CopWalter or BP_CopJorge at random, else Kane's look), with UPoliceBrain and UMeleeComponent.
+ * (/Game/Characters/Police/BP_CopWalter and BP_CopJorge in turn, else Kane's look), with UPoliceBrain and UMeleeComponent.
  *
  * Bench: -Police=<n> puts n officers chasing the -BenchWalker, heat or not.
  */
@@ -61,6 +61,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<ACharacter> Spare;
 	bool bWarmed = false;
+	int32 Bodies = FMath::RandRange(0, 1);   // the faces take turns; which one goes first (on the spare) is a toss
 
 	/** Loaded at the level's start and kept: see OnWorldBeginPlay. */
 	UPROPERTY()
