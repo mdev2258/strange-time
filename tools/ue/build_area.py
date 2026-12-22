@@ -268,7 +268,7 @@ def build_ground(m, area, buildings_geom, instances):
             for i in range(k):
                 s, o = (i + 0.5) * L / k, KERB_HALF - 3.0         # face 3 cm proud of the flat kerb wall
                 xy = (a[0] + u[0] * s + side[0] * o, a[1] + u[1] * s + side[1] * o)
-                put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + 1.0 - KERB_TOP,
+                put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + (2.2 if ALL_WALLS else 1.0) - KERB_TOP,
                        yaw, L / k / KERB_L)
     road_markings(m, area, road, edge)
 
@@ -416,6 +416,9 @@ SHOP_LINE = None           # the shopping streets' centre lines, set by build()
 POIS = []                  # (kind, x, y) of the named places, set by build(): what each shop is
 BOARDS = []                # (cell, a, b, z0, z1, out, name, livery): the shops' boards, drawn with the sign atlas
 SHOPS = []                 # (name, x, y) of every shop so far: the next one won't take a near neighbour's name
+# What's over the windows above the shops, by the building's wall: each block was built by someone else.
+HEADS = {"brick": [("arch_L0", 0.45), ("lintel_L0", 0.3), ("hood_L0", 0.1), ("", 0.15)],
+         "render": [("hood_L0", 0.5), ("lintel_L0", 0.2), ("", 0.3)]}
 CLOSED = []                # (style, exposed wall length) of each building left with no openings
 # Rendered houses are each painted their own colour: render_<n> is make_area_level.py's
 # RENDER_PAINTS[n] (white, cream, magnolia, pale grey, pale blue, sage, primrose).
@@ -584,7 +587,9 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
             holes.append((sc - WIN_W / 2, sc + WIN_W / 2, z0, z0 + WIN_H))
             put(win, sc, z0)
             put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
-            put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
+            head = pick(HEADS["brick" if wall_mat == "brick" else "render"], "head", b["id"]) if fronted else "lintel_L0"
+            if head:
+                put(head, sc, z0 + WIN_H, (WIN_W + (4.0 if head == "arch_L0" else 24.0)) / 100.0)
     if doors and terrace:
         wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
         for j in range(nh):              # where a phone line would come in: under the eaves, door end

@@ -170,6 +170,23 @@ Nicking a parked car: `AStrangeCar::FindParked(World, At, Radius)` asks whether 
 
 Tyre effects (`Vehicles/TyreFx.*`, on every `AStrangeCar`): when a wheel's Chaos slip or skid passes about 1 m/s, it lays skid-mark decals along its path (an 80-decal pool per car; the oldest fade out first) and puffs smoke (a pool of 64 camera-facing quads in one instanced mesh; no Niagara, which can't be authored from code). Both stop beyond 60 m of the camera. The two materials come from `Python/make_tyre_fx.py` (run it once in `UnrealEditor-Cmd`). Test: `-CarRunway -CarSkid -CarChase` (a handbrake turn on the flat strip, chase camera, shots in `-BenchOut`).
 
+## Shopping streets and the look pass
+
+OSM often draws a whole block of shops as one outline, which the map classes as industrial, so Albert Road was
+built as warehouses. For box areas `tools/ue/export_area.py` cuts those blocks (`parade()`) into two- and
+three-storey buildings one to three shops wide with yards behind, and parks cars along the street
+(`shop_parking()`). `tools/ue/shopfronts.py` gives each its shopfront: the trade is the map's where it has one,
+the name is always made up, and neighbours don't share one. `M_shopglass` (`SHOP_HLSL`) draws the inside of the
+shop behind the glass, lit as `MPC_World`'s Shops and Night say. `/Game/Maps/AlbertRoad` is a small area for working on this:
+
+```powershell
+python ..\tools\ue\export_area.py --area albert_road
+.\Scripts\make_area.ps1 -Area albert_road
+.\Scripts\look_shots.ps1 -Tag test -Skies "12 overcast;14 clear" -Spots shops,street
+```
+
+`make_area_level.py --materials` remakes the shared glass, lamp and ground materials without a level build.
+
 ## The crowd
 
 `Crowd/CrowdSubsystem` keeps up to 200 people walking the pavements round the player, as Mass entities

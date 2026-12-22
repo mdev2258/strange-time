@@ -105,7 +105,7 @@ def front(m, box, cell, at, u, out, s0, s1, z, paint, door_left, inside=0, awnin
     m.quad(cell, "shopglass", (*at(a, -DEPTH), z), (*at(b, -DEPTH), z), (*at(b, -DEPTH), top), (*at(a, -DEPTH), top),
            (*out, 0.0), [(k, 0.0), (k + w, 0.0), (k + w, h), (k, h)])
     bar = lambda x0, x1, z0, z1, o=5.0: box(m, cell, mat, rect(x0, x1, -DEPTH - 1.0, -DEPTH + o), z0, z1)      # noqa: E731
-    bar(w0, w1, z, riser, DEPTH - 1.0)                      # flush with the wall, or its foot shows as a white line
+    bar(w0, w1, z, riser, DEPTH + 0.5)                      # flush with the wall, or its foot shows as a white line
     bar(a, b, head, head + 7.0)
     bar(a, b, top - 7.0, top)
     n = max(1, round((w1 - w0) / 135.0))

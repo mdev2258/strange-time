@@ -58,7 +58,7 @@ MATS = {
 KIT_SRGB = {
     "stone": (0.78, 0.76, 0.70), "paint": (0.42, 0.06, 0.06), "white": (0.85, 0.85, 0.82),
     "iron": (0.04, 0.04, 0.045), "lead": (0.27, 0.29, 0.3), "tile": (0.45, 0.2, 0.13),
-    "rubbed": (0.62, 0.28, 0.17), "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56),
+    "rubbed": (0.47, 0.26, 0.19), "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56),
     "plastic": (0.85, 0.85, 0.83), "alu": (0.7, 0.72, 0.74), "mortar": (0.55, 0.54, 0.5),
     "reveal": (0.5, 0.25, 0.18), "frame": (0.86, 0.85, 0.8), "upvc": (0.88, 0.88, 0.86),
     "brass": (0.62, 0.47, 0.2), "wood": (0.35, 0.24, 0.15), "foliage": (0.12, 0.22, 0.08),
@@ -354,8 +354,8 @@ if (Mode > 0.5) {
     float hn = g.h(id * 1.7 + 3.1);
     c = lerp(dot(c, float3(0.3, 0.59, 0.11)).xxx, c, 0.35) * (0.93 + 0.12 * hs);
     if (hn > 0.95) c = c * 1.15 + 0.01;
-    if (g.h(floor(id / float2(3, 2)) + k + 9.1) > 0.96) {
-        c = float3(0.035, 0.034, 0.033) * (0.8 + 0.4 * g.n(p * 3)) * Bright;
+    if (g.h(floor(id / float2(3, 2)) + k + 9.1) > 0.985) {
+        c = float3(0.075, 0.073, 0.07) * (0.8 + 0.4 * g.n(p * 3)) * Bright;
         rough = lerp(0.7, RMax, 0.3);
         joint = 0;
     } else {
@@ -1281,9 +1281,10 @@ if (poster > 0.9 && pf.x > 0.12 && pf.x < 0.54 && pf.y > 1.0 && pf.y < 1.6) {
     c = lerp(float3(0.5, 0.49, 0.46), s.hue(frac(poster * 37)), step(pf.y, 1.35) * step(0.18, pf.x) * step(pf.x, 0.48));
     dep = 0; glow = 0;
 }
-float open = step(r, Shops * 1.15);
+float food = sort < 0.5 || sort > 2.5;                                  // takeaways and pubs keep going at night
+float open = step(r, Shops * (1.15 + 1.5 * food * Night));
 float window = exp(-0.9 * dep);                                         // daylight reaching in
-float lights = open * lerp(0.2, 4, Night) * (1 + glow);
+float lights = open * 0.2 * pow(16, Night) * (1 + glow);                // in steps with the exposure, or dusk burns it out
 return c * (lights + 0.16 * window * (1 - Night)) * (0.75 + 0.25 * exp(-0.4 * dep));
 """
 
@@ -1383,10 +1384,12 @@ def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
 
 
 def main():
-    if "--materials" in ARGS:      # just the World agent's live ones (lens, windows, door glass): every level already using them follows
+    if "--materials" in ARGS:      # just the live ones (lens, windows, door and shop glass, the ground): every level already using them follows
         make_glow_material()
         make_night_glass()
         make_window_material()
+        make_ground_material()
+        make_shop_glass()
         return
     if not os.path.exists(MESH_JSON):
         unreal.log_error(f"make_area_level: {MESH_JSON} is missing: run tools/ue/build_area.py --area {AREA}")

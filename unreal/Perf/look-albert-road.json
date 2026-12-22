@@ -1,0 +1,109 @@
+{
+ "what": "Albert Road (/Game/Maps/AlbertRoad) before and after the look pass, look_shots.ps1, 4 s each, 1080p, RTX 2060. The two sets were taken hours apart, so some of the difference may be other load on the PC.",
+ "runs": {
+  "before street 12-overcast": {
+   "avg_fps": 73.8,
+   "low_1pct_fps": 41.3,
+   "gpu_ms": {
+    "avg": 9.64,
+    "p50": 9.58,
+    "p99": 11.06
+   },
+   "vram_mb": {
+    "used": 3288,
+    "budget": 3828
+   }
+  },
+  "before street 14-clear": {
+   "avg_fps": 80.4,
+   "low_1pct_fps": 54.8,
+   "gpu_ms": {
+    "avg": 10.2,
+    "p50": 10.07,
+    "p99": 12.45
+   },
+   "vram_mb": {
+    "used": 3288,
+    "budget": 3832
+   }
+  },
+  "before shops 12-overcast": {
+   "avg_fps": 71.7,
+   "low_1pct_fps": 36.9,
+   "gpu_ms": {
+    "avg": 9.56,
+    "p50": 9.38,
+    "p99": 11.23
+   },
+   "vram_mb": {
+    "used": 2947,
+    "budget": 3846
+   }
+  },
+  "before shops 14-clear": {
+   "avg_fps": 89.2,
+   "low_1pct_fps": 71.2,
+   "gpu_ms": {
+    "avg": 9.37,
+    "p50": 9.17,
+    "p99": 10.53
+   },
+   "vram_mb": {
+    "used": 2947,
+    "budget": 5187
+   }
+  },
+  "final street 12-overcast": {
+   "avg_fps": 84.7,
+   "low_1pct_fps": 69.7,
+   "gpu_ms": {
+    "avg": 10.87,
+    "p50": 11.06,
+    "p99": 11.82
+   },
+   "vram_mb": {
+    "used": 3292,
+    "budget": 4291
+   }
+  },
+  "final street 14-clear": {
+   "avg_fps": 87.2,
+   "low_1pct_fps": 75.0,
+   "gpu_ms": {
+    "avg": 10.72,
+    "p50": 10.87,
+    "p99": 11.69
+   },
+   "vram_mb": {
+    "used": 3295,
+    "budget": 4279
+   }
+  },
+  "final shops 12-overcast": {
+   "avg_fps": 85.5,
+   "low_1pct_fps": 72.2,
+   "gpu_ms": {
+    "avg": 10.93,
+    "p50": 11.06,
+    "p99": 11.95
+   },
+   "vram_mb": {
+    "used": 3019,
+    "budget": 5187
+   }
+  },
+  "final shops 14-clear": {
+   "avg_fps": 84.0,
+   "low_1pct_fps": 70.4,
+   "gpu_ms": {
+    "avg": 10.91,
+    "p50": 11.09,
+    "p99": 11.88
+   },
+   "vram_mb": {
+    "used": 3014,
+    "budget": 5187
+   }
+  }
+ }
+}

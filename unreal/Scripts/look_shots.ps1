@@ -3,7 +3,7 @@
 # Takes no lock itself: hold X:\agents\unreal.lock. Writes Bench\look\<tag>-<spot>-<hour>-<weather>.png and .json.
 param([string]$Tag = "test", [string]$Skies = "12 overcast;12 cloudy;14 clear", [string[]]$Spots = @("shops", "street"),
       [string]$Exec, [string]$Map = "/Game/Maps/AlbertRoad")
-$views = @{ "shops" = "-12600,60360,170,0,190"; "street" = "-24000,60850,170,0,6"; "side" = "-250.7,62306.7,170,0,-169" }
+$views = @{ "shops" = "-12600,60360,170,0,190"; "street" = "-24000,60850,170,0,6"; "kerb" = "-23700,60960,110,-30,40"; "side" = "-250.7,62306.7,170,0,-169" }
 $look = Join-Path (Split-Path $PSScriptRoot) "Bench\look"
 New-Item -ItemType Directory -Force $look | Out-Null
 foreach ($sky in $Skies -split ";") {
