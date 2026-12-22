@@ -209,7 +209,8 @@ Road 4, primaries 2.5, residential 1, service lanes 0.15. The number out follows
 90-140 m from the player and are binned 170 m away. Mass draws each one as the UEFN mannequin on a looping
 walk inside 25 m (at most 40 of them), and as a person-sized grey capsule beyond. Each close-up person
 gets a random coat colour and a slightly different height (`ACrowdPed`; the material is `/Game/World/M_CrowdPed`,
-made by `Python/make_crowd_material.py`).
+made by `Python/make_crowd_material.py`). For a shot with people close to the camera, `st.CrowdFillMax 2500`
+(the crowd spawns round the camera, so `-View` benches get one too).
 
 The three Mass processors that sort people by distance and draw them ship switched off; the subsystem
 switches them on (and Mass writes that to `Config/DefaultMass.ini`).
