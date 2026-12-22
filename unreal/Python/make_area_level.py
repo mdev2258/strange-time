@@ -623,6 +623,8 @@ def make_signs_material():
     task.set_editor_property("save", True)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     tex = unreal.load_asset(f"{MATERIALS}/Textures/T_{SIGNS}")
+    tex.set_editor_property("never_stream", True)       # else the lettering comes and goes with the texture pool
+    unreal.EditorAssetLibrary.save_loaded_asset(tex)
     path = f"{MATERIALS}/M_{SIGNS}"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(path):
@@ -1193,6 +1195,122 @@ def make_window_material():
     return mat
 
 
+# What's behind a shop's plate glass, drawn on it as rooms: the view ray, carried on past the glass, meets a
+# window display just inside, a counter or tables, then the back wall, floor or ceiling. UV is metres
+# along the front and up from the pavement, plus 16 x which (build_area.py's inside) along: 0-3 a takeaway's
+# counter and menu boards, 4-7 a grocer's shelves, 8-11 goods on show, 12-15 a cafe. A lit shop is
+# bright enough to see into by day; Shops says how many are open.
+SHOP_HLSL = """
+struct S {
+    float h(float2 i) { float3 p = frac(i.xyx * 0.1031); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float3 hue(float r) { float3 k = 0.5 + 0.5 * cos(6.283 * (r + float3(0.0, 0.33, 0.62))); float v = 0.12 + 0.5 * frac(r * 7.7); return v * lerp(dot(k, 0.333).xxx, k, 0.45); }
+};
+S s;
+float which = floor(UV.x / 16 + 0.001);
+float2 p = float2(UV.x - 16 * which, UV.y);
+float sort = floor(which / 4);
+float r = s.h(float2(which, 7));
+float3 d = -normalize(V);
+float3 q = float3(dot(d.xy, float2(-N.y, N.x)), d.z, max(-dot(d.xy, N.xy), 0.02));
+float D = 3.2 + 2 * r, H = 2.6;
+float tb = D / q.z;
+float tf = q.y < 0 ? -p.y / q.y : 1e3;
+float tc = q.y > 0 ? (H - p.y) / q.y : 1e3;
+float t = min(tb, min(tf, tc));
+float3 a = float3(p, 0) + q * t;
+float3 wall = sort < 0.5 ? float3(0.62, 0.6, 0.55) : sort < 1.5 ? float3(0.6, 0.6, 0.58) : sort < 2.5 ?
+              lerp(float3(0.6, 0.56, 0.5), float3(0.3, 0.38, 0.4), step(0.5, r)) : lerp(float3(0.42, 0.24, 0.15), float3(0.2, 0.3, 0.24), step(0.5, r));
+float3 c;
+float glow = 0;
+if (t == tb) {
+    c = wall;
+    if (sort < 0.5) {                                                   // menu boards over the counter
+        float2 b = float2(frac(a.x / 0.95), a.y);
+        if (a.y > 1.65 && a.y < 2.25 && b.x > 0.04 && b.x < 0.96) {
+            float2 m = floor(float2(a.x / 0.03, a.y / 0.03));           // lines of small print under a heading
+            float text = step(fmod(m.y, 2), 0.5) * step(frac(b.x * 2), 0.35 + 0.5 * s.h(float2(floor(b.x * 2) + 9 * floor(a.x / 0.95), m.y))) * step(0.3, s.h(m));
+            c = a.y > 2.13 ? s.hue(r) + 0.15 : lerp(0.05, 0.45, text);
+            glow = 0.3;
+        }
+    } else if (sort < 2.5) {                                            // shelves
+        float2 u = float2(sort < 1.5 ? 0.13 : 0.3, sort < 1.5 ? 0.36 : 0.5);
+        float2 i = floor(a.xy / u), f = frac(a.xy / u);
+        float full = 0.45 + 0.45 * s.h(i + which);
+        c = f.y < 0.07 ? float3(0.5, 0.48, 0.44) : f.y < full && f.x > 0.08 && a.y < 2.1 ? s.hue(s.h(i + 3.7)) : wall * 0.55;
+    } else {                                                            // pictures
+        float2 i = floor(a.xy / float2(1.1, 3)), f = float2(frac(a.x / 1.1) * 1.1, a.y);
+        if (f.x > 0.25 && f.x < 0.8 && f.y > 1.3 && f.y < 2.0) c = s.hue(s.h(i + which)) * 0.8;
+        if (a.y < 1.0) c = wall * 0.5;
+    }
+} else if (t == tf) {
+    float2 i = floor(a.xz / 0.45);
+    c = sort < 1.5 ? float3(0.34, 0.33, 0.31) * (0.9 + 0.2 * s.h(i)) : float3(0.24, 0.15, 0.09) * (0.8 + 0.3 * s.h(floor(float2(a.x / 0.14, 3))));
+} else {
+    float2 f = frac(float2(a.x / 1.8, a.z / 1.5) + 0.3);
+    c = float3(0.6, 0.6, 0.58);
+    if (f.x > 0.2 && f.x < 0.8 && f.y > 0.4 && f.y < 0.62) { c = 1; glow = 4; }
+}
+float dep = a.z;
+// The counter, or tables and chairs, part way back.
+float zm = sort < 0.5 ? 1.7 : 1.3;
+float3 b = float3(p, 0) + q * (zm / q.z);
+if (zm / q.z < t && b.y > 0) {
+    if (sort < 0.5 && b.y < 1.05) { c = b.y > 0.98 ? float3(0.5, 0.5, 0.5) : lerp(float3(0.3, 0.28, 0.25), s.hue(r), 0.4); dep = zm; glow = 0; }
+    if (sort > 2.5) {
+        float x = frac(b.x / 1.6) * 1.6;
+        if ((b.y < 0.76 && b.y > 0.71 && x < 0.8) || (b.y < 0.72 && abs(x - 0.4) < 0.03) || (b.y < 0.9 && abs(x - 1.15) < 0.2 && (b.y > 0.45 || abs(abs(x - 1.15) - 0.18) < 0.02)))
+        { c = float3(0.16, 0.09, 0.05); dep = zm; glow = 0; }
+        float2 lamp = float2(x - 0.4, b.y - 1.85);
+        if (dot(lamp, lamp) < 0.012) { c = float3(1, 0.75, 0.45); glow = 4; dep = zm; }
+    }
+}
+// The window display: goods on a low shelf just inside.
+float3 g = float3(p, 0) + q * (0.35 / q.z);
+if (sort > 0.5 && sort < 2.5) {
+    float wide = sort < 1.5 ? 0.24 : 0.42;
+    float i = floor(g.x / wide), f = abs(frac(g.x / wide) - 0.5);
+    float tall = 0.62 + (sort < 1.5 ? 0.22 : 0.65) * s.h(float2(i, which));
+    float round_ = s.h(float2(i, which + 40)) > 0.5 ? 0.42 : 0.42 - 0.3 * saturate((g.y - 0.62) / max(tall - 0.62, 0.05));
+    if (g.y < 0.62) { c = float3(0.45, 0.42, 0.38); dep = 0.35; glow = 0; }
+    else if (g.y < tall && f < round_) { c = s.hue(s.h(float2(i, which + 9))) * 1.1; dep = 0.35; glow = 0; }
+}
+// Now and then a poster or a price card stuck to the glass itself.
+float2 pi = floor(p / float2(0.7, 3)), pf = float2(frac(p.x / 0.7) * 0.7, p.y);
+float poster = s.h(pi + which * 5.3);
+if (poster > 0.9 && pf.x > 0.12 && pf.x < 0.54 && pf.y > 1.0 && pf.y < 1.6) {
+    c = lerp(float3(0.5, 0.49, 0.46), s.hue(frac(poster * 37)), step(pf.y, 1.35) * step(0.18, pf.x) * step(pf.x, 0.48));
+    dep = 0; glow = 0;
+}
+float open = step(r, Shops * 1.15);
+float window = exp(-0.9 * dep);                                         // daylight reaching in
+float lights = open * lerp(0.2, 4, Night) * (1 + glow);
+return c * (lights + 0.16 * window * (1 - Night)) * (0.75 + 0.25 * exp(-0.4 * dep));
+"""
+
+
+def make_shop_glass():
+    """M_shopglass: SHOP_HLSL as the glow of a dark, glossy pane, so the street still reflects in it."""
+    mel = unreal.MaterialEditingLibrary
+    mat = fresh_material("M_shopglass")
+    code = custom(mat, SHOP_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("UV", "V", "N", "Shops", "Night"), -400, 200)
+    for cls, name, y in ((unreal.MaterialExpressionTextureCoordinate, "UV", 100), (unreal.MaterialExpressionCameraVectorWS, "V", 200),
+                         (unreal.MaterialExpressionVertexNormalWS, "N", 300)):
+        mel.connect_material_expressions(mel.create_material_expression(mat, cls, -800, y), "", code, name)
+    mel.connect_material_expressions(world_param(mat, "Shops", -800, 400), "", code, "Shops")
+    mel.connect_material_expressions(world_param(mat, "Night", -800, 500), "", code, "Night")
+    mel.connect_material_property(code, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    base, rough = MATS["glass"]
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, -200)
+    c.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, -100)
+    r.set_editor_property("r", rough)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mat.set_editor_property("used_with_nanite", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+
+
 def place_lamp_lights():
     """A spot light under each lamp head (pointing down, no shadows: shadowed lights would cost
     more than the street). The sky cycle (World/SkyCycle.cpp) finds them, as every spot light in
@@ -1283,6 +1401,7 @@ def main():
         # sign atlas is its own.
         if not (VARIANT and unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/M_{SIGNS}")):
             make_signs_material()
+        make_shop_glass()        # only box areas have shopfronts
         wet = {p.split(".")[0].split("/")[-1][3:-4]: unreal.load_asset(p)
                for p in unreal.EditorAssetLibrary.list_assets(MATERIALS, recursive=False)
                if p.split(".")[0].split("/")[-1].startswith("MI_") and p.split(".")[0].endswith("_wet")}

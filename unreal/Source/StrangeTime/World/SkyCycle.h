@@ -7,6 +7,7 @@
 class ADirectionalLight;
 class AExponentialHeightFog;
 class APostProcessVolume;
+class ASkyLight;
 class AWeather;
 class UMaterialParameterCollection;
 class USpotLightComponent;
@@ -75,6 +76,7 @@ private:
 	TWeakObjectPtr<AWeather> WeatherActor;
 	TWeakObjectPtr<ADirectionalLight> Sun;
 	TWeakObjectPtr<AExponentialHeightFog> FogActor;
+	TWeakObjectPtr<ASkyLight> SkyFill;
 	TWeakObjectPtr<APostProcessVolume> Exposure;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> SkyLive;

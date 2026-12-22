@@ -7,7 +7,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkyLight.h"
 #include "Engine/SpotLight.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/StaticMesh.h"
@@ -32,6 +34,18 @@ static TAutoConsoleVariable<float> CVarLampScale(TEXT("st.LampScale"), 4.f, TEXT
 static TAutoConsoleVariable<float> CVarLampCone(TEXT("st.LampCone"), 50.f, TEXT("Street lamp outer cone angle, degrees (0 as built)."));
 static TAutoConsoleVariable<float> CVarLampInner(TEXT("st.LampInner"), 10.f, TEXT("Street lamp inner cone angle, degrees (0 as built)."));
 static TAutoConsoleVariable<float> CVarLampRadius(TEXT("st.LampRadius"), 1800.f, TEXT("Street lamp attenuation radius, cm (0 as built)."));
+
+// The look pass's dials, neutral by default: tuned from a bench's -Exec, then baked in below.
+static TAutoConsoleVariable<float> CVarLookSun(TEXT("st.LookSun"), 1.f, TEXT("Sun (and moon) intensity multiplier."));
+static TAutoConsoleVariable<float> CVarLookSky(TEXT("st.LookSky"), 1.f, TEXT("Sky dome brightness multiplier (the sky light follows it)."));
+static TAutoConsoleVariable<float> CVarLookFill(TEXT("st.LookFill"), 1.f, TEXT("Sky light multiplier: the light the dome casts, not how it looks."));
+static TAutoConsoleVariable<float> CVarLookWarm(TEXT("st.LookWarm"), 0.f, TEXT("0..1: takes the blue out of the sky's light (not the sky), as a camera's white balance does."));
+static TAutoConsoleVariable<float> CVarLookBlue(TEXT("st.LookBlue"), 0.f, TEXT("0..1: a deeper blue clear sky."));
+static TAutoConsoleVariable<float> CVarLookWhite(TEXT("st.LookWhite"), 6500.f, TEXT("White balance under a clear daytime sky, K: higher is warmer."));
+static TAutoConsoleVariable<float> CVarLookFog(TEXT("st.LookFog"), 1.f, TEXT("Haze density multiplier."));
+static TAutoConsoleVariable<float> CVarLookBias(TEXT("st.LookBias"), 0.f, TEXT("Exposure bias by day, stops, on top of the usual."));
+static TAutoConsoleVariable<float> CVarLookContrast(TEXT("st.LookContrast"), 1.f, TEXT("Colour grading contrast by day."));
+static TAutoConsoleVariable<float> CVarLookSaturation(TEXT("st.LookSaturation"), 1.f, TEXT("Colour grading saturation by day."));
 
 static TAutoConsoleVariable<int32> CVarSkyCycle(TEXT("st.SkyCycle"), 1,
 	TEXT("0: leave the level's sky, sun and weather as built (for A/B benches). Read at the start of play."));
@@ -150,6 +164,11 @@ void USkyCycle::Start(UWorld& InWorld)
 	if (TActorIterator<AExponentialHeightFog> It(&InWorld); It)
 	{
 		FogActor = *It;
+	}
+
+	if (TActorIterator<ASkyLight> It(&InWorld); It)
+	{
+		SkyFill = *It;
 	}
 
 	Switches = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/World/MPC_World.MPC_World"));
@@ -363,6 +382,7 @@ void USkyCycle::Apply()
 			AppliedDir = Dir;
 			bAppliedMoon = bMoon;
 		}
+		Lux *= CVarLookSun.GetValueOnGameThread();
 		C->SetIntensity(Lux);
 		C->SetLightColor(SunCol);
 		// Source angle in whole degrees (a soft shadow's width also invalidates the cache).
@@ -383,7 +403,17 @@ void USkyCycle::Apply()
 		FLinearColor Col = FMath::Lerp(FMath::Lerp(Night[I], DayCol[I], Day), Dusk[I], DuskK);
 		return FMath::Lerp(Col, FMath::Lerp(GreyNight[I], GreyDay[I], Day), Cloud);
 	};
-	const FLinearColor Top = SkyColour(0), Hor = SkyColour(1);
+	const float LookSky = CVarLookSky.GetValueOnGameThread();
+	const float Deep = CVarLookBlue.GetValueOnGameThread() * Day * (1.f - Cloud);
+	const FLinearColor Top = SkyColour(0) * LookSky * FMath::Lerp(FLinearColor::White, FLinearColor(0.45f, 0.62f, 0.85f), Deep);
+	const FLinearColor Hor = SkyColour(1) * LookSky * FMath::Lerp(FLinearColor::White, FLinearColor(0.6f, 0.75f, 0.95f), Deep);
+	if (ASkyLight* L = SkyFill.Get())
+	{
+		// The inverse of the clear sky's tint, brought to the same brightness: shade that's grey, not navy.
+		const float Warm = CVarLookWarm.GetValueOnGameThread() * Day * (1.f - Cloud);
+		L->GetLightComponent()->SetIntensity(FMath::Lerp(1.f, CVarLookFill.GetValueOnGameThread(), Day));
+		L->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.48f), Warm));
+	}
 	if (SkyLive)
 	{
 		SkyLive->SetVectorParameterValue(TEXT("Zenith"), Top);
@@ -397,7 +427,7 @@ void USkyCycle::Apply()
 	if (AExponentialHeightFog* F = FogActor.Get())
 	{
 		UExponentialHeightFogComponent* C = F->GetComponent();
-		C->SetFogDensity(0.02f + 0.16f * Fog * Fog);
+		C->SetFogDensity((0.02f + 0.16f * Fog * Fog) * CVarLookFog.GetValueOnGameThread());
 		C->SetFogInscatteringColor(Hor * 0.3f);
 	}
 
@@ -410,7 +440,14 @@ void USkyCycle::Apply()
 			TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
 		const bool bEV = Ext && Ext->GetInt() == 1;          // limits in EV100, else as white-point luminance
 		static const FPostProcessSettings Free;
-		const float Bias = Free.AutoExposureBias - 2.f * Smooth(2.f, -6.f, Elev);
+		const float Bias = Free.AutoExposureBias - 2.f * Smooth(2.f, -6.f, Elev) + CVarLookBias.GetValueOnGameThread() * Day;
+		const float Contrast = FMath::Lerp(1.f, CVarLookContrast.GetValueOnGameThread(), Day);
+		const float Saturation = FMath::Lerp(1.f, CVarLookSaturation.GetValueOnGameThread(), Day);
+		P->Settings.bOverride_WhiteTemp = true;
+		P->Settings.WhiteTemp = FMath::Lerp(6500.f, CVarLookWhite.GetValueOnGameThread(), Day * (1.f - Cloud));
+		P->Settings.bOverride_ColorContrast = P->Settings.bOverride_ColorSaturation = true;
+		P->Settings.ColorContrast = FVector4(1.0, 1.0, 1.0, Contrast);
+		P->Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, Saturation);
 		// The night level's manual exposure (-NightEV, no camera) is a histogram white point of
 		// 2^(NightEV + bias), the bias being applied on top. Lerped in stops.
 		const float NightLog = NightEV + Bias;
