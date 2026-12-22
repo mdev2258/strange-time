@@ -240,7 +240,7 @@ and the lighting work all carry over. No sunk-cost spiral.
 Port the moment-to-moment game, using the Godot scripts as the spec.
 - [x] Character controller and camera (Game Animation Sample as the base): `Player/StrangeTimeGameMode` + `ThirdPersonCamera`, `play.ps1`; 11.7 ms GPU standing, 12.6 walking Renny Road.
 - [x] Neil and Kane as data assets (`personalities.gd` stats): speed, punch, Neil's 30 mph limiter: `Player/CharacterProfile`, `DA_Neil` / `DA_Kane` from `Python/make_profiles.py`.
-- [x] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`): `Player/SwitchManager`, Tab; 11.3 ms GPU with Neil and Kane both out. Seat-swapping, Merged take-over and Acts 3-4's glitch/show_scene still to do.
+- [x] Switching: whip-pan, sky cam across town, blackouts (`switch_manager.gd`): `Player/SwitchManager`, Tab; 11.3 ms GPU with Neil and Kane both out. Seat-swapping in a shared car (Buddy), Merged take-over and the glitch switch are in; show_scene still to do.
 - [ ] Chaos Vehicles car with handling tuned against `car.gd`; nicking parked cars; tyre FX.
   - [x] One drivable car: `AStrangeCar` (C++ Chaos, the parked hatch's skeletal mesh), against car.gd 0-60 7.9 s (7.5),
         top 97.5 mph (97), 30-0 in 9.4 m (9.5) (`unreal/Perf/m3-car-tuning.json`, `tools/cars/cargd_ref.py`).

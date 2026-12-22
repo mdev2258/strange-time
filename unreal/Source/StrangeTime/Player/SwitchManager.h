@@ -14,7 +14,7 @@ enum class ESwitchMode : uint8
 {
 	Buddy,    // Act 1: they stand side by side, Tab is a quick whip-pan across
 	Sky,      // Acts 2-3: GTA's sky cam. Pull up, pan across town, drop down on the other one
-	Merged,   // Act 4: one body. Tab does nothing (take-over on blackout isn't done yet)
+	Merged,   // Act 4: one body. Tab does nothing; the other comes back in a blackout, exactly where you were
 	Solo,     // Tab does nothing and there's nobody to black out into
 };
 
@@ -32,8 +32,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSwitchMessage, FText, Text, floa
  * controller's Tab calls SwitchPressed. The camera is AThirdPersonCamera's override and the
  * black is the camera manager's own fade, so there's no widget.
  *
- * Not done yet: seat-swapping in a shared car (needs the Cars agent's vehicle), the Merged
- * take-over, glitch_switch and show_scene (Acts 3 and 4), and the buddy follow.
+ * In a car you share, Tab swaps seats. In Merged the blackout brings the other one back where you stand (or sit).
+ * Not done yet: show_scene (Act 3), the HUD glitch on glitch_switch, and the buddy follow.
  */
 UCLASS(ClassGroup = "Strange Time")
 class STRANGETIME_API USwitchManager : public UActorComponent
@@ -48,6 +48,12 @@ public:
 
 	/** Tab. */
 	void SwitchPressed();
+
+	/** A snap with no fade, for the Act 3/4 tug of war: one frame you're one, then the other. */
+	void GlitchSwitch(int32 TargetIndex = -1);
+
+	/** The other one (of two). */
+	APawn* GetOther() const { return Characters.Num() > 1 && Characters.IsValidIndex(Active) ? Characters[(Active + 1) % Characters.Num()].Get() : nullptr; }
 
 	/** Involuntary switch. Pass an index to force who you wake up as, and minutes to lose (else 47-197). */
 	void Blackout(int32 TargetIndex = -1, int32 LoseMinutes = -1);

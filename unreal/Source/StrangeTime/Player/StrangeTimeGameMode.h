@@ -19,7 +19,7 @@ class UStoryRunner;
  * Kane (the same character in his MetaHuman) beside him, and Tab switches (USwitchManager).
  * URL options: ?mode=buddy|sky|merged|solo (how Tab works, default sky), ?companion=0 (no Kane),
  * ?heat=<n> (that many stars, at ?heatat=<s>, default 3), ?punch=<s> (punch once a second from then on), ?hud=0 (no HUD), ?enterat=<s> / ?leaveat=<s> (test hooks: press E for the player at that time), ?switchat=<seconds> (a test hook: press Tab for the player that long after he spawns, or with
- * ?blackout=1 black him out instead). -Story=m3 on the command line (with -BenchSeconds) plays the M3 run, see UStoryRunner.
+ * ?blackout=1 black him out instead, or ?glitch=1 snap him across). -Story=m3 on the command line (with -BenchSeconds) plays the M3 run, see UStoryRunner.
  *
  * Not the project's default game mode (the bench wants the spectator): play it with
  * ?game=/Script/StrangeTime.StrangeTimeGameMode on the map, as Scripts/play.ps1 does.
@@ -73,6 +73,18 @@ public:
 	APawn* BodyOf(APawn* Who) const;
 	bool IsSeated(const APawn* Who) const;
 
+	/** The car he's in, driving or riding, if any. */
+	AStrangeCar* CarOf(const APawn* Who) const;
+
+	/** Two of them in the same car: whoever's riding takes the wheel. False if they don't share one. */
+	bool SwapSeats(APawn* A, APawn* B);
+
+	/** Merged (Act 4, one body): New appears exactly where Old was (in his seat, if he was in a car) and Old goes. */
+	void TakeOver(APawn* New, APawn* Old);
+
+	/** Gone, in Merged: not there to be seen, bumped into or switched to. */
+	bool IsAbsent(const APawn* Who) const { return Absent.Contains(TWeakObjectPtr<APawn>(const_cast<APawn*>(Who))); }
+
 	/**
 	 * Dresses a Game Animation Sample character as a MetaHuman: spawns LookClass on the
 	 * character's mesh, hides that mesh (still animating) and retargets the MetaHuman's body
@@ -93,19 +105,25 @@ private:
 	void Enter(APlayerController* PC, ACharacter* Who, AStrangeCar* Car);
 	void Leave(APlayerController* PC, AStrangeCar* Car);
 	void ApplyProfile(ACharacter* Who, UCharacterProfile* Profile) const;
+	void Sit(ACharacter* Who, AStrangeCar* Car);                       // out of sight, riding along
+	void Alight(ACharacter* Who, AStrangeCar* Car, bool bPassengerSide);
+	void Show(ACharacter* Who, bool bShow);                            // him and his MetaHuman
+	void Vanish(ACharacter* Who);                                      // Merged: not here any more
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCharacterProfile> NeilData;
 	UPROPERTY(Transient)
 	TObjectPtr<UCharacterProfile> KaneData;
 	TMap<TWeakObjectPtr<APawn>, TWeakObjectPtr<AStrangeCar>> Seats;   // who is driving what
+	TMap<TWeakObjectPtr<APawn>, TWeakObjectPtr<AStrangeCar>> Passengers;   // who is riding in what
+	TSet<TWeakObjectPtr<APawn>> Absent;                              // Merged: the one who isn't here
 	TSet<TWeakObjectPtr<AActor>> Assaulted;                          // one assault each, however many punches
 	bool bBusted = false;
 	int32 HeatAt = -1, HeatDelay = 3, PunchFrom = -1;               // test hooks: ?heat=<stars>?heatat=<s>, ?punch=<s>
 	float EnterAt = -1.f, LeaveAt = -1.f, SwitchAgainAt = -1.f;      // test hooks
 	bool bCompanion = true;
 	float SwitchAt = -1.f;
-	bool bBlackoutTest = false;
+	bool bBlackoutTest = false, bGlitchTest = false;
 	TWeakObjectPtr<APawn> Companion;
 	UPROPERTY(Transient)
 	TObjectPtr<UStoryRunner> Story;   // -Story=m3: the scripted gate run
