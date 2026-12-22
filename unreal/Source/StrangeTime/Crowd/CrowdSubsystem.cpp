@@ -29,6 +29,9 @@
 static TAutoConsoleVariable<int32> CVarCrowd(TEXT("st.Crowd"), -1,
 	TEXT("Pavement crowd: -1 on in the game only, 0 off, n that many people (max)."));
 
+static TAutoConsoleVariable<float> CVarFillMax(TEXT("st.CrowdFillMax"), 14000.f,
+	TEXT("How far out (cm) the first fill of the crowd goes. Small (2500) packs everyone close, for a shot."));
+
 static constexpr float PaveHalfCm = 100.f;     // build_area.py: pavements are 2 m wide
 static constexpr float FillMin = 800.f, SpawnMin = 9000.f, SpawnMax = 14000.f, DespawnRange = 17000.f;
 
@@ -249,7 +252,7 @@ void UCrowdSubsystem::Fill(const FVector2f& Origin, int32 Want)
 	for (int32 i = 0; i < Samples.Num(); ++i)
 	{
 		const float D = FVector2f::Distance(Samples[i].P, Origin);
-		if (D >= Lo && D <= SpawnMax)
+		if (D >= Lo && D <= (Lo == FillMin ? CVarFillMax.GetValueOnGameThread() : SpawnMax))
 		{
 			Total += Samples[i].Weight;
 			Near.Add(i);
@@ -316,7 +319,8 @@ void UCrowdSubsystem::Tick(float DeltaSeconds)
 		BuildConfig();
 		bBuilt = true;
 	}
-	const FVector Where = PC->GetPawn() ? PC->GetPawn()->GetActorLocation() : PC->PlayerCameraManager->GetCameraLocation();
+	// Round the camera, not the pawn: a bench's -View moves only the camera.
+	const FVector Where = PC->PlayerCameraManager->GetCameraLocation();
 	const FVector2f Origin(Where.X, Where.Y);
 	const int32 Want = FMath::RoundToInt(MaxAgents * Density());
 	Cull(Origin, Want);

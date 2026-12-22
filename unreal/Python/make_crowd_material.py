@@ -12,9 +12,10 @@ NAME = "M_CrowdPed"
 def main():
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(f"{PATH}/{NAME}"):
-        return
+        unreal.EditorAssetLibrary.delete_asset(f"{PATH}/{NAME}")   # remade each run, so changes here land
     mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, PATH, unreal.Material,
                                                                   unreal.MaterialFactoryNew())
+    mat.set_editor_property("used_with_skeletal_mesh", True)   # else the dynamic instances fall back to grey
     tint = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -500, 0)
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(0.12, 0.14, 0.2, 1.0))
