@@ -53,8 +53,9 @@ void UCrowdWalkProcessor::Execute(FMassEntityManager&, FMassExecutionContext& Ex
 			W.S += W.Dir * W.Speed * Dt;
 			if (W.S >= Path->Length) { W.S = Path->Length; W.Dir = -1; }
 			else if (W.S <= 0.f)     { W.S = 0.f;          W.Dir = 1; }
+			W.Lat = FMath::FInterpConstantTo(W.Lat, W.Lane(), Dt, 60.f);   // at a path's end, step across, don't jump
 			FVector2f Dir;
-			const FVector2f P = Path->At(W.S, Dir);
+			const FVector2f P = Path->At(W.S, Dir, W.Lat);
 			FTransform& T = Transforms[It].GetMutableTransform();
 			T.SetTranslation(FVector(P.X, P.Y, Crowd->GroundZ));
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y * W.Dir, Dir.X * W.Dir));

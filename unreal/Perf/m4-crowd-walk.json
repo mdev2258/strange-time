@@ -1,0 +1,14 @@
+{
+  "what": "200 walkers on AlbertRoad, street view -24000,60850,170,0,6, 14:00 overcast, 1080p, RTX 2060, two 10 s passes averaged. before = main at #100.",
+  "cpu_bound": {
+    "what": "r.ScreenPercentage 30, st.CrowdFillMax 6000, so render_ms is the render thread's own work. 40 mannequins out.",
+    "before": { "none": { "render_ms": 10.55, "gpu_ms": 6.64 }, "crowd": { "render_ms": 12.63, "gpu_ms": 7.78 } },
+    "after": { "none": { "render_ms": 10.34, "gpu_ms": 6.51 }, "crowd": { "render_ms": 11.68, "gpu_ms": 6.95 } },
+    "after_no_mannequins": { "render_ms": 10.81, "gpu_ms": 6.71 },
+    "after_12_mannequins": { "render_ms": 11.47, "gpu_ms": 6.87 }
+  },
+  "normal": {
+    "what": "Full resolution (GPU-bound). Passes disagree by up to 1 ms, so read the two above for the render thread.",
+    "after": { "none": { "frame_ms": 11.64, "gpu_ms": 10.9, "vram_mb": 3116 }, "crowd": { "frame_ms": 13.37, "gpu_ms": 11.84, "vram_mb": 3109 } }
+  }
+}

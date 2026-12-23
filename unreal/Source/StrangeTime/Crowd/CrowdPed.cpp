@@ -13,6 +13,8 @@ ACrowdPed::ACrowdPed()
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetGenerateOverlapEvents(false);
 	Mesh->SetCastShadow(true);
+	Mesh->bAffectDistanceFieldLighting = false;   // as the far bodies (UCrowdFarBodies)
+	Mesh->bAffectDynamicIndirectLighting = false;
 	Mesh->bEnableUpdateRateOptimizations = true;
 	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 	// The mannequin looks down +Y; an actor faces +X.

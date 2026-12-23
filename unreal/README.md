@@ -202,14 +202,17 @@ need a full rebuild to get theirs.
 in the game itself (the `AStrangeTimeGameMode`) and nowhere else, so other benches aren't charged: `-Crowd=<n>`
 on the command line or `st.Crowd <n>` in the console turns it on for a bench (0 off).
 
-Each person walks one side of one road, 2 m out from the kerb where `build_area.py` lays the pavement, and
-turns round at its end (junction choices are for later). Roads weigh by street: Albert Road and Commercial
+Each person walks one side of one road on the pavement `build_area.py` lays, one way about 1.5 m from the
+kerb and the other about 0.9 m so they pass instead of walking through each other (each a little different,
+none of it avoidance), and turns round at its end (junction choices are for later). Roads weigh by street: Albert Road and Commercial
 Road 4, primaries 2.5, residential 1, service lanes 0.15. The number out follows the clock and the weather
 (about 8% of 200 at 3 am, full from midday to 5, a bit under half again in heavy rain). People appear
 90-140 m from the player and are binned 170 m away. Mass draws each one as the UEFN mannequin on a looping
-walk inside 25 m (at most 40 of them), and as a person-sized grey capsule beyond. Each close-up person
+walk inside 25 m (at most 40 of them, `st.CrowdBodies` / `st.CrowdBodyRange`), and as a person-sized cylinder
+beyond, a dark coat over darker legs (`/Game/World/M_CrowdFar`). Neither goes into Lumen or the global distance
+field, which cost about 1 ms a frame for 200 moving people. Each close-up person
 gets a random coat colour and a slightly different height (`ACrowdPed`; the material is `/Game/World/M_CrowdPed`,
-made by `Python/make_crowd_material.py`). For a shot with people close to the camera, `st.CrowdFillMax 2500`
+both materials are made by `Python/make_crowd_material.py`). For a shot with people close to the camera, `st.CrowdFillMax 2500`
 (the crowd spawns round the camera, so `-View` benches get one too).
 
 The three Mass processors that sort people by distance and draw them ship switched off; the subsystem
