@@ -16,7 +16,12 @@ struct FCrowdWalkFragment : public FMassFragment
 	int32 Path = INDEX_NONE;
 	float S = 0.f;          // cm along the path
 	float Speed = 130.f;    // cm/s
+	float Lat = 0.f;        // cm from the middle of the pavement, away from the road
+	float Jitter = 0.f;     // 0-1: where in their lane they keep
 	int8 Dir = 1;           // +1 along the points, -1 back
+
+	// Two lanes, one each way, on the house side of the middle: the kerb has the bins and lamp posts.
+	float Lane() const { return Dir > 0 ? 45.f + 20.f * Jitter : -8.f + 8.f * Jitter; }
 };
 
 /** A crowd member: a transform that walks a path. The visualisation trait is added next to it. */

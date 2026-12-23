@@ -32,17 +32,22 @@ static TAutoConsoleVariable<int32> CVarCrowd(TEXT("st.Crowd"), -1,
 static TAutoConsoleVariable<float> CVarFillMax(TEXT("st.CrowdFillMax"), 14000.f,
 	TEXT("How far out (cm) the first fill of the crowd goes. Small (2500) packs everyone close, for a shot."));
 
+// Full bodies (the skinned mannequin) are what people cost the render thread; past these they're a cylinder.
+static TAutoConsoleVariable<int32> CVarBodies(TEXT("st.CrowdBodies"), 40, TEXT("Most full mannequins at once. Read when the crowd starts."));
+static TAutoConsoleVariable<float> CVarBodyRange(TEXT("st.CrowdBodyRange"), 2500.f, TEXT("How near (cm) the camera a full mannequin is used. Read when the crowd starts."));
+
 static constexpr float PaveHalfCm = 100.f;     // build_area.py: pavements are 2 m wide
 static constexpr float FillMin = 800.f, SpawnMin = 9000.f, SpawnMax = 14000.f, DespawnRange = 17000.f;
 
-FVector2f FCrowdPath::At(float S, FVector2f& Dir) const
+FVector2f FCrowdPath::At(float S, FVector2f& Dir, float Lat) const
 {
 	int32 i = Algo::UpperBound(Cum, S) - 1;
 	i = FMath::Clamp(i, 0, Pts.Num() - 2);
 	const FVector2f D = Pts[i + 1] - Pts[i];
 	const float L = D.Size();
 	Dir = L > UE_SMALL_NUMBER ? D / L : FVector2f(1.f, 0.f);
-	return Pts[i] + Dir * FMath::Clamp(S - Cum[i], 0.f, L);
+	const float T = L > UE_SMALL_NUMBER ? FMath::Clamp((S - Cum[i]) / L, 0.f, 1.f) : 0.f;
+	return Pts[i] + Dir * (L * T) + FMath::Lerp(Out[i], Out[i + 1], T) * Lat;
 }
 
 bool UCrowdSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -133,12 +138,13 @@ void UCrowdSubsystem::BuildPaths(const FMapData& Data)
 				}
 				FVector2f Nm = (Na + Nb).GetSafeNormal();
 				const float Ref = i > 0 ? FVector2f::DotProduct(Nm, Na) : FVector2f::DotProduct(Nm, Nb);
-				const FVector2f V = Nm * (Off * Side / FMath::Max(0.5f, Ref));
-				const FVector2f Pt = R.Points[i] + V;
+				const FVector2f Away = Nm * (Side / FMath::Max(0.5f, Ref));
+				const FVector2f Pt = R.Points[i] + Away * Off;
 				if (P.Pts.Num() == 0 || FVector2f::Distance(P.Pts.Last(), Pt) > 1.f)
 				{
 					P.Cum.Add(P.Pts.Num() ? P.Cum.Last() + FVector2f::Distance(P.Pts.Last(), Pt) : 0.f);
 					P.Pts.Add(Pt);
+					P.Out.Add(Away);
 				}
 			}
 			if (P.Pts.Num() < 2 || P.Cum.Last() < 400.f)
@@ -166,10 +172,15 @@ void UCrowdSubsystem::BuildConfig()
 
 	Config.AddTrait(*NewObject<UMassLODCollectorTrait>(this));   // who's near: the viewers are the player controllers
 	UMassMovableVisualizationTrait* Vis = NewObject<UMassMovableVisualizationTrait>(this);
-	// Far out: a person-sized capsule, which reads as a figure at 40 m and up.
+	// Far out: a person-sized cylinder, a dark coat over darker legs (M_CrowdFar, Python/make_crowd_material.py).
 	FMassStaticMeshInstanceVisualizationMeshDesc Far;
 	Far.Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	Far.LocalTransform = FTransform(FRotator::ZeroRotator, FVector(0, 0, 85), FVector(0.4, 0.4, 1.7));
+	if (UMaterialInterface* Coat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/M_CrowdFar")))
+	{
+		Far.MaterialOverrides.Add(Coat);
+	}
+	Far.ISMComponentClass = UCrowdFarBodies::StaticClass();
 	Vis->StaticMeshInstanceDesc.Meshes.Add(Far);
 	Vis->HighResTemplateActor = ACrowdPed::StaticClass();
 	Vis->Params.RepresentationActorManagementClass = UMassRepresentationActorManagement::StaticClass();
@@ -177,8 +188,8 @@ void UCrowdSubsystem::BuildConfig()
 	Vis->Params.LODRepresentation[EMassLOD::Medium] = EMassRepresentationType::StaticMeshInstance;
 	Vis->Params.LODRepresentation[EMassLOD::Low] = EMassRepresentationType::StaticMeshInstance;
 	Vis->Params.LODRepresentation[EMassLOD::Off] = EMassRepresentationType::None;
-	const float Base[EMassLOD::Max] = {0.f, 2500.f, 8000.f, 14000.f};
-	const int32 Count[EMassLOD::Max] = {40, 200, 400, MAX_int32};
+	const float Base[EMassLOD::Max] = {0.f, CVarBodyRange.GetValueOnGameThread(), 8000.f, 14000.f};
+	const int32 Count[EMassLOD::Max] = {CVarBodies.GetValueOnGameThread(), 200, 400, MAX_int32};
 	for (int32 i = 0; i < EMassLOD::Max; ++i)
 	{
 		Vis->LODParams.BaseLODDistance[i] = Base[i];
@@ -279,7 +290,11 @@ void UCrowdSubsystem::Fill(const FVector2f& Origin, int32 Want)
 			W.S = S.S;
 			W.Dir = Rng.FRand() < 0.5f ? 1 : -1;
 			W.Speed = 105.f + 50.f * Rng.FRand();
-			EM.GetFragmentDataChecked<FTransformFragment>(E).GetMutableTransform().SetTranslation(FVector(S.P.X, S.P.Y, GroundZ));
+			W.Jitter = Rng.FRand();
+			W.Lat = W.Lane();
+			FVector2f Along;
+			const FVector2f P = Paths[S.Path].At(S.S, Along, W.Lat);
+			EM.GetFragmentDataChecked<FTransformFragment>(E).GetMutableTransform().SetTranslation(FVector(P.X, P.Y, GroundZ));
 		}
 	}
 	Agents.Append(Made);

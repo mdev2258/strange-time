@@ -8,15 +8,16 @@
 
 class FMapData;
 
-/** A line of pavement, cm: the walk lane beside one side of a road. */
+/** A line of pavement, cm: its middle, 1 m from the kerb beside one side of a road. */
 struct FCrowdPath
 {
 	TArray<FVector2f> Pts;
 	TArray<float> Cum;       // distance to each point
+	TArray<FVector2f> Out;   // at each point, the step that moves 1 cm away from the road (mitred)
 	float Length = 0.f;
 
-	/** The point S cm along, and the way the path runs there. */
-	FVector2f At(float S, FVector2f& Dir) const;
+	/** The point S cm along and Lat cm further from the road, and the way the path runs there. */
+	FVector2f At(float S, FVector2f& Dir, float Lat = 0.f) const;
 };
 
 /** A place a person can be put: every 4 m along every path. */
@@ -36,8 +37,8 @@ struct FCrowdSample
  *
  * Everyone is within Spawn ring of the player: fill 8-140 m at first, replace the ones left
  * 170 m behind at 90-140 m. Each walks one side of one road back and forth (no junction choices yet).
- * Mass draws them: the UEFN mannequin (ACrowdPed) inside about 25 m, a grey capsule's worth of
- * instanced mesh further out.
+ * Mass draws them: the UEFN mannequin (ACrowdPed) inside about 25 m, a dark instanced cylinder
+ * further out.
  */
 UCLASS()
 class STRANGETIME_API UCrowdSubsystem : public UTickableWorldSubsystem
