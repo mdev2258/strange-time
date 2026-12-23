@@ -968,7 +968,12 @@ def make_garage_doors(ground):
             e = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -700, 300 + 300 * i + 50 * j)
             e.set_editor_property("r", v)
             mel.connect_material_expressions(e, "", code, k)
-        mel.connect_material_property(code, "", prop)
+        if prop == unreal.MaterialProperty.MP_EMISSIVE_COLOR:
+            gain = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 900)
+            gain.set_editor_property("r", WINDOW_SPILL)
+            emit_with_spill(mat, code, gain)
+        else:
+            mel.connect_material_property(code, "", prop)
     r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, 700)
     r.set_editor_property("r", 0.45)
     mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -1214,7 +1219,9 @@ else if (t < 0.5) {
 else if (t < 0.65) { if (z > 1 - (0.15 + 0.7 * h2)) { c = 1; col = float3(0.6, 0.55, 0.45) * (h < 0.5 ? 1 : 0.55); } }
 else if (t < 0.75) { c = frac(P.x / 9 + 0.5) < 0.88 ? 1 : 0.3; col = float3(0.6, 0.6, 0.58); }
 float lit = Night * floor(R + Lit) * (2 * Glow * R);
-float3 glow = lit * float3(1, 0.55, 0.25) * lerp(float3(1, 1, 1), col * 1.4, c);
+// A lamp somewhere up in the room: brighter near the top, dimmer in the corners, a little different each window.
+float fall = lerp(0.35, 1.25, saturate(z + 0.25 * h2 - 0.1)) * (1 - 0.4 * saturate(x * x));
+float3 glow = lit * fall * float3(1, 0.55, 0.25) * lerp(float3(1, 1, 1), col * 1.4, c);
 return Out < 0.5 ? lerp(Base, col * Through, c) : glow;
 """
 WINDOW_THROUGH = 0.4           # how much of what's behind shows through the glass by day
@@ -1349,6 +1356,22 @@ float lights = open * 0.075 * pow(42.7, Night) * (1 + glow);                // i
 return c * (lights + 0.16 * window * (1 - Night)) * (0.75 + 0.25 * exp(-0.4 * dep));
 """
 
+SHOP_SPILL = 8.0
+WINDOW_SPILL = 6.0
+
+
+def emit_with_spill(mat, code, gain):
+    """code as mat's emissive, but gain times brighter to Lumen: its surface cache takes the "ray traced" side of
+    the quality switch, so lit glass throws more light on the street than the camera sees in it. No lamps, no cost."""
+    mel = unreal.MaterialEditingLibrary
+    lit = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -200, 400)
+    mel.connect_material_expressions(code, "", lit, "A")
+    mel.connect_material_expressions(gain, "", lit, "B")
+    switch = mel.create_material_expression(mat, unreal.MaterialExpressionRayTracingQualitySwitch, -50, 200)
+    mel.connect_material_expressions(code, "", switch, "Normal")
+    mel.connect_material_expressions(lit, "", switch, "RayTraced")
+    mel.connect_material_property(switch, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
 
 def make_shop_glass():
     """M_shopglass: SHOP_HLSL as the glow of a dark, glossy pane, so the street still reflects in it."""
@@ -1360,7 +1383,16 @@ def make_shop_glass():
         mel.connect_material_expressions(mel.create_material_expression(mat, cls, -800, y), "", code, name)
     mel.connect_material_expressions(world_param(mat, "Shops", -800, 400), "", code, "Shops")
     mel.connect_material_expressions(world_param(mat, "Night", -800, 500), "", code, "Night")
-    mel.connect_material_property(code, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # The shop's light on the pavement: SHOP_SPILL times brighter to Lumen after dark, the same by day.
+    one = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 600)
+    one.set_editor_property("r", 1.0)
+    spill = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -500, 700)
+    spill.set_editor_property("r", SHOP_SPILL)
+    gain = mel.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -300, 600)
+    mel.connect_material_expressions(one, "", gain, "A")
+    mel.connect_material_expressions(spill, "", gain, "B")
+    mel.connect_material_expressions(world_param(mat, "Night", -500, 800), "", gain, "Alpha")
+    emit_with_spill(mat, code, gain)
     base, rough = MATS["glass"]
     c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, -200)
     c.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
@@ -1599,8 +1631,10 @@ def main():
         log(f"{unreal.AreaMeshLibrary.add_kit_instances(kit, MESH_JSON, KIT)} kit parts")
         kits = [kit]
     light_windows(kits)
-    if BOX:
+    if not NIGHT:
         place_lamp_lights()      # the sky cycle lights them at dusk (a night level has its own, in light_lamps)
+        if not BOX:
+            light_lenses(cells)  # a box area's cells have theirs already
     weather = always(spawn(unreal.Weather, label="Weather"))
     weather.set_editor_property("wet", list(wet.values()))
     weather.set_editor_property("wetness", 1.0 if RAIN else 0.0)

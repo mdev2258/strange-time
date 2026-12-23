@@ -35,6 +35,13 @@ static TAutoConsoleVariable<float> CVarLampCone(TEXT("st.LampCone"), 50.f, TEXT(
 static TAutoConsoleVariable<float> CVarLampInner(TEXT("st.LampInner"), 10.f, TEXT("Street lamp inner cone angle, degrees (0 as built)."));
 static TAutoConsoleVariable<float> CVarLampRadius(TEXT("st.LampRadius"), 1800.f, TEXT("Street lamp attenuation radius, cm (0 as built)."));
 
+// Night and dawn dials.
+static TAutoConsoleVariable<float> CVarLampDay(TEXT("st.LampDay"), 0.04f, TEXT("Share of a street lamp's light left once there's daylight."));
+static TAutoConsoleVariable<float> CVarNightFill(TEXT("st.NightFill"), 16.f, TEXT("Sky light multiplier after dark: what you can see away from the lamps."));
+static TAutoConsoleVariable<float> CVarNightFillCloud(TEXT("st.NightFillCloud"), 3.f, TEXT("The same under full cloud, whose painted sky is much brighter."));
+static TAutoConsoleVariable<float> CVarNightEV(TEXT("st.NightEV"), 1.5f, TEXT("Exposure after dark, EV100: lower is brighter."));
+static TAutoConsoleVariable<float> CVarMoonLux(TEXT("st.MoonLux"), 0.6f, TEXT("A clear full moon: the light on house fronts, kerbs and cars away from the lamps."));
+
 static TAutoConsoleVariable<int32> CVarSkyCycle(TEXT("st.SkyCycle"), 1,
 	TEXT("0: leave the level's sky, sun and weather as built (for A/B benches). Read at the start of play."));
 
@@ -45,8 +52,6 @@ constexpr float SunDecl = -23.4f;      // December
 constexpr float SolarNoon = 11.93f;    // GMT, at Portsmouth's longitude
 constexpr float MoonDecl = 22.f;       // a high winter full moon
 constexpr float SunLux = 18.75f;       // sky_cycle.gd's sun energy to lux: overcast noon is the M2 levels' 1.5
-constexpr float MoonLux = 0.15f;       // a clear full moon (the night level's was 0.03 behind cloud)
-constexpr float NightEV = 3.f;         // the night level's exposure, EV100: a lamp-lit street
 
 struct FSpell
 {
@@ -358,7 +363,7 @@ void USkyCycle::Apply()
 		{
 			Dir = BodyDirection(Hours, MoonDecl, 12.f);
 			SunCol = FLinearColor(0.62f, 0.72f, 1.f);
-			Lux = MoonLux * Smooth(-3.f, -9.f, Elev) * Smooth(0.f, 0.15f, Dir.Z) * (1.f - Cloud);
+			Lux = CVarMoonLux.GetValueOnGameThread() * Smooth(-3.f, -9.f, Elev) * Smooth(0.f, 0.15f, Dir.Z) * (1.f - Cloud);
 		}
 		// Move the light in steps, not every frame: a moved light throws away the virtual shadow
 		// map's cache, and re-rendering every page every frame cost ~2 ms. (It moves 0.23 degrees
@@ -382,7 +387,7 @@ void USkyCycle::Apply()
 		}
 		// No light (and no 0.5-1 ms of shadows) for a sun or moon too faint to see, like a moon
 		// behind the overcast.
-		C->SetVisibility(Lux > 0.02f);
+		C->SetVisibility(Lux > (Elev > -2.5f ? 0.02f : 0.1f));    // overcast: a moon that lights nothing isn't worth its shadows
 	}
 
 	// The sky.
@@ -400,7 +405,10 @@ void USkyCycle::Apply()
 	if (ASkyLight* L = SkyFill.Get())
 	{
 		// The inverse of the clear sky's tint, brought to the same brightness: shade that's grey, not navy.
-		L->GetLightComponent()->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(FMath::Lerp(1.f, 1.35f, Cloud), 1.86f, Thick), Day));
+		const float DayFill = FMath::Lerp(1.f, FMath::Lerp(FMath::Lerp(1.f, 1.35f, Cloud), 1.86f, Thick), Day);
+		// The night fill only comes in once it is properly dark: at dusk the captured sky is still bright.
+		const float NightFill = FMath::Lerp(CVarNightFill.GetValueOnGameThread(), CVarNightFillCloud.GetValueOnGameThread(), Cloud);
+		L->GetLightComponent()->SetIntensity(FMath::Lerp(DayFill, NightFill, Smooth(-2.f, -10.f, Elev)));
 		L->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.48f), Clear));
 	}
 	if (SkyLive)
@@ -439,7 +447,7 @@ void USkyCycle::Apply()
 		P->Settings.LocalExposureDetailStrength = FMath::Lerp(1.f, 1.3f, Day);
 		// The night level's manual exposure (-NightEV, no camera) is a histogram white point of
 		// 2^(NightEV + bias), the bias being applied on top. Lerped in stops.
-		const float NightLog = NightEV + Bias;
+		const float NightLog = CVarNightEV.GetValueOnGameThread() + Bias;
 		const float N = Smooth(-2.f, -10.f, Elev);
 		auto Close = [&](float Limit)
 		{
@@ -452,6 +460,8 @@ void USkyCycle::Apply()
 
 	// Street lamps on at sunset, earlier under heavy cloud; windows lit by who's home.
 	const float LampsOn = 1.f - Smooth(-1.f, 4.f, Elev - Cloud * 3.f);
+	// Lit from sunset, but their light on the road fades out as the day comes up (else at 8am it burns white).
+	const float Power = LampsOn * FMath::Lerp(1.f, CVarLampDay.GetValueOnGameThread(), Smooth(-6.f, 0.f, Elev));
 	if (GetWorld()->GetLevels().Num() != LampLevels)
 	{
 		GatherLamps();
@@ -459,16 +469,16 @@ void USkyCycle::Apply()
 	}
 	const FVector4 Tune(CVarLampScale.GetValueOnGameThread(), CVarLampCone.GetValueOnGameThread(),
 		CVarLampInner.GetValueOnGameThread(), CVarLampRadius.GetValueOnGameThread());
-	if (FMath::Abs(LampsOn - LampsApplied) > 0.01f || (LampsOn != LampsApplied && (LampsOn == 0.f || LampsOn == 1.f)) || !Tune.Equals(LampTune, 0.f))
+	if (FMath::Abs(Power - LampsApplied) > 0.01f || (Power != LampsApplied && (Power == 0.f || Power == 1.f)) || !Tune.Equals(LampTune, 0.f))
 	{
-		LampsApplied = LampsOn;
+		LampsApplied = Power;
 		LampTune = Tune;
 		for (const auto& [Lamp, Full] : Lamps)
 		{
 			if (USpotLightComponent* C = Lamp.Get())
 			{
-				C->SetIntensity(Full * LampsOn * Tune.X);
-				C->SetVisibility(LampsOn > 0.01f);
+				C->SetIntensity(Full * Power * Tune.X);
+				C->SetVisibility(Power > 0.01f);
 				if (Tune.Y > 0.f) C->SetOuterConeAngle(Tune.Y);
 				if (Tune.Z > 0.f) C->SetInnerConeAngle(Tune.Z);
 				if (Tune.W > 0.f) C->SetAttenuationRadius(Tune.W);
