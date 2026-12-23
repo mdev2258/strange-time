@@ -31,6 +31,7 @@ class STRANGETIME_API UPoliceSpawner : public UTickableWorldSubsystem
 public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual TStatId GetStatId() const override;
 
 	FOnPlayerArrested OnArrested;
@@ -61,9 +62,9 @@ private:
 	TObjectPtr<ACharacter> Spare;
 	bool bWarmed = false;
 
-	/** Both cop faces, loaded at the start and kept. */
+	/** Loaded at the level's start and kept: see OnWorldBeginPlay. */
 	UPROPERTY()
-	TArray<TObjectPtr<UClass>> Faces;
+	TArray<TObjectPtr<UObject>> Held;
 
 	FRandomStream Rng{1234};
 	double NextSpawn = 0.0;

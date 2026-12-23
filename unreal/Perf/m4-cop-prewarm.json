@@ -1,0 +1,9 @@
+{
+  "what": "Police officers' assets (both cop faces, the two hair solvers) loaded at the level's start. FrattonSouthsea -Story=m3 at 2 pm overcast, 1080p, RTX 2060, 23 Dec.",
+  "heat_beat_max_frame_ms": {"before": [352.8], "before_earlier_runs": "270 to 302 (seven runs)", "faces_only": [239.0, 238.3, 204.0], "after": [88.4, 89.2, 87.9]},
+  "police_spawner_tick_ms_traced": {"spare_officer_2s_into_play": {"before": 253, "after": 42}, "worst_mid_chase": {"before": 285, "after": 51}},
+  "game_ms_p99": {"before": [32.23], "after": [17.60, 17.46, 18.02]},
+  "frame_ms_avg": {"before": [16.62], "after": [14.09, 14.58, 14.16]},
+  "vram_mb_used": {"before": [3191], "after": [3257, 3194, 3195]},
+  "load_at_level_start_ms": [617, 589, 576]
+}

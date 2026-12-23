@@ -32,6 +32,30 @@ TStatId UPoliceSpawner::GetStatId() const
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UPoliceSpawner, STATGROUP_Tickables);
 }
 
+void UPoliceSpawner::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	// Before the first frame, and held: what an officer would otherwise load as they spawn, mid-chase.
+	// Both faces (~250 ms), and the engine's two hair solvers, which a simulated groom loads as it
+	// registers (~100 ms; GroomComponent.cpp has these paths).
+	int32 Police = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("Police="), Police);
+	if (!CVarPrewarm.GetValueOnGameThread() || !(InWorld.GetAuthGameMode<AStrangeTimeGameMode>() || Police > 0))
+	{
+		return;
+	}
+	const double From = FPlatformTime::Seconds();
+	for (const TCHAR* Path : {Looks[0], Looks[1], TEXT("/HairStrands/Emitters/StableSpringsSystem.StableSpringsSystem"),
+		TEXT("/HairStrands/Emitters/StableRodsSystem.StableRodsSystem")})
+	{
+		if (UObject* Loaded = LoadObject<UObject>(nullptr, Path))
+		{
+			Held.Add(Loaded);
+		}
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("Police: %d assets loaded at the level's start in %.0f ms"), Held.Num(), (FPlatformTime::Seconds() - From) * 1000.0);
+}
+
 void UPoliceSpawner::ApplySight(UHeatComponent* Heat, bool bSeen)
 {
 	if (Heat)
@@ -98,15 +122,6 @@ void UPoliceSpawner::PreWarm(AActor* Target)
 	if (!Class)
 	{
 		return;
-	}
-	// Both faces now, and held: loading the second one when its first officer spawned was a
-	// quarter-second hitch in the middle of the chase.
-	for (const TCHAR* Path : Looks)
-	{
-		if (UClass* Face = LoadClass<AActor>(nullptr, Path))
-		{
-			Faces.Add(Face);
-		}
 	}
 	Spare = MakeBody(Class, Target->GetActorLocation() + FVector(0, 0, 300.0), FRotator::ZeroRotator);
 	if (Spare)
