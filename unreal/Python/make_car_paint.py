@@ -48,10 +48,12 @@ float3 keys[4] = { float3(47, 154, 196), float3(42, 60, 36), float3(217, 154, 58
 float3 k = keys[b] / 255.0;
 float3 s = pow(saturate(t), 1.0 / 2.2);
 float sum = dot(s, 1), ksum = dot(k, 1);
-float paint = (1 - smoothstep(0.05, 0.075, length(s / max(sum, 0.001) - k / ksum)))
-    * smoothstep(0.45, 0.55, sum / ksum) * (1 - smoothstep(1.2, 1.3, sum / ksum));
+float tol[4] = { 0.12, 0.07, 0.095, 0.07 };     // the blue is far from everything else; the pickup's scratches are pale orange
+float paint = (1 - smoothstep(tol[b] - 0.012, tol[b] + 0.012, length(s / max(sum, 0.001) - k / ksum)))
+    * smoothstep(0.14, 0.22, sum / ksum) * (1 - smoothstep(1.2, 1.3, sum / ksum))
+    * (b == 2 ? step(0.675 * s.r, s.g) : 1);      // its amber lamps are redder than its paint
 
-float zf[4] = { 46, 53, 47, 32 }, zr[4] = { 67, 83, 47, 70 };
+float zf[4] = { 46, 53, 47, 32 }, zr[4] = { 67, 83, 40.5, 70 };
 bool back = P.x < 0;
 float zc = back ? zr[b] : zf[b];
 float plate = step(150, abs(P.x)) * step(back ? 0.5 : 0.15, back ? -N.x : N.x) * step(abs(P.y), 26) * step(abs(P.z - zc), 5.5);
