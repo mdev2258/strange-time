@@ -26,7 +26,8 @@ void ReadPoints(const TArray<TSharedPtr<FJsonValue>>& In, TArray<FVector2f>& Out
 
 FString FMapData::AreaForMap(const FString& MapName)
 {
-	return MapName.Contains(TEXT("Fratton")) ? TEXT("fratton_southsea") : TEXT("walmer_road");
+	return MapName.Contains(TEXT("Fratton")) ? TEXT("fratton_southsea") : MapName.Contains(TEXT("Seafront")) ? TEXT("southsea_seafront")
+		: MapName.Contains(TEXT("AlbertRoad")) ? TEXT("albert_road") : TEXT("walmer_road");
 }
 
 TSharedPtr<const FMapData> FMapData::Get(const FString& Area)

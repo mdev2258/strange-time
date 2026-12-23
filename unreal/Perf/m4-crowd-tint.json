@@ -1,0 +1,5 @@
+{
+  "what": "Clothed pavement crowd on AlbertRoad (on #97), street view, 14:00 overcast, 1080p, RTX 2060, quiet PC.",
+  "street_0": {"gpu_ms": 11.09, "game_ms": 3.40, "render_ms": 11.84, "vram_mb": 3115},
+  "street_200": {"gpu_ms": 12.13, "game_ms": 5.30, "render_ms": 13.69, "vram_mb": 3108}
+}
