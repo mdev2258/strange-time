@@ -67,7 +67,15 @@ float n = 0.5 + 0.25 * (sin(q.x * 1.7 + 2.0 * sin(q.y * 1.3)) + sin(q.z * 2.9 + 
 float low = saturate((80.0 - P.z) / 52.0);
 float dirt = min(0.75, low * low * (0.55 + 0.6 * n) + low * 0.12) * (1 - 0.6 * plate);
 
-float3 base = lerp(lerp(lerp(t, Paint, paint), reg, plate), float3(0.075, 0.062, 0.046), dirt);
+// The hatch's rear lamps are mostly white on the pack's texture: redden the clear part, keep the amber.
+float red = b == 0 && P.x < -150 && abs(abs(P.y) - 45.5) < 14.5 && abs(P.z - 67.0) < 10.0
+    ? step(0.35, s.r) * step(0.75 * s.r, s.b) : 0;
+// The hatch's blue bleeds into its trim, lamps and seams, and nothing else on it is blue: take the blue's share out.
+float3 kl = pow(keys[0] / 255.0, 2.2);
+float bleed = b == 0 ? saturate((t.b - t.r) / (kl.b - kl.r)) : 0;
+float3 body = lerp(max(t + bleed * (Paint - kl), 0), Paint, paint);
+float3 base = lerp(lerp(lerp(body, t * float3(0.55, 0.04, 0.03), red), reg, plate),
+                   float3(0.075, 0.062, 0.046), dirt);
 Metal = lerp(Metallic * paint, 0, dirt);
 Rough = lerp(lerp(0.35, Roughness, paint), 0.8, dirt);
 Coat = lerp(lerp(0.4, 1.0, paint), 0.1, dirt);

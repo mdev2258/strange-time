@@ -1,0 +1,133 @@
+{
+ "what": "Car look follow-up: pack lamps and trim, number plates, navy and charcoal. AlbertRoad, 1080p. Night (20) 'after' includes #100's night lighting, which 'before' does not",
+ "shots": {
+  "before-front-12": {
+   "gpu_ms_avg": 11.19,
+   "render_ms_avg": 11.98,
+   "frame_ms_avg": 11.99,
+   "vram_mb": 2923
+  },
+  "before-hatch-12": {
+   "gpu_ms_avg": 11.32,
+   "render_ms_avg": 12.07,
+   "frame_ms_avg": 12.11,
+   "vram_mb": 3051
+  },
+  "before-near-12": {
+   "gpu_ms_avg": 11.01,
+   "render_ms_avg": 11.86,
+   "frame_ms_avg": 11.89,
+   "vram_mb": 3201
+  },
+  "before-near-20": {
+   "gpu_ms_avg": 9.52,
+   "render_ms_avg": 10.28,
+   "frame_ms_avg": 10.29,
+   "vram_mb": 3182
+  },
+  "before-south-14": {
+   "gpu_ms_avg": 11.12,
+   "render_ms_avg": 11.9,
+   "frame_ms_avg": 11.92,
+   "vram_mb": 3051
+  },
+  "before-south-20": {
+   "gpu_ms_avg": 9.35,
+   "render_ms_avg": 10.01,
+   "frame_ms_avg": 10.03,
+   "vram_mb": 3033
+  },
+  "before-sports-12": {
+   "gpu_ms_avg": 10.99,
+   "render_ms_avg": 11.85,
+   "frame_ms_avg": 11.87,
+   "vram_mb": 3116
+  },
+  "before-street-12": {
+   "gpu_ms_avg": 10.66,
+   "render_ms_avg": 11.59,
+   "frame_ms_avg": 11.6,
+   "vram_mb": 2922
+  },
+  "before-street-14": {
+   "gpu_ms_avg": 10.37,
+   "render_ms_avg": 11.66,
+   "frame_ms_avg": 11.69,
+   "vram_mb": 2924
+  },
+  "before-street-20": {
+   "gpu_ms_avg": 9.24,
+   "render_ms_avg": 10.01,
+   "frame_ms_avg": 10.03,
+   "vram_mb": 2904
+  },
+  "after-front-12": {
+   "gpu_ms_avg": 10.93,
+   "render_ms_avg": 11.64,
+   "frame_ms_avg": 11.65,
+   "vram_mb": 2924
+  },
+  "after-hatch-12": {
+   "gpu_ms_avg": 10.7,
+   "render_ms_avg": 11.29,
+   "frame_ms_avg": 11.31,
+   "vram_mb": 3053
+  },
+  "after-near-12": {
+   "gpu_ms_avg": 10.45,
+   "render_ms_avg": 11.06,
+   "frame_ms_avg": 11.08,
+   "vram_mb": 3201
+  },
+  "after-near-20": {
+   "gpu_ms_avg": 8.89,
+   "render_ms_avg": 9.42,
+   "frame_ms_avg": 9.44,
+   "vram_mb": 3183
+  },
+  "after-south-14": {
+   "gpu_ms_avg": 10.26,
+   "render_ms_avg": 10.94,
+   "frame_ms_avg": 10.96,
+   "vram_mb": 3052
+  },
+  "after-south-20": {
+   "gpu_ms_avg": 8.81,
+   "render_ms_avg": 9.32,
+   "frame_ms_avg": 9.34,
+   "vram_mb": 3034
+  },
+  "after-sports-12": {
+   "gpu_ms_avg": 10.47,
+   "render_ms_avg": 11.08,
+   "frame_ms_avg": 11.1,
+   "vram_mb": 3117
+  },
+  "after-street-12": {
+   "gpu_ms_avg": 10.19,
+   "render_ms_avg": 10.93,
+   "frame_ms_avg": 10.94,
+   "vram_mb": 2925
+  },
+  "after-street-14": {
+   "gpu_ms_avg": 10.16,
+   "render_ms_avg": 11.96,
+   "frame_ms_avg": 12.57,
+   "vram_mb": 2921
+  },
+  "after-street-20": {
+   "gpu_ms_avg": 8.57,
+   "render_ms_avg": 9.18,
+   "frame_ms_avg": 9.2,
+   "vram_mb": 2905
+  }
+ },
+ "gpu_ms_day_mean": {
+  "before": 10.95,
+  "after": 10.45
+ },
+ "render_ms_day_mean": {
+  "before": 11.84,
+  "after": 11.27
+ }
+}
