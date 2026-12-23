@@ -18,6 +18,10 @@
 static TAutoConsoleVariable<int32> CVarPrewarm(TEXT("st.PolicePrewarm"), 1,
 	TEXT("1: make the first officer at the start, hidden, for the first real spawn to take. 0: make it when needed (the hitch)."));
 
+// The two police faces (make_neil.py --cop=...).
+static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
+	TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
+
 bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
@@ -26,6 +30,30 @@ bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) cons
 TStatId UPoliceSpawner::GetStatId() const
 {
 	RETURN_QUICK_DECLARE_CYCLE_STAT(UPoliceSpawner, STATGROUP_Tickables);
+}
+
+void UPoliceSpawner::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	// Before the first frame, and held: what an officer would otherwise load as they spawn, mid-chase.
+	// Both faces (~250 ms), and the engine's two hair solvers, which a simulated groom loads as it
+	// registers (~100 ms; GroomComponent.cpp has these paths).
+	int32 Police = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("Police="), Police);
+	if (!CVarPrewarm.GetValueOnGameThread() || !(InWorld.GetAuthGameMode<AStrangeTimeGameMode>() || Police > 0))
+	{
+		return;
+	}
+	const double From = FPlatformTime::Seconds();
+	for (const TCHAR* Path : {Looks[0], Looks[1], TEXT("/HairStrands/Emitters/StableSpringsSystem.StableSpringsSystem"),
+		TEXT("/HairStrands/Emitters/StableRodsSystem.StableRodsSystem")})
+	{
+		if (UObject* Loaded = LoadObject<UObject>(nullptr, Path))
+		{
+			Held.Add(Loaded);
+		}
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("Police: %d assets loaded at the level's start in %.0f ms"), Held.Num(), (FPlatformTime::Seconds() - From) * 1000.0);
 }
 
 void UPoliceSpawner::ApplySight(UHeatComponent* Heat, bool bSeen)
@@ -65,9 +93,7 @@ ACharacter* UPoliceSpawner::MakeBody(UClass* Class, const FVector& Pos, const FR
 	{
 		return nullptr;
 	}
-	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
-	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
-		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
+	// One of the two police faces at random; Kane's look if they aren't made.
 	// A random start, then the next if that one isn't made (CopJorge may be missing): never Kane's look
 	// while a cop face exists.
 	UClass* Look = nullptr;
