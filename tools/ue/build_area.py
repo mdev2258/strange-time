@@ -45,7 +45,6 @@ PAVE_W = 200.0           # pavement width either side of a road
 SHOP_PAVE_W = 700.0      # and at most, up to the buildings, on a box area's shopping streets
 SINK = 30.0              # walls go this far below the ground, so slopes never show a gap
 EAVE_OVERHANG = 20.0
-CHIMNEY = (60.0, 110.0, 120.0)   # across the ridge, along it, above the ridge
 TERRACE_STYLES = {"flat_terrace", "bay_terrace", "old_town", "interwar"}   # rows cut into houses
 FLAT_KINDS = {"garage", "garages", "shed", "retail", "commercial", "industrial", "warehouse", "supermarket"}
 
@@ -434,7 +433,14 @@ HEADS = {"brick": [("arch_L0", 0.45), ("lintel_L0", 0.3), ("hood_L0", 0.1), ("",
 CLOSED = []                # (style, exposed wall length) of each building left with no openings
 # Rendered houses are each painted their own colour: render_<n> is make_area_level.py's
 # RENDER_PAINTS[n] (white, cream, magnolia, pale grey, pale blue, sage, primrose).
-RENDER_PAINTS = [(0, 0.3), (1, 0.2), (2, 0.15), (3, 0.1), (4, 0.08), (5, 0.07), (6, 0.1)]
+RENDER_PAINTS = [(0, 0.22), (1, 0.18), (2, 0.14), (3, 0.18), (4, 0.1), (5, 0.1), (6, 0.08)]
+# What's round a front door, by style: the kit's Victorian case, the interwar tiled porch or a
+# concrete canopy; "" is just the same head as the windows.
+_CASE = [("door_case_L0", 0.5), ("", 0.5)]
+SURROUNDS = {"flat_terrace": [("door_case_L0", 0.15), ("", 0.85)], "bay_terrace": _CASE, "old_town": _CASE,
+             "large_villa": _CASE, "owen_villa": _CASE, "seafront": _CASE,
+             "interwar": [("porch_gable_L0", 0.5), ("door_canopy_L0", 0.3), ("", 0.2)],
+             "modern": [("door_canopy_L0", 0.7), ("", 0.3)], "council": [("door_canopy_L0", 0.7), ("", 0.3)]}
 # Canted bays (tools/kit's BAY: 2.4 m wide at the wall, 0.6 m deep), with the Godot map's odds.
 BAY_W, BAY_D = 240.0, 60.0
 BAY_P = {"flat_terrace": 0.4, "bay_terrace": 0.95, "interwar": 0.9, "old_town": 0.1}
@@ -541,7 +547,13 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
                 bay_top = pave_h + storey + 15.0
     else:
         cols = int(L // (330.0 if shop else 260.0))
-        doors = {c for c in range(cols) if c % 3 == 1 or cols == 1} if shop else set()
+        if shop:
+            doors = {c for c in range(cols) if c % 3 == 1 or cols == 1}
+        elif side:
+            doors = set()
+        else:                        # a house or a block: a front door, then one every fifth window
+            cols = max(cols, 2 if L >= 360.0 else 0)
+            doors = {c for c in range(cols) if c % 5 == min(cols // 2, 2)}
     holes = []
     if shop:                         # the ground floor: a shopfront per house, or every 5 m or so
         ns = nh if terrace else max(1, round(L / 520.0))
@@ -579,25 +591,33 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
                 pick(WINDOWS, "win", b["id"], j) + "__" + wall_mat, instances, base=pave_h + shopfronts.TOP + 12.0)
     for col in range(cols):
         sc = (col + 0.5) * L / cols
-        house = col // 2 if doors else col
+        house = col // 2 if terrace else col
         win = pick(WINDOWS, "win", b["id"], house) + "__" + wall_mat
         if col in bays:
             bay(m, cell, at, sc, min(BAY_W, L / cols * 0.85), yaw, floor0, storey, bay_top, pave_h,
                 paint(house) if paint else wall_mat, win,
                 instances)
+        head = pick(HEADS["brick" if wall_mat == "brick" else "render"], "head", b["id"]) \
+            if fronted or style in TERRACE_STYLES else "lintel_L0"
         for f in range(floors):
             zf = floor0 + f * storey
             if (f == 0 and fronted) or (f == 1 and col // 2 in oriels):
                 continue
             if f == 0 and col in doors:
                 holes.append((sc - DOOR_W / 2, sc + DOOR_W / 2, zf, zf + DOOR_H))
-                door = pick(DOORS, "door", b["id"], house)
+                door = pick(DOORS[1:] if style in ("modern", "council") else DOORS, "door", b["id"], house)
                 if door != "pk_door_upvc_L0":
                     wall_mat_c = wall_mat + "__" + pick(DOOR_PAINT, "paint", b["id"], house)
                 else:
                     wall_mat_c = wall_mat
                 put(door + "__" + wall_mat_c, sc, zf)
-                put("lintel_L0", sc, zf + DOOR_H, (DOOR_W + 24.0) / 100.0)
+                around = pick(SURROUNDS.get(style, [("", 1.0)]), "surround", b["id"], house)
+                if around == "door_case_L0":
+                    put(around, sc, zf)
+                elif around:                        # the porch's eaves, or the canopy, above the fanlight
+                    put(around, sc, zf + (240.0 if around == "porch_gable_L0" else DOOR_H + 12.0))
+                elif head:
+                    put(head, sc, zf + DOOR_H, (DOOR_W + (4.0 if head == "arch_L0" else 24.0)) / 100.0)
                 put("step_L0", sc, zf - STEP)
                 continue
             if f == 0 and shop and not (col in bays):
@@ -616,7 +636,6 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
             holes.append((sc - WIN_W / 2, sc + WIN_W / 2, z0, z0 + WIN_H))
             put(win, sc, z0)
             put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
-            head = pick(HEADS["brick" if wall_mat == "brick" else "render"], "head", b["id"]) if fronted else "lintel_L0"
             if head:
                 put(head, sc, z0 + WIN_H, (WIN_W + (4.0 if head == "arch_L0" else 24.0)) / 100.0)
     if doors and terrace:
@@ -714,13 +733,11 @@ CAR_MATS = {"Glass": "glass", "Rim": "alu", "Disc": "alu", "HeadLamp": "alu", "T
 # (yaw)). Their paint is our M_carpaint_<variant>, put in the paint slot (AreaMeshLibrary's
 # "<mesh>__<slot>=<material>"). The data's vans are pickups.
 VP = "/Game/VehicleVarietyPack/Meshes/SM_"
-# The lift puts the tyres' bottoms 1 cm into the road: the meshes' lowest points are hatch -6.6, SUV +2.5,
-# sports -2.0 cm from the pivot; the pickup's (-0.5) isn't its tyres (they float ~4-10 cm at 0: the rear
-# ones higher than the front), so its lift is by eye, from a low shot beside a parked one.
-FAB_CARS = {"hatch": (VP + "Hatchback", "M_Hatchback_BODY", 5.6, 0.60, 0.0),
-            "suv": (VP + "SUV", "M_Main", -3.5, 0.25, 0.0),
-            "pickup": (VP + "Pickup", "Pickup_Body", -6.5, 0.10, 0.0),
-            "sports": (VP + "SportsCar", "Mi_SportsCar_Body", 1.0, 0.05, 0.0)}
+# The lift puts the tyres on the road, measured on the wheels' vertices (not the meshes' padded bounds).
+FAB_CARS = {"hatch": (VP + "Hatchback", "M_Hatchback_BODY", -0.4, 0.60, 0.0),
+            "suv": (VP + "SUV", "M_Main", -3.0, 0.25, 0.0),
+            "pickup": (VP + "Pickup", "Pickup_Body", 0.0, 0.10, 0.0),
+            "sports": (VP + "SportsCar", "Mi_SportsCar_Body", 1.9, 0.05, 0.0)}
 
 
 def parked_cars(area, instances):
@@ -912,8 +929,8 @@ def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys, instances):
         put_at(instances, "gutter_L0", P(0, side * hb_eave, 0)[:2], ze - 2.0,
                math.degrees(math.atan2(o[0], -o[1])), 2 * ha / 100.0)
 
-    # Chimney stacks on the party walls at each end of the ridge, centred on the wall.
-    w, l, up = CHIMNEY
+    # Chimney stacks on the party walls at each end of the ridge, centred on the wall: the kit's,
+    # with their pots (x across the ridge), and now and then an aerial strapped to one.
     for side in (-1.0, 1.0):
         if ha < 150.0:
             continue
@@ -922,13 +939,10 @@ def pitched_roof(m, cell, frame, h, rise, wall_mat, seed, chimneys, instances):
         if key in chimneys or h01("ch", seed, key) >= 0.75:
             continue
         chimneys.add(key)
-        z0, z1 = h + rise - 80.0, h + rise + up
-        sa = side * ha
-        corners = [P(sa - l / 2, -w / 2, 0), P(sa + l / 2, -w / 2, 0), P(sa + l / 2, w / 2, 0), P(sa - l / 2, w / 2, 0)]
-        sq = Polygon([(p[0], p[1]) for p in corners])
-        for a, c in ccw_edges(sq):
-            m.wall(cell, "brick", a, c, z0, z1)
-        m.flat(cell, "roof_flat", sq, z1)
+        yaw = math.degrees(math.atan2(ub[1], ub[0]))
+        put_at(instances, "chimney3_L0" if h01("chk", seed, key) < 0.45 else "chimney2_L0", (cx, cy), h + rise - 80.0, yaw)
+        if h01("aer", seed, key) < 0.3:
+            put_at(instances, "aerial_L0", (cx, cy), h + rise - 80.0, yaw)
 
 
 def build_house(m, b, chimneys, pave_h, instances):
