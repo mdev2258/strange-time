@@ -332,6 +332,9 @@ void USkyCycle::Apply()
 	const float Elev = FMath::RadiansToDegrees(FMath::Asin(SunDir.Z));
 	SunElevation = Elev;
 	Day = Smooth(-6.f, 6.f, Elev);
+	// Rain cloud, too thick for the sun. Plain overcast still has a direction to it: soft shadows and a
+	// lit side to the street, as in most of the photos.
+	const float Thick = Smooth(0.93f, 1.f, Cloud);
 	const float DuskK = FMath::Clamp(1.f - FMath::Abs(Elev + 1.f) / 7.f, 0.f, 1.f) * (1.f - Cloud * 0.75f);
 
 	// The light: the sun, or the moon through any gaps in the cloud.
@@ -348,8 +351,6 @@ void USkyCycle::Apply()
 			const float Low = Smooth(0.f, 12.f, Elev);
 			SunCol = FMath::Lerp(FMath::Lerp(FLinearColor(1.f, 0.55f, 0.32f), FLinearColor(1.f, 0.92f, 0.82f), Low),
 				FLinearColor(0.85f, 0.87f, 0.9f), Cloud * 0.8f);
-			// Under thick cloud there's no sun to speak of: soft light, the shadows all but gone.
-			const float Thick = Smooth(0.75f, 0.95f, Cloud);
 			Lux = SunLux * FMath::Lerp(1.4f, 3.1f, Cloud) * SunW * FMath::Lerp(1.25f, 0.2f, Cloud) * FMath::Lerp(0.55f, 1.f, Low) * (1.f - 0.8f * Thick);
 			Dir = SunDir;
 		}
@@ -373,7 +374,7 @@ void USkyCycle::Apply()
 		C->SetIntensity(Lux);
 		C->SetLightColor(SunCol);
 		// Source angle in whole degrees (a soft shadow's width also invalidates the cache).
-		const float Angle = Elev > -2.5f ? FMath::RoundToFloat(FMath::Lerp(1.f, 13.f, Cloud)) : 1.f;
+		const float Angle = Elev > -2.5f ? FMath::RoundToFloat(FMath::Lerp(FMath::Lerp(1.f, 6.5f, Cloud), 13.f, Thick)) : 1.f;
 		if (Angle != AppliedAngle)
 		{
 			C->SetLightSourceAngle(Angle);
@@ -399,7 +400,7 @@ void USkyCycle::Apply()
 	if (ASkyLight* L = SkyFill.Get())
 	{
 		// The inverse of the clear sky's tint, brought to the same brightness: shade that's grey, not navy.
-		L->GetLightComponent()->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(1.13f, 1.86f, Cloud), Day));
+		L->GetLightComponent()->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(FMath::Lerp(1.f, 1.35f, Cloud), 1.86f, Thick), Day));
 		L->GetLightComponent()->SetLightColor(FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.72f, 0.48f), Clear));
 	}
 	if (SkyLive)
@@ -428,12 +429,14 @@ void USkyCycle::Apply()
 			TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
 		const bool bEV = Ext && Ext->GetInt() == 1;          // limits in EV100, else as white-point luminance
 		static const FPostProcessSettings Free;
-		const float Bias = Free.AutoExposureBias - 2.f * Smooth(2.f, -6.f, Elev) + FMath::Lerp(-0.51f, -0.39f, Cloud) * Day;
-		const float Contrast = FMath::Lerp(1.f, 1.11f, Day);
+		const float Bias = Free.AutoExposureBias - 2.f * Smooth(2.f, -6.f, Elev) + FMath::Lerp(FMath::Lerp(-0.95f, -0.8f, Cloud), -0.6f, Thick) * Day;
+		const float Contrast = FMath::Lerp(1.f, 1.15f, Day);
 		P->Settings.bOverride_WhiteTemp = true;
 		P->Settings.WhiteTemp = FMath::Lerp(6500.f, 8000.f, Clear);
 		P->Settings.bOverride_ColorContrast = true;
 		P->Settings.ColorContrast = FVector4(1.0, 1.0, 1.0, Contrast);
+		P->Settings.bOverride_LocalExposureDetailStrength = true;       // small shadows under sills and trim read
+		P->Settings.LocalExposureDetailStrength = FMath::Lerp(1.f, 1.3f, Day);
 		// The night level's manual exposure (-NightEV, no camera) is a histogram white point of
 		// 2^(NightEV + bias), the bias being applied on top. Lerped in stops.
 		const float NightLog = NightEV + Bias;

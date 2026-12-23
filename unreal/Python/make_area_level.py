@@ -334,7 +334,7 @@ struct G {
     }
 };
 G g;
-float3 c = C * Bright;
+float3 c = C * Bright * (Mode > 0.5 ? 0.85 : 0.55);        // the scan's asphalt is paler than our streets'
 float3 nt = lerp(float3(0, 0, 1), T, NInt);
 float rough = lerp(RMin, RMax, R.g);
 float ao = R.r;
@@ -382,7 +382,7 @@ if (Mode > 0.5) {
     }
     float seal = 1 - smoothstep(0.06 - w, 0.06 + w, abs(d.x + 0.03 * (g.n(UV * 6) - 0.5)));
     c = lerp(c, float3(0.01, 0.01, 0.01) * Bright, seal * 0.85);
-    rough = lerp(rough, 0.3, seal);
+    rough = lerp(rough, 0.65, seal);
 }
 return Out < 0.5 ? c : Out < 1.5 ? normalize(nt) : float3(rough, ao, 0);
 """
@@ -751,6 +751,67 @@ float blot = g.n(float2(s, z) / 380 + 11.3);
 c *= 1 - Grime * saturate(0.45 * damp + 0.35 * streak + 0.3 * blot);
 return lerp(c, c * float3(0.8, 0.86, 0.72), Grime * damp * 0.6);
 """
+
+
+# Paintwork and stone trim, on their flat colours: weathered from world position like the walls, so no two
+# doors or shopfronts are the same flat colour. Sun-bleached here and there, street dirt splashed up from the
+# foot, runs down from above, chips along the bottom; dirt is rough, clean gloss isn't. RGB, and A the roughness.
+WORN = [f"paint_{k}" for k in DOOR_PAINT] + ["stone"]
+WORN_HLSL = """
+struct G {
+    float h(float2 i) { float3 p = frac(i.xyx * 0.1031); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float n(float2 p) {
+        float2 i = floor(p);
+        float2 f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + float2(1, 1)), f.x), f.y);
+    }
+};
+G g;
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+bool flat_ = abs(N.z) > 0.7;
+float s = (flat_ ? Pos.x : dot(Pos.xy, a)) + 5000;
+float z = flat_ ? Pos.y + 5000 : Pos.z - Ground;
+float lum = dot(C, float3(0.3, 0.59, 0.11));
+float fade = g.n(float2(s, z) / 140) * 0.6 + g.n(float2(s, z) / 23) * 0.4;
+float3 c = lerp(C, lerp(lum.xxx, C, 0.7) * 1.25 + 0.012, saturate(fade * 1.5 - 0.4));
+c *= 0.9 + 0.2 * g.n(float2(s / 1.6, z / 40));                                 // brush marks
+float foot = flat_ ? 0 : saturate(1.15 - z / (25 + 45 * g.n(float2(s / 25, 3.7))));
+float run = smoothstep(0.55, 0.9, g.n(float2(s / 7, z / 260))) * (0.4 + 0.6 * g.n(float2(s / 90, 7.1)));
+float dirt = saturate(0.65 * foot + 0.4 * run + 0.25 * g.n(float2(s, z) / 60 + 11.3) + (N.z > 0.7 ? 0.35 : 0) + (N.z < -0.7 ? 0.3 : 0));
+c = lerp(c, float3(0.055, 0.05, 0.043), dirt * 0.62);
+float chip = step(0.87 - 0.13 * foot, g.n(float2(s, z) / 2.3) * 0.6 + g.n(float2(s, z) / 9 + 3) * 0.4);
+c = lerp(c, float3(0.2, 0.17, 0.13), chip * 0.7);
+return float4(c, lerp(Rough, 0.85, saturate(dirt + 0.35 * fade + chip)));
+"""
+
+
+def make_worn_paint(ground):
+    """M_<name> for each of WORN: WORN_HLSL over its MATS colour and roughness."""
+    mel = unreal.MaterialEditingLibrary
+    for name in WORN:
+        colour, rough = MATS[name]
+        mat = fresh_material(f"M_{name}")
+        code = custom(mat, WORN_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT4, ("Pos", "N", "C", "Rough", "Ground"), -500, 0)
+        for cls, pin, y in ((unreal.MaterialExpressionWorldPosition, "Pos", 0), (unreal.MaterialExpressionVertexNormalWS, "N", 100)):
+            mel.connect_material_expressions(mel.create_material_expression(mat, cls, -800, y), "", code, pin)
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -800, 200)
+        c.set_editor_property("constant", unreal.LinearColor(*colour, 1.0))
+        mel.connect_material_expressions(c, "", code, "C")
+        for pin, v, y in (("Rough", rough, 300), ("Ground", ground, 400)):
+            r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -800, y)
+            r.set_editor_property("r", v)
+            mel.connect_material_expressions(r, "", code, pin)
+        for prop, channels, y in ((unreal.MaterialProperty.MP_BASE_COLOR, "rgb", 0), (unreal.MaterialProperty.MP_ROUGHNESS, "a", 200)):
+            mask = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -200, y)
+            for ch in "rgba":
+                mask.set_editor_property(ch, ch in channels)
+            mel.connect_material_expressions(code, "", mask, "")
+            mel.connect_material_property(mask, "", prop)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        mel.recompile_material(mat)
+        log(f"{name}: {'saved' if unreal.EditorAssetLibrary.save_loaded_asset(mat) else 'NOT SAVED'}")
 
 
 def custom(mat, hlsl, out, names, x, y):
@@ -1284,7 +1345,7 @@ if (poster > 0.9 && pf.x > 0.12 && pf.x < 0.54 && pf.y > 1.0 && pf.y < 1.6) {
 float food = sort < 0.5 || sort > 2.5;                                  // takeaways and pubs keep going at night
 float open = step(r, Shops * (1.15 + 1.5 * food * Night));
 float window = exp(-0.9 * dep);                                         // daylight reaching in
-float lights = open * 0.2 * pow(16, Night) * (1 + glow);                // in steps with the exposure, or dusk burns it out
+float lights = open * 0.075 * pow(42.7, Night) * (1 + glow);                // in steps with the exposure, or dusk burns it out
 return c * (lights + 0.16 * window * (1 - Night)) * (0.75 + 0.25 * exp(-0.4 * dep));
 """
 
@@ -1390,6 +1451,8 @@ def main():
         make_window_material()
         make_ground_material()
         make_shop_glass()
+        make_worn_paint(AREA_DATA["pave_h_cm"])
+        flag_instance_meshes()
         return
     if not os.path.exists(MESH_JSON):
         unreal.log_error(f"make_area_level: {MESH_JSON} is missing: run tools/ue/build_area.py --area {AREA}")
@@ -1412,6 +1475,7 @@ def main():
             if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_HdriSky") else unreal.load_asset(f"{MATERIALS}/M_OvercastSky")
     else:
         make_materials()
+        make_worn_paint(ground)
         make_surfaces()
         make_flat_surfaces()
         make_scans(ground)

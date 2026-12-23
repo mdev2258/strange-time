@@ -279,7 +279,9 @@ police spawn. Still rough: Neil_Start's camera sits behind a pair of bins, the n
 - [x] Mass crowds on the pavements, denser on Commercial Road and Albert Road, emptier at 3 am and in rain: `Crowd/`, 200 people, +0.7 ms GPU and +1.2 ms game thread on Albert Road at noon (`Perf/m4-crowd-albert-road-*.json`); 11 people at 3 am in rain. People walk one road each and turn round at its end (no junction choices yet), mannequins near and grey capsules far.
 - [ ] Look pass, Albert Road first (`unreal/README.md`, `Perf/look-albert-road.json`):
   - [x] Shops instead of warehouses, lighting by day, paving, parked cars, on `/Game/Maps/AlbertRoad`.
-  - [ ] The same on FrattonSouthsea (re-export and rebuild; check traffic gets past the parked cars).
+  - [x] Depth: the lighting now sees the buildings (it never had, on any map), deep shopfronts, bays, hanging signs, weathered paint.
+  - [ ] The same on FrattonSouthsea (re-export and rebuild in full, or it stays flat; check traffic gets past the parked cars).
+  - [ ] Walmer Road rebuilt in full for the same reason.
   - [ ] People who aren't mannequins; shops that light the pavement at night.
   - [ ] The blind Street View test (Todd/Soren).
 - [ ] **Police cars that chase you**, which the Godot version never had.

@@ -185,7 +185,13 @@ python ..\tools\ue\export_area.py --area albert_road
 .\Scripts\look_shots.ps1 -Tag test -Skies "12 overcast;14 clear" -Spots shops,street
 ```
 
-`make_area_level.py --materials` remakes the shared glass, lamp and ground materials without a level build.
+`make_area_level.py --materials` remakes the shared glass, lamp, ground, paint and stone materials without a
+level build, and lets the parked cars' materials be instanced (without that their tyres draw pale grey).
+
+If a street looks flat, check that the lighting can see the buildings: `-ExecCmds="ShowFlag.VisualizeGlobalDistanceField 1"`
+should show them as solid shapes. Until 23 Dec `AreaMeshLibrary` made every mesh without a section info map, so the
+engine built it an empty distance field and Lumen lit every street as an open field. Maps built before then
+need a full rebuild to get theirs.
 
 ## The crowd
 

@@ -2,11 +2,14 @@
 
 #include "StrangeTime.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "DistanceFieldAtlas.h"
 #include "Dom/JsonObject.h"
 #include "GameFramework/Actor.h"
 #include "Engine/StaticMesh.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "Materials/MaterialInterface.h"
+#include "MeshCardBuild.h"
+#include "MeshCardRepresentation.h"
 #include "MeshDescription.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -127,6 +130,13 @@ TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, 
 		Source.BuildSettings.bGenerateLightmapUVs = false;     // Lumen: no lightmaps
 		Mesh->CreateMeshDescription(0, MoveTemp(Desc));
 		Mesh->CommitMeshDescription(0);
+		// An importer does this for you. Without it the mesh draws, but its distance field is quietly
+		// built from no triangles at all: Lumen then lights the street as if the buildings weren't there.
+		for (int32 i = 0; i < Materials.Num(); ++i)
+		{
+			Mesh->GetSectionInfoMap().Set(0, i, FMeshSectionInfo(i));
+		}
+		Mesh->GetOriginalSectionInfoMap().CopyFrom(Mesh->GetSectionInfoMap());
 		FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 		Nanite.bEnabled = true;
 		Mesh->SetNaniteSettings(Nanite);
@@ -138,6 +148,12 @@ TArray<UStaticMesh*> UAreaMeshLibrary::BuildAreaMeshes(const FString& JsonPath, 
 		Mesh->MarkPackageDirty();
 		FAssetRegistryModule::AssetCreated(Mesh);
 		Meshes.Add(Mesh);
+	}
+	// Their distance fields and Lumen cards are made in the background, and thrown away if the editor quits first.
+	if (GDistanceFieldAsyncQueue && GCardRepresentationAsyncQueue)
+	{
+		GDistanceFieldAsyncQueue->BlockUntilAllBuildsComplete();
+		GCardRepresentationAsyncQueue->BlockUntilAllBuildsComplete();
 	}
 	UE_LOG(LogStrangeTime, Display, TEXT("Area: built %d meshes from %s"), Meshes.Num(), *JsonPath);
 #endif
