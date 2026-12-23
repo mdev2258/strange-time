@@ -10,7 +10,8 @@
  *
  * Launch the game with -BenchSeconds=N and it waits -BenchWarmup seconds (default 5,
  * for shaders and streaming to settle), records every frame's time and GPU time for N
- * seconds, takes a screenshot, writes report.json next to it and quits. Output goes to
+ * seconds, takes a screenshot, writes report.json next to it and quits. The few frames a beat's
+ * screenshot stalls are left out of the numbers (Mark). Output goes to
  * -BenchOut=<dir>, or Saved/Bench if that's not given. -BenchView=X,Y,Z,Pitch,Yaw (cm, degrees)
  * puts the camera there instead of at the PlayerStart. -BenchPath="X,Y,Z;X,Y,Z;..." with
  * -BenchSpeed=<cm/s> moves it along that line instead (from the start of the warmup, looking
@@ -61,6 +62,8 @@ private:
 	struct FBeat { FString Name; int32 FirstFrame; };
 	TArray<FBeat> Beats;
 	int32 FramesSinceShot = 0;
+	int32 SkipFrames = 0;         // left to leave out: a beat's screenshot stalls them
+	int32 Skipped = 0;
 	TArray<double> View;          // X, Y, Z, Pitch, Yaw, or empty
 	TArray<FVector> Path;         // -BenchPath, or empty
 	double Speed = 0.0;           // cm/s along Path
