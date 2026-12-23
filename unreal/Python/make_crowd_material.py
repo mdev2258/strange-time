@@ -24,6 +24,41 @@ PARTS = (("Top", (0.03, 0.045, 0.11)), ("Trousers", (0.03, 0.05, 0.1)), ("Skin",
          ("Hair", (0.03, 0.018, 0.01)), ("Shoes", (0.02, 0.02, 0.02)))
 
 
+# The far crowd's cylinder (instance-local, -50 to 50 up): legs, coat, and a band of head.
+FAR_HLSL = """
+if (P.z > 37) return float3(0.12, 0.075, 0.05);
+if (P.z > -1) return float3(0.035, 0.04, 0.06);
+return float3(0.015, 0.018, 0.028);
+"""
+
+
+def far():
+    mel = unreal.MaterialEditingLibrary
+    path = f"{PATH}/M_CrowdFar"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_CrowdFar", PATH, unreal.Material,
+                                                                  unreal.MaterialFactoryNew())
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    code = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -300, 0)
+    code.set_editor_property("code", FAR_HLSL)
+    code.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    i = unreal.CustomInput()
+    i.set_editor_property("input_name", "P")
+    code.set_editor_property("inputs", [i])
+    pos = mel.create_material_expression(mat, unreal.MaterialExpressionPreSkinnedPosition, -900, 0)
+    across = mel.create_material_expression(mat, unreal.MaterialExpressionVertexInterpolator, -650, 0)
+    mel.connect_material_expressions(pos, "", across, "")
+    mel.connect_material_expressions(across, "", code, "P")
+    mel.connect_material_property(code, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 300)
+    rough.set_editor_property("r", 0.85)
+    mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.log(f"make_crowd_material: made {path}")
+
+
 def main():
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(f"{PATH}/{NAME}"):
@@ -61,5 +96,6 @@ def main():
 
 try:
     main()
+    far()
 finally:
     unreal.SystemLibrary.quit_editor()
