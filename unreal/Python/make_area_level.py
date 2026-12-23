@@ -713,10 +713,10 @@ def make_flat_surfaces():
 SCAN_TEX = {"brick": f"{FAB}/Brick_Wall_Worn_sexkaitb/Raw/sexkaitb_tier_0/Textures/T_sexkaitb_8K",
             "render": f"{FAB}/Chipped_Painted_Plaster_uljkcbpew/Raw/uljkcbpew_tier_0/Textures/T_uljkcbpew_8K"}
 SCANS = {"brick": (250.0, {}),
-         "render": (200.0, {"Saturation": 0.25, "Contrast": 0.45, "Mean": 0.62})}   # width (cm), params
+         "render": (200.0, {"Saturation": 0.25, "Contrast": 0.45, "Mean": 0.62, "Grime": 1.35, "Runs": 1.0})}   # width (cm), params
 # build_area.py's RENDER_PAINTS, in order: white, cream, magnolia, pale grey, pale blue, sage, primrose.
-RENDER_PAINTS = [(1.0, 1.0, 1.0), (1.0, 0.94, 0.8), (1.0, 0.92, 0.84), (0.84, 0.86, 0.87),
-                 (0.82, 0.9, 1.0), (0.87, 0.94, 0.83), (1.0, 0.96, 0.72)]
+RENDER_PAINTS = [(0.8, 0.79, 0.76), (0.8, 0.7, 0.5), (0.76, 0.63, 0.53), (0.52, 0.54, 0.56),
+                 (0.48, 0.6, 0.73), (0.52, 0.63, 0.47), (0.82, 0.72, 0.38)]     # all well under white, or noon burns them out
 SCAN_UV_HLSL = """
 float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
 float2 w = abs(N.z) > 0.7 ? Pos.xy : float2(dot(Pos.xy, a), -Pos.z);
@@ -749,6 +749,9 @@ float damp = saturate(1.3 - z / (45 + 50 * g.n(float2(s / 70, 3.7))));
 float streak = smoothstep(0.6, 0.95, g.n(float2(s / 30, z / 450))) * g.n(float2(s / 300, 7.1)) * saturate(z / 200);
 float blot = g.n(float2(s, z) / 380 + 11.3);
 c *= 1 - Grime * saturate(0.45 * damp + 0.35 * streak + 0.3 * blot);
+// Rain's dirty runs under the sills: build_area.py's sit 99 cm up and every storey (about 285) above that.
+float under = saturate((frac((z - 90) / 285) - 0.78) / 0.22);
+c *= 1 - Runs * 0.35 * under * smoothstep(0.5, 0.8, g.n(float2(s / 6, z / 90)));
 return lerp(c, c * float3(0.8, 0.86, 0.72), Grime * damp * 0.6);
 """
 
@@ -875,7 +878,7 @@ def make_scan_material():
         mel.connect_material_expressions(uv, "", s, "UVs")
         samples[k] = s
     colour = custom(mat, SCAN_COLOUR_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3,
-                    ("C", "Pos", "N", "Tint", "Sat", "Contrast", "Mean", "Bright", "Ground", "Grime"), -400, -300)
+                    ("C", "Pos", "N", "Tint", "Sat", "Contrast", "Mean", "Bright", "Ground", "Grime", "Runs"), -400, -300)
     mel.connect_material_expressions(samples["B"], "RGB", colour, "C")
     mel.connect_material_expressions(pos, "", colour, "Pos")
     mel.connect_material_expressions(nrm, "", colour, "N")
@@ -883,7 +886,8 @@ def make_scan_material():
                                            unreal.LinearColor(1, 1, 1, 1), -700, -700), "", colour, "Tint")
     for j, (pin, name, default) in enumerate((("Sat", "Saturation", 1.0), ("Contrast", "Contrast", 1.0),
                                               ("Mean", "Mean", 0.5), ("Bright", "Brightness", 1.0),
-                                              ("Ground", "Ground", 0.0), ("Grime", "Grime", 1.0))):
+                                              ("Ground", "Ground", 0.0), ("Grime", "Grime", 1.0),
+                                              ("Runs", "Runs", 0.0))):
         mel.connect_material_expressions(scalar(name, default, -700, -650 + 50 * j), "", colour, pin)
     mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
     wn = custom(mat, SCAN_NORMAL_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("N", "T"), -400, 0)

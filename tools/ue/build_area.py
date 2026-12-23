@@ -433,7 +433,7 @@ HEADS = {"brick": [("arch_L0", 0.45), ("lintel_L0", 0.3), ("hood_L0", 0.1), ("",
 CLOSED = []                # (style, exposed wall length) of each building left with no openings
 # Rendered houses are each painted their own colour: render_<n> is make_area_level.py's
 # RENDER_PAINTS[n] (white, cream, magnolia, pale grey, pale blue, sage, primrose).
-RENDER_PAINTS = [(0, 0.3), (1, 0.2), (2, 0.15), (3, 0.1), (4, 0.08), (5, 0.07), (6, 0.1)]
+RENDER_PAINTS = [(0, 0.22), (1, 0.18), (2, 0.14), (3, 0.18), (4, 0.1), (5, 0.1), (6, 0.08)]
 # What's round a front door, by style: the kit's Victorian case, the interwar tiled porch or a
 # concrete canopy; "" is just the same head as the windows.
 _CASE = [("door_case_L0", 0.5), ("", 0.5)]
@@ -738,7 +738,7 @@ VP = "/Game/VehicleVarietyPack/Meshes/SM_"
 # ones higher than the front), so its lift is by eye, from a low shot beside a parked one.
 FAB_CARS = {"hatch": (VP + "Hatchback", "M_Hatchback_BODY", 5.6, 0.60, 0.0),
             "suv": (VP + "SUV", "M_Main", -3.5, 0.25, 0.0),
-            "pickup": (VP + "Pickup", "Pickup_Body", -6.5, 0.10, 0.0),
+            "pickup": (VP + "Pickup", "Pickup_Body", -3.5, 0.10, 0.0),
             "sports": (VP + "SportsCar", "Mi_SportsCar_Body", 1.0, 0.05, 0.0)}
 
 
