@@ -1,0 +1,77 @@
+{
+ "what": "Car look pass: clear-coat paint, dirt, opaque glass. AlbertRoad, 1080p, before and after",
+ "shots": {
+  "before-near-12": {
+   "gpu_ms_avg": 10.78,
+   "gpu_ms_p99": 11.74,
+   "frame_ms_avg": 11.72,
+   "vram_mb": 3222
+  },
+  "before-near-14": {
+   "gpu_ms_avg": 10.63,
+   "gpu_ms_p99": 11.82,
+   "frame_ms_avg": 11.53,
+   "vram_mb": 3344
+  },
+  "before-south-12": {
+   "gpu_ms_avg": 10.88,
+   "gpu_ms_p99": 12.04,
+   "frame_ms_avg": 11.87,
+   "vram_mb": 3192
+  },
+  "before-south-14": {
+   "gpu_ms_avg": 10.66,
+   "gpu_ms_p99": 12.01,
+   "frame_ms_avg": 11.41,
+   "vram_mb": 3196
+  },
+  "before-street-12": {
+   "gpu_ms_avg": 10.69,
+   "gpu_ms_p99": 12.02,
+   "frame_ms_avg": 12.25,
+   "vram_mb": 2976
+  },
+  "before-street-14": {
+   "gpu_ms_avg": 10.41,
+   "gpu_ms_p99": 11.51,
+   "frame_ms_avg": 11.57,
+   "vram_mb": 2980
+  },
+  "after-near-12": {
+   "gpu_ms_avg": 10.41,
+   "gpu_ms_p99": 11.77,
+   "frame_ms_avg": 11.07,
+   "vram_mb": 3201
+  },
+  "after-near-14": {
+   "gpu_ms_avg": 10.3,
+   "gpu_ms_p99": 11.83,
+   "frame_ms_avg": 11.06,
+   "vram_mb": 3201
+  },
+  "after-south-12": {
+   "gpu_ms_avg": 10.41,
+   "gpu_ms_p99": 11.81,
+   "frame_ms_avg": 11.14,
+   "vram_mb": 3053
+  },
+  "after-south-14": {
+   "gpu_ms_avg": 10.29,
+   "gpu_ms_p99": 11.57,
+   "frame_ms_avg": 11.06,
+   "vram_mb": 3052
+  },
+  "after-street-12": {
+   "gpu_ms_avg": 10.1,
+   "gpu_ms_p99": 11.55,
+   "frame_ms_avg": 10.93,
+   "vram_mb": 2923
+  },
+  "after-street-14": {
+   "gpu_ms_avg": 9.86,
+   "gpu_ms_p99": 11.17,
+   "frame_ms_avg": 10.63,
+   "vram_mb": 2922
+  }
+ }
+}
