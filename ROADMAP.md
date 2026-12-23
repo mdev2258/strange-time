@@ -280,8 +280,7 @@ police spawn. Still rough: Neil_Start's camera sits behind a pair of bins, the n
 - [ ] Look pass, Albert Road first (`unreal/README.md`, `Perf/look-albert-road.json`):
   - [x] Shops instead of warehouses, lighting by day, paving, parked cars, on `/Game/Maps/AlbertRoad`.
   - [x] Depth: the lighting now sees the buildings (it never had, on any map), deep shopfronts, bays, hanging signs, weathered paint.
-  - [ ] The same on FrattonSouthsea (re-export and rebuild in full, or it stays flat; check traffic gets past the parked cars).
-  - [ ] Walmer Road rebuilt in full for the same reason.
+  - [x] The same on FrattonSouthsea, SouthseaSeafront and Walmer Road (`Perf/look-every-map.json`): Fratton's drive 73 to 70 fps, its walk past the shops 83 to 73. The rules for anything new are in `unreal/README.md`.
   - [ ] People who aren't mannequins; shops that light the pavement at night.
   - [ ] The blind Street View test (Todd/Soren).
 - [ ] **Police cars that chase you**, which the Godot version never had.
