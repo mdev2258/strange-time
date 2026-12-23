@@ -166,6 +166,13 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 
 	if (Elapsed < WarmupSeconds + BenchSeconds)
 	{
+		if (SkipFrames > 0)
+		{
+			--SkipFrames;
+			++Skipped;
+			UE_LOG(LogStrangeTime, Display, TEXT("Bench: left out a screenshot frame of %.0f ms"), DeltaTime * 1000.f);
+			return true;
+		}
 		FrameMs.Add(DeltaTime * 1000.f);
 		GpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 		GameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
@@ -199,6 +206,8 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 void UBenchSubsystem::Mark(const FString& Name)
 {
 	Beats.Add({Name, FrameMs.Num()});
+	// Reading the picture back and writing it out stalls the next few frames; they're the bench's own doing.
+	SkipFrames = 3;
 	FScreenshotRequest::RequestScreenshot(OutDir / FString::Printf(TEXT("shot-%s.png"), *Name), FParse::Param(FCommandLine::Get(), TEXT("BenchUI")), false);
 	UE_LOG(LogStrangeTime, Display, TEXT("Bench: beat '%s' at %.1f s"), *Name, Elapsed - WarmupSeconds);
 }
@@ -376,6 +385,7 @@ void UBenchSubsystem::WriteReport() const
 		TEXT("  \"cpu\": \"%s\",\n")
 		TEXT("  \"seconds\": %.1f,\n")
 		TEXT("  \"frames\": %d,\n")
+		TEXT("  \"screenshot_frames_left_out\": %d,\n")
 		TEXT("  \"avg_fps\": %.1f,\n")
 		TEXT("  \"low_1pct_fps\": %.1f,\n")
 		TEXT("  \"frame_ms\": {\"avg\": %.2f, \"p50\": %.2f, \"p99\": %.2f, \"max\": %.2f},\n")
@@ -391,6 +401,7 @@ void UBenchSubsystem::WriteReport() const
 		*FPlatformMisc::GetCPUBrand().TrimStartAndEnd().ReplaceCharWithEscapedChar(),
 		BenchSeconds,
 		FrameMs.Num(),
+		Skipped,
 		AvgMs > 0.f ? 1000.f / AvgMs : 0.f,
 		P99Ms > 0.f ? 1000.f / P99Ms : 0.f,
 		AvgMs, Percentile(Sorted, 0.5f), P99Ms, Sorted.Num() ? Sorted.Last() : 0.f,
@@ -406,17 +417,18 @@ void UBenchSubsystem::WriteReport() const
 	{
 		const int32 From = Beats[B].FirstFrame;
 		const int32 To = B + 1 < Beats.Num() ? Beats[B + 1].FirstFrame : FrameMs.Num();
-		TArray<float> Ms, Gpu, Game;
+		TArray<float> Ms, Gpu, Game, Render;
 		for (int32 I = From; I < To && I < FrameMs.Num(); ++I)
 		{
 			Ms.Add(FrameMs[I]);
 			Gpu.Add(GpuMs[I]);
 			Game.Add(GameMs.IsValidIndex(I) ? GameMs[I] : 0.f);
+			Render.Add(RenderMs.IsValidIndex(I) ? RenderMs[I] : 0.f);
 		}
 		Ms.Sort();
-		BeatsJson += FString::Printf(TEXT("%s    {\"beat\": \"%s\", \"frames\": %d, \"frame_ms\": {\"avg\": %.2f, \"p99\": %.2f, \"max\": %.2f}, \"gpu_ms_avg\": %.2f, \"game_ms_avg\": %.2f}"),
+		BeatsJson += FString::Printf(TEXT("%s    {\"beat\": \"%s\", \"frames\": %d, \"frame_ms\": {\"avg\": %.2f, \"p99\": %.2f, \"max\": %.2f}, \"gpu_ms_avg\": %.2f, \"game_ms_avg\": %.2f, \"render_ms_avg\": %.2f}"),
 			B ? TEXT(",\n") : TEXT(",\n  \"beats\": [\n"), *Beats[B].Name, Ms.Num(), Mean(Ms), Percentile(Ms, 0.99f),
-			Ms.Num() ? Ms.Last() : 0.f, Mean(Gpu), Mean(Game));
+			Ms.Num() ? Ms.Last() : 0.f, Mean(Gpu), Mean(Game), Mean(Render));
 	}
 	if (!BeatsJson.IsEmpty())
 	{
