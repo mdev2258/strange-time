@@ -37,20 +37,24 @@ BODIES = [("Hatchback", "TX_Hatchback_Diffuse_0"), ("SUV", "TX_SUV_Main_Diffuse"
           ("Pickup", "TX_Pickup_Diffuse"), ("SportsCar", "TX_SportsCar_Exterior_Diffuse")]
 
 # One material per paint serves all four bodies, so it tells them apart by the mesh's size (cm, length x width
-# x height as the engine pads them: hatch 397x186x134, SUV 424x199x176, pickup 439x199x154, sports 444x226x135).
+# x height as the engine pads them, parked / nicked: hatch 397x186x134/124, SUV 423x199x176/167, pickup 439x199x154/143,
+# sports 444x226x135/113).
 # P and N: position and normal in the car's own space, x forward, z up. Plates go where the pack left their
 # recesses (heights per body: hatch, SUV, pickup, sports). Road dirt is thick on the sills, thinning out below
 # the windows, broken up so it isn't a tide mark.
 PAINT_HLSL = """
-int b = Size.y > 212 ? 3 : Size.z > 165 ? 1 : Size.z > 144 ? 2 : 0;
+int b = Size.y > 212 ? 3 : Size.z > 160 ? 1 : Size.z > 139 ? 2 : 0;     // fits the SM_ and the smaller SK_ bounds
 float3 t = b == 0 ? T0 : b == 1 ? T1 : b == 2 ? T2 : T3;
-float3 keys[4] = { float3(47, 154, 196), float3(42, 60, 36), float3(217, 154, 58), float3(164, 14, 14) };
+float3 keys[4] = { float3(47, 154, 196), float3(42, 60, 36), float3(217, 154, 58), float3(162, 46, 46) };
+// Keys are as this 2.2 curve sees the sampled texel, not as an image viewer does: in dark channels they differ, and
+// the sports car's texture also has saturation 0.95 on it (164,14,14 on the source, this in the material).
 float3 k = keys[b] / 255.0;
 float3 s = pow(saturate(t), 1.0 / 2.2);
 float sum = dot(s, 1), ksum = dot(k, 1);
+float hi[4] = { 1.2, 1.2, 1.2, 1.08 };             // the sports car's red lamps are its paint's hue, only brighter
 float tol[4] = { 0.12, 0.07, 0.095, 0.07 };     // the blue is far from everything else; the pickup's scratches are pale orange
 float paint = (1 - smoothstep(tol[b] - 0.012, tol[b] + 0.012, length(s / max(sum, 0.001) - k / ksum)))
-    * smoothstep(0.14, 0.22, sum / ksum) * (1 - smoothstep(1.2, 1.3, sum / ksum))
+    * smoothstep(0.14, 0.22, sum / ksum) * (1 - smoothstep(hi[b], hi[b] + 0.1, sum / ksum))
     * (b == 2 ? step(0.675 * s.r, s.g) : 1);      // its amber lamps are redder than its paint
 
 float zf[4] = { 46, 53, 47, 32 }, zr[4] = { 67, 83, 40.5, 70 };
