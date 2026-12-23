@@ -1,0 +1,7 @@
+{
+  "what": "Tinted pavement crowd on AlbertRoad (after #95), 14:00 overcast, 1080p, RTX 2060, quiet PC.",
+  "street_0": {"gpu_ms": 10.65, "game_ms": 2.98},
+  "street_200": {"gpu_ms": 11.46, "game_ms": 4.84},
+  "shops_0": {"gpu_ms": 10.62, "game_ms": 3.25},
+  "shops_200": {"gpu_ms": 11.41, "game_ms": 4.48}
+}
