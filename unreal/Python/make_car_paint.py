@@ -58,7 +58,9 @@ bool back = P.x < 0;
 float zc = back ? zr[b] : zf[b];
 float plate = step(150, abs(P.x)) * step(back ? 0.5 : 0.15, back ? -N.x : N.x) * step(abs(P.y), 26) * step(abs(P.z - zc), 5.5);
 float2 uv = float2(0.5 + (back ? P.y : -P.y) / 52.0, 0.5 - (P.z - zc) / 11.0);
-float row = floor(frac(Rnd * 7.31) * 4) * 2 + (back ? 1 : 0);
+// By body and paint: a nicked car is a new skeletal mesh and keeps only those two, so anything per instance changes
+// its plate. ponytail: two alike share one; custom primitive data set by StrangeCar if anyone notices.
+float row = fmod(Variant + b, 4) * 2 + (back ? 1 : 0);
 float3 reg = Texture2DSampleBias(Plates, PlatesSampler, float2(uv.x, (row + clamp(uv.y, 0.02, 0.98)) / 8.0), -0.5).rgb;
 paint *= 1 - plate;
 
@@ -139,7 +141,7 @@ def paint(i, colour, metallic, rough, textures, plates):
     mel.connect_material_expressions(normal, "", local_n, "")
     inputs["N"] = (local_n, "")
     inputs["Size"] = (expr(mat, unreal.MaterialExpressionPreSkinnedLocalBounds, -1400, -200), "Extents")
-    inputs["Rnd"] = (expr(mat, unreal.MaterialExpressionPerInstanceRandom, -1400, -100), "")
+    inputs["Variant"] = (expr(mat, unreal.MaterialExpressionConstant, -1400, -100, r=i), "")
     for n, t in enumerate(textures):
         inputs[f"T{n}"] = (expr(mat, unreal.MaterialExpressionTextureSample, -1100, -500 + 260 * n, texture=t), "RGB")
     inputs["Plates"] = (expr(mat, unreal.MaterialExpressionTextureObject, -1100, 560, texture=plates), "")
