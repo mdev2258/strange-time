@@ -195,6 +195,19 @@ should show them as solid shapes. Until 23 Dec `AreaMeshLibrary` made every mesh
 engine built it an empty distance field and Lumen lit every street as an open field. Maps built before then
 need a full rebuild to get theirs.
 
+### The look, on every map
+
+Max's call (23 Dec): the whole game looks like Albert Road does, and so does anything new.
+
+- **Meshes go through `UAreaMeshLibrary::BuildAreaMeshes` or an importer.** One made any other way needs a
+  section info map, or the lighting can't see it and the street goes flat. A new level gets the distance field
+  check above before its PR.
+- **No flat boxes.** Doorways, windows and shopfronts are set back; sills, bands and gutters stick out.
+- **No clean paint.** Use the shared `M_paint_*`, `M_stone` and `M_Ground` rather than a new plain colour.
+- **One sky.** `SkyCycle` sets the light for every map. Don't light or grade a level by hand to fix a shot.
+- **Shots:** noon overcast, 2 pm clear and 8 pm, with `look_shots.ps1`, looked at before the PR and linked in it.
+  Nothing pure black or burnt out by day. GPU stays under 13 ms at 1080p on the 2060.
+
 ## The crowd
 
 `Crowd/CrowdSubsystem` keeps up to 200 people walking the pavements round the player, as Mass entities
