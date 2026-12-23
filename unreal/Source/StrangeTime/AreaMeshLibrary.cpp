@@ -212,7 +212,8 @@ int32 UAreaMeshLibrary::AddKitInstances(AActor* Owner, const FString& JsonPath, 
 		// hedges): a physics body per instance, ~3000 a streaming cell, is created on the game thread as
 		// the cell loads, and was the driving hitch. Windows, doors, bins and so on aren't solid anyway.
 		static const TCHAR* Solid[] = {TEXT("st_wall"), TEXT("st_pier"), TEXT("st_coping"), TEXT("st_railing"), TEXT("st_hedge")};
-		bool bSolid = bPath;
+		// Not the Megascans kerb stones: their bodies were 27-31% of the extra time in slow drive frames, and the solid pavement mesh under them has its own kerb face.
+		bool bSolid = bPath && !Part.Key.Contains(TEXT("Street_Curbs"));
 		for (const TCHAR* Prefix : Solid)
 		{
 			bSolid = bSolid || Part.Key.StartsWith(Prefix);
