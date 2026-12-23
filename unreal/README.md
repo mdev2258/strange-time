@@ -168,7 +168,7 @@ Bodies: `AStrangeCar` is the hatchback; `AStrangeCarSports`, `AStrangeCarSuv` an
 
 Nicking a parked car: `AStrangeCar::FindParked(World, At, Radius)` asks whether there is one, `AStrangeCar::NickNearest(World, At, Radius)` does it. The nearest parked car (by mesh name: `SM_Hatchback`, `SM_SportsCar`, `SM_SUV`, `SM_Pickup`) is removed from its `InstancedStaticMeshComponent` and the same body appears live in its spot, heading and paint. A live car with nobody in it sits on its handbrake. `-CarNick=X,Y` tests it: with `-BenchView` it drives the car off after 5 s and leaves the gap. `-CarNickRow="X,Y,Z;X,Y,Z"` parks one of each body in a row down the first leg of that route (the Walmer route works), shoots it, nicks all four and shoots again (`nick-before.png`, `nick-after.png` in `-BenchOut`).
 
-Car paint and glass (`Python/make_car_paint.py`, run in `UnrealEditor-Cmd` holding the lock): it rebuilds the shared `M_carpaint_0..7` in place (clear coat, a UK colour mix, road dirt on the sills), so every level and every nicked car follows without a rebuild, and puts an opaque glossy `M_CarGlass` on each pack car's glass slot, because Nanite can't draw the pack's translucent glass.
+Car paint and glass (`Python/make_car_paint.py`, run in `UnrealEditor-Cmd` holding the lock): it rebuilds the shared `M_carpaint_0..7` in place (clear coat, a UK colour mix, road dirt on the sills), so every level and every nicked car follows without a rebuild. Each swaps only the flat paint colour of the pack's own body texture, so lamps, grille, bumpers and trim stay (the hatch's clear rear lamps are tinted red); which body it is on comes from the mesh's size, and made-up number plates (`tools/cars/make_plates.py`) sit at a fixed height per body, so a new body or a rescaled one needs adding there. It also puts an opaque glossy `M_CarGlass` on each pack car's glass slot, because Nanite can't draw the pack's translucent glass.
 
 Tyre effects (`Vehicles/TyreFx.*`, on every `AStrangeCar`): when a wheel's Chaos slip or skid passes about 1 m/s, it lays skid-mark decals along its path (an 80-decal pool per car; the oldest fade out first) and puffs smoke (a pool of 64 camera-facing quads in one instanced mesh; no Niagara, which can't be authored from code). Both stop beyond 60 m of the camera. The two materials come from `Python/make_tyre_fx.py` (run it once in `UnrealEditor-Cmd`). Test: `-CarRunway -CarSkid -CarChase` (a handbrake turn on the flat strip, chase camera, shots in `-BenchOut`).
 
@@ -194,6 +194,19 @@ If a street looks flat, check that the lighting can see the buildings: `-ExecCmd
 should show them as solid shapes. Until 23 Dec `AreaMeshLibrary` made every mesh without a section info map, so the
 engine built it an empty distance field and Lumen lit every street as an open field. Maps built before then
 need a full rebuild to get theirs.
+
+### The look, on every map
+
+Max's call (23 Dec): the whole game looks like Albert Road does, and so does anything new.
+
+- **Meshes go through `UAreaMeshLibrary::BuildAreaMeshes` or an importer.** One made any other way needs a
+  section info map, or the lighting can't see it and the street goes flat. A new level gets the distance field
+  check above before its PR.
+- **No flat boxes.** Doorways, windows and shopfronts are set back; sills, bands and gutters stick out.
+- **No clean paint.** Use the shared `M_paint_*`, `M_stone` and `M_Ground` rather than a new plain colour.
+- **One sky.** `SkyCycle` sets the light for every map. Don't light or grade a level by hand to fix a shot.
+- **Shots:** noon overcast, 2 pm clear and 8 pm, with `look_shots.ps1`, looked at before the PR and linked in it.
+  Nothing pure black or burnt out by day. GPU stays under 13 ms at 1080p on the 2060.
 
 ## The crowd
 
