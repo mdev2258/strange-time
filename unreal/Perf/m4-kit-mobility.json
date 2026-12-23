@@ -1,0 +1,18 @@
+{
+  "what": "23 Dec: would making the kit's instanced components Static (they're Movable by default) save render-thread time? No measurable saving, so not done. 1080p, RTX 2060, 14:00 overcast, ms. 'albert_road' is a level rebuilt with them saved Static, against the same level with them set back to Movable at runtime (e4df03e). 'fratton_story' is the M3 story run with them set Static at runtime (8 runs, frame avg with screenshot frames left out).",
+  "albert_road_render_ms_avg": {
+    "screen_percentage_30": {"movable": [9.94, 9.77], "static": [9.81, 10.22]},
+    "screen_percentage_100": {"movable": [15.21, 15.43], "static": [15.49, 15.81]}
+  },
+  "fratton_story_frame_ms_avg": {
+    "screen_percentage_30": {"movable": [15.24, 13.74], "static": [13.75, 14.15]},
+    "screen_percentage_100": {"movable": [14.95, 13.58], "static": [13.52, 14.31]}
+  },
+  "fratton_story_baseline": {
+    "what": "Two clean runs before #102/#101/#96, screenshot frames left out",
+    "frame_ms_avg": [15.2, 15.19],
+    "render_ms_avg": [15.03, 15.03],
+    "gpu_ms_avg": [13.64, 13.76],
+    "game_ms_avg": [10.98, 10.94]
+  }
+}
