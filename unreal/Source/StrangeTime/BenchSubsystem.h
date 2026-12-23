@@ -56,6 +56,7 @@ private:
 	TArray<float> FrameMs;
 	TArray<float> GpuMs;
 	TArray<float> GameMs;
+	TArray<float> RenderMs;     // the render thread's frame (GRenderThreadTime): what visible primitive counts cost
 	bool bShotRequested = false;
 	struct FBeat { FString Name; int32 FirstFrame; };
 	TArray<FBeat> Beats;
