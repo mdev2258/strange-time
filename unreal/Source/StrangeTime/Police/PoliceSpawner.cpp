@@ -18,6 +18,10 @@
 static TAutoConsoleVariable<int32> CVarPrewarm(TEXT("st.PolicePrewarm"), 1,
 	TEXT("1: make the first officer at the start, hidden, for the first real spawn to take. 0: make it when needed (the hitch)."));
 
+// The two police faces (make_neil.py --cop=...).
+static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
+	TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
+
 bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
@@ -65,9 +69,7 @@ ACharacter* UPoliceSpawner::MakeBody(UClass* Class, const FVector& Pos, const FR
 	{
 		return nullptr;
 	}
-	// One of the two police faces at random (make_neil.py --cop=...); Kane's look if they aren't made.
-	static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
-		TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
+	// One of the two police faces at random; Kane's look if they aren't made.
 	// A random start, then the next if that one isn't made (CopJorge may be missing): never Kane's look
 	// while a cop face exists.
 	UClass* Look = nullptr;
@@ -96,6 +98,15 @@ void UPoliceSpawner::PreWarm(AActor* Target)
 	if (!Class)
 	{
 		return;
+	}
+	// Both faces now, and held: loading the second one when its first officer spawned was a
+	// quarter-second hitch in the middle of the chase.
+	for (const TCHAR* Path : Looks)
+	{
+		if (UClass* Face = LoadClass<AActor>(nullptr, Path))
+		{
+			Faces.Add(Face);
+		}
 	}
 	Spare = MakeBody(Class, Target->GetActorLocation() + FVector(0, 0, 300.0), FRotator::ZeroRotator);
 	if (Spare)

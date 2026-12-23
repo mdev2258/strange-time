@@ -61,6 +61,10 @@ private:
 	TObjectPtr<ACharacter> Spare;
 	bool bWarmed = false;
 
+	/** Both cop faces, loaded at the start and kept. */
+	UPROPERTY()
+	TArray<TObjectPtr<UClass>> Faces;
+
 	FRandomStream Rng{1234};
 	double NextSpawn = 0.0;
 	double NextSight = 0.0;
