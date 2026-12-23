@@ -243,6 +243,13 @@ lamp by `USkyCycle` (0 on the last three means "as built"). That gives distinct 
 road at night instead of one even dim wash, at no frame cost (unshadowed, radius tight). After editing those three materials,
 `py make_area_level.py --materials` rebuilds just them (seconds, not a level rebuild).
 
+Night and dawn have their own dials: `st.NightFill` and `st.NightFillCloud` (16 and 3, the sky light after dark, clear and overcast), `st.NightEV` (1.5,
+the night exposure; lower is brighter), `st.MoonLux` (0.6, a clear full moon) and `st.LampDay` (0.04, what
+is left of a lamp once the day is up, or an 8 am lamp burns the road white). Shop glass and lit windows
+throw light on the street without any lamps: they are brighter to Lumen than to the camera
+(`emit_with_spill`; `SHOP_SPILL`, `WINDOW_SPILL`). A level or `--materials` run from a checkout without
+that puts the old glass back in the shared `Area/Materials`.
+
 The day sky is a CC0 HDRI that `python3 ../tools/ue/fetch_sky.py` downloads to `Saved/Sky/` (without
 it the levels fall back to a grey gradient).
 

@@ -1,0 +1,51 @@
+{
+  "what": "Night and dawn on AlbertRoad, look_shots, GPU ms (avg), 1080p, RTX 2060, quiet PC. before = main at #95.",
+  "gpu_ms": {
+    "street 8-overcast": {
+      "before": 11.18,
+      "after": 10.6
+    },
+    "street 12-overcast": {
+      "before": 10.88,
+      "after": 10.31
+    },
+    "street 14-clear": {
+      "before": 10.86,
+      "after": 10.28
+    },
+    "street 17-overcast": {
+      "before": 9.42,
+      "after": 8.95
+    },
+    "street 19-overcast": {
+      "after": 11.13
+    },
+    "street 20-clear": {
+      "before": 10.88,
+      "after": 11.2
+    },
+    "shops 8-overcast": {
+      "before": 11.58,
+      "after": 10.99
+    },
+    "shops 12-overcast": {
+      "before": 10.76,
+      "after": 10.54
+    },
+    "shops 14-clear": {
+      "before": 10.87,
+      "after": 10.45
+    },
+    "shops 17-overcast": {
+      "before": 9.42,
+      "after": 9.63
+    },
+    "shops 19-overcast": {
+      "after": 11.34
+    },
+    "shops 20-clear": {
+      "before": 11.0,
+      "after": 11.58
+    }
+  }
+}
