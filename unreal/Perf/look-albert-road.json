@@ -1,0 +1,174 @@
+{
+ "what": "Albert Road (/Game/Maps/AlbertRoad) before the look pass and after it, look_shots.ps1, 4 s each, 1080p, RTX 2060. 'after' has the buildings in the distance fields (Lumen could not see them before). Walmer Road is under the new light but not rebuilt, so its buildings still have empty distance fields. The sets were taken on different days, so some of the difference may be other load on the PC.",
+ "runs": {
+  "before street 12-overcast": {
+   "avg_fps": 73.8,
+   "low_1pct_fps": 41.3,
+   "gpu_ms": {
+    "avg": 9.64,
+    "p50": 9.58,
+    "p99": 11.06
+   },
+   "vram_mb": {
+    "used": 3288,
+    "budget": 3828
+   }
+  },
+  "before street 14-clear": {
+   "avg_fps": 80.4,
+   "low_1pct_fps": 54.8,
+   "gpu_ms": {
+    "avg": 10.2,
+    "p50": 10.07,
+    "p99": 12.45
+   },
+   "vram_mb": {
+    "used": 3288,
+    "budget": 3832
+   }
+  },
+  "before shops 12-overcast": {
+   "avg_fps": 71.7,
+   "low_1pct_fps": 36.9,
+   "gpu_ms": {
+    "avg": 9.56,
+    "p50": 9.38,
+    "p99": 11.23
+   },
+   "vram_mb": {
+    "used": 2947,
+    "budget": 3846
+   }
+  },
+  "before shops 14-clear": {
+   "avg_fps": 89.2,
+   "low_1pct_fps": 71.2,
+   "gpu_ms": {
+    "avg": 9.37,
+    "p50": 9.17,
+    "p99": 10.53
+   },
+   "vram_mb": {
+    "used": 2947,
+    "budget": 5187
+   }
+  },
+  "after shops 12-overcast": {
+   "avg_fps": 87.1,
+   "low_1pct_fps": 77.0,
+   "gpu_ms": {
+    "avg": 10.85,
+    "p50": 10.75,
+    "p99": 12.3
+   },
+   "vram_mb": {
+    "used": 2986,
+    "budget": 5187
+   }
+  },
+  "after shops 14-clear": {
+   "avg_fps": 87.9,
+   "low_1pct_fps": 77.2,
+   "gpu_ms": {
+    "avg": 10.74,
+    "p50": 10.65,
+    "p99": 12.03
+   },
+   "vram_mb": {
+    "used": 2982,
+    "budget": 5187
+   }
+  },
+  "after shops 8-overcast": {
+   "avg_fps": 83.1,
+   "low_1pct_fps": 70.1,
+   "gpu_ms": {
+    "avg": 11.34,
+    "p50": 11.24,
+    "p99": 12.76
+   },
+   "vram_mb": {
+    "used": 2980,
+    "budget": 5187
+   }
+  },
+  "after street 12-overcast": {
+   "avg_fps": 87.5,
+   "low_1pct_fps": 76.7,
+   "gpu_ms": {
+    "avg": 10.74,
+    "p50": 10.65,
+    "p99": 11.99
+   },
+   "vram_mb": {
+    "used": 3260,
+    "budget": 5187
+   }
+  },
+  "after street 12-rain": {
+   "avg_fps": 83.5,
+   "low_1pct_fps": 72.5,
+   "gpu_ms": {
+    "avg": 11.36,
+    "p50": 11.29,
+    "p99": 12.92
+   },
+   "vram_mb": {
+    "used": 3264,
+    "budget": 5187
+   }
+  },
+  "after street 14-clear": {
+   "avg_fps": 87.1,
+   "low_1pct_fps": 73.9,
+   "gpu_ms": {
+    "avg": 10.78,
+    "p50": 10.66,
+    "p99": 12.13
+   },
+   "vram_mb": {
+    "used": 3257,
+    "budget": 5187
+   }
+  },
+  "after street 8-overcast": {
+   "avg_fps": 85.5,
+   "low_1pct_fps": 74.7,
+   "gpu_ms": {
+    "avg": 10.97,
+    "p50": 10.89,
+    "p99": 12.3
+   },
+   "vram_mb": {
+    "used": 3259,
+    "budget": 5187
+   }
+  },
+  "after walmer start 12-overcast": {
+   "avg_fps": 83.2,
+   "low_1pct_fps": 70.7,
+   "gpu_ms": {
+    "avg": 10.99,
+    "p50": 10.82,
+    "p99": 12.32
+   },
+   "vram_mb": {
+    "used": 3471,
+    "budget": 4375
+   }
+  },
+  "after walmer start 14-clear": {
+   "avg_fps": 82.6,
+   "low_1pct_fps": 67.2,
+   "gpu_ms": {
+    "avg": 11.02,
+    "p50": 10.93,
+    "p99": 12.33
+   },
+   "vram_mb": {
+    "used": 3471,
+    "budget": 4362
+   }
+  }
+ }
+}

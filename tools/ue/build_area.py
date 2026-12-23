@@ -37,10 +37,12 @@ from shapely.ops import split, unary_union
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools", "pompey"))
 from kit_place import UNIT  # noqa: E402  a house's width (m) by style, as in the Godot map
+import shopfronts  # noqa: E402
 
 CELL = 5000.0            # cm: a mesh per 50 m square (a box area sets its own: "cell_cm")
 GRID = 12800.0           # cm: World Partition's streaming cell, for box areas (a whole number of CELLs)
 PAVE_W = 200.0           # pavement width either side of a road
+SHOP_PAVE_W = 700.0      # and at most, up to the buildings, on a box area's shopping streets
 SINK = 30.0              # walls go this far below the ground, so slopes never show a gap
 EAVE_OVERHANG = 20.0
 CHIMNEY = (60.0, 110.0, 120.0)   # across the ridge, along it, above the ridge
@@ -229,7 +231,9 @@ def build_ground(m, area, buildings_geom, instances):
             continue
         road_parts.append(line.buffer(rd["width_cm"] / 2.0, 8))
         if rd["type"] != "service":
-            pave_parts.append(line.buffer(rd["width_cm"] / 2.0 + PAVE_W, 8))
+            # A shopping street is paved right up to the shops.
+            wide = SHOP_PAVE_W if ALL_WALLS and rd["name"] in SHOP_STREETS else PAVE_W
+            pave_parts.append(line.buffer(rd["width_cm"] / 2.0 + wide, 8))
     road = unary_union(road_parts).intersection(bound)
     pave = unary_union(pave_parts).difference(road).difference(buildings_geom).intersection(bound)
     rest = bound.difference(road).difference(pave).difference(buildings_geom)
@@ -264,7 +268,7 @@ def build_ground(m, area, buildings_geom, instances):
             for i in range(k):
                 s, o = (i + 0.5) * L / k, KERB_HALF - 3.0         # face 3 cm proud of the flat kerb wall
                 xy = (a[0] + u[0] * s + side[0] * o, a[1] + u[1] * s + side[1] * o)
-                put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + 1.0 - KERB_TOP,
+                put_at(instances, KERBS[int(h01("kerb", round(xy[0]), round(xy[1])) * 2)], xy, pave_h + (2.2 if ALL_WALLS else 1.0) - KERB_TOP,
                        yaw, L / k / KERB_L)
     road_markings(m, area, road, edge)
 
@@ -373,6 +377,17 @@ def road_markings(m, area, road, edge):
                 paint(m, "line_white", [P(s, t0), P(s1, t0), P(s1, t0 + 20.0), P(s, t0 + 20.0)])
             s += 90.0
 
+    # A broken centre line down the shopping streets: 2 m marks, 4 m gaps, stopping at the junctions.
+    for ls, rd in lines if ALL_WALLS else ():
+        s = 300.0
+        while rd.get("name") in SHOP_STREETS and s < ls.length - 500.0:
+            c, e = ls.interpolate(s), ls.interpolate(s + 200.0)
+            s += 600.0
+            if zone.distance(c) > 0.0 or c.distance(e) < 100.0:
+                v = ((e.x - c.x) / c.distance(e), (e.y - c.y) / c.distance(e))
+                P = lambda t, w: (c.x + v[0] * t - v[1] * w, c.y + v[1] * t + v[0] * w)
+                paint(m, "line_white", [P(0.0, -5.0), P(200.0, -5.0), P(200.0, 5.0), P(0.0, 5.0)])
+
     # Manhole covers down the middle.
     for ls, rd in lines:
         if rd["type"] == "service":
@@ -409,6 +424,13 @@ SHOP_STREETS = {"Fratton Road", "Kingston Road", "Albert Road", "Marmion Road", 
                 "Castle Road", "Fawcett Road"}
 SHOP_STYLES = TERRACE_STYLES | {"shopfront"}
 SHOP_LINE = None           # the shopping streets' centre lines, set by build()
+POIS = []                  # (kind, x, y) of the named places, set by build(): what each shop is
+BOARDS = []                # (cell, a, b, z0, z1, out, name, livery): the shops' boards, drawn with the sign atlas
+HANGS = []                 # (cell, 4 corners, normal, name, livery): the square signs (hanging, and the A-boards'), likewise
+SHOPS = []                 # (name, x, y) of every shop so far: the next one won't take a near neighbour's name
+# What's over the windows above the shops, by the building's wall: each block was built by someone else.
+HEADS = {"brick": [("arch_L0", 0.45), ("lintel_L0", 0.3), ("hood_L0", 0.1), ("", 0.15)],
+         "render": [("hood_L0", 0.5), ("lintel_L0", 0.2), ("", 0.3)]}
 CLOSED = []                # (style, exposed wall length) of each building left with no openings
 # Rendered houses are each painted their own colour: render_<n> is make_area_level.py's
 # RENDER_PAINTS[n] (white, cream, magnolia, pale grey, pale blue, sage, primrose).
@@ -521,6 +543,40 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
         cols = int(L // (330.0 if shop else 260.0))
         doors = {c for c in range(cols) if c % 3 == 1 or cols == 1} if shop else set()
     holes = []
+    if shop:                         # the ground floor: a shopfront per house, or every 5 m or so
+        ns = nh if terrace else max(1, round(L / 520.0))
+        for j in range(ns if L / ns >= 300.0 else 0):
+            s0, s1 = j * L / ns, (j + 1) * L / ns
+            mid = at((s0 + s1) / 2, -400.0)
+            trade, name, livery = shopfronts.choose(h01, (b["id"], j), POIS, mid, SHOPS)
+            SHOPS.append((name, *mid))
+            awning = None
+            if h01("awning", name, j) < shopfronts.AWNINGS.get(trade, 0.0):
+                awning = pick([("green", 0.3), ("maroon", 0.3), ("navy", 0.25), ("black", 0.15)], "awn", name) + \
+                    ("*" if h01("stripe", name) < 0.5 else "")
+            inside = 4 * shopfronts.INSIDE.get(trade, 0) + int(h01("inside", b["id"], j) * 4)
+            hole, (f0, f1, z0, z1, o) = shopfronts.front(m, box, cell, at, u, out, s0, s1, pave_h, livery[0],
+                                                         h01("sdoor", b["id"], j) < 0.5, inside, awning,
+                                                         lambda k, *s: h01("front", k, b["id"], j, *s))
+            holes.append(hole)
+            for quad in shopfronts.outside(m, box, cell, at, u, out, s0, s1, pave_h, trade,
+                                           lambda k, *s: h01("outside", k, b["id"], j, *s)):
+                HANGS.append((cell, *quad, name, livery))
+            BOARDS.append((cell, at(f0, o), at(f1, o), z0, z1, out, name, livery))
+    fronted = bool(holes)
+    oriels = set()                   # houses with a bay hung over the shop, in place of the first floor's two windows
+    if fronted:
+        band = lambda z0, z1, o: box(m, cell, "stone" if wall_mat == "brick" else "fascia", Polygon(      # noqa: E731
+            [at(0.0, -1.0), at(L, -1.0), at(L, o), at(0.0, o)]), z0, z1)
+        band(h - 34.0, h - 22.0, 6.0)
+        for f in range(2, floors):
+            band(floor0 + f * storey - 4.0, floor0 + f * storey + 10.0, 6.0)
+        otop = floor0 + storey + SILL_Z + WIN_H + 12.0
+        if terrace and floors > 1 and L / nh >= 380.0 and otop + 64.0 <= h + 20.0 and h01("oriel", b["id"]) < 0.45:
+            oriels = set(range(nh))
+        for j in oriels:
+            bay(m, cell, at, (j + 0.5) * L / nh, BAY_W, yaw, floor0, storey, otop, pave_h, paint(j) if paint else wall_mat,
+                pick(WINDOWS, "win", b["id"], j) + "__" + wall_mat, instances, base=pave_h + shopfronts.TOP + 12.0)
     for col in range(cols):
         sc = (col + 0.5) * L / cols
         house = col // 2 if doors else col
@@ -531,6 +587,8 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
                 instances)
         for f in range(floors):
             zf = floor0 + f * storey
+            if (f == 0 and fronted) or (f == 1 and col // 2 in oriels):
+                continue
             if f == 0 and col in doors:
                 holes.append((sc - DOOR_W / 2, sc + DOOR_W / 2, zf, zf + DOOR_H))
                 door = pick(DOORS, "door", b["id"], house)
@@ -558,12 +616,14 @@ def facade(m, cell, b, p, q, h, pave_h, wall_mat, instances, paint=None, side=Fa
             holes.append((sc - WIN_W / 2, sc + WIN_W / 2, z0, z0 + WIN_H))
             put(win, sc, z0)
             put("sill_L0", sc, z0, (WIN_W + 16.0) / 100.0)
-            put("lintel_L0", sc, z0 + WIN_H, (WIN_W + 24.0) / 100.0)
+            head = pick(HEADS["brick" if wall_mat == "brick" else "render"], "head", b["id"]) if fronted else "lintel_L0"
+            if head:
+                put(head, sc, z0 + WIN_H, (WIN_W + (4.0 if head == "arch_L0" else 24.0)) / 100.0)
     if doors and terrace:
         wall_clutter(instances, b, at, L, nh, out, yaw, pave_h, h, floor0 + (floors - 1) * storey, floors)
         for j in range(nh):              # where a phone line would come in: under the eaves, door end
             DROPS.append((*at((j + (0.85 if side else 0.15)) * L / nh, 2.0), h - 55.0, b["id"], j))
-        for j in range(nh):              # wheelie bins by the wall, away from the door (or by the bay)
+        for j in range(0 if shop else nh):              # wheelie bins by the wall, away from the door (or by the bay)
             r = h01("bins", b["id"], j)
             if r >= 0.7:
                 continue
@@ -606,10 +666,11 @@ def put_at(instances, part, xy, z, yaw, sx=1.0, sz=1.0):
     instances.append({"part": part, "t": t + [round(sz, 3)] if sz != 1.0 else t})
 
 
-def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, instances):
+def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, instances, base=None):
     """A canted bay bw wide centred sc along the wall (at(s, out) is a point on it), its
     roof at top: three walls with a window in each per floor, the kit's sill bands, corner
-    posts and the cap (cornice and lead roof), in tools/kit's BAY shape."""
+    posts and the cap (cornice and lead roof), in tools/kit's BAY shape. base: hung on the wall
+    from there, first floor up, over a shop."""
     s = bw / 240.0
     ch = 35.0 * s
     a2, b2 = at(sc - bw / 2), at(sc + bw / 2)
@@ -619,22 +680,25 @@ def bay(m, cell, at, sc, bw, yaw, floor0, storey, top, pave_h, wall_mat, win, in
         qyaw = math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))
         hw = min(ql - 12.0, ql * 0.76 + 14.0)
         holes = []
-        for f in range(4):
+        for f in range(4) if base is None else (1,):
             z0 = floor0 + f * storey + SILL_Z
             if z0 + WIN_H > top - 10.0:
                 break
             holes.append((ql / 2 - hw / 2, ql / 2 + hw / 2, z0, z0 + WIN_H))
             mid = ((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2)
             put_at(instances, win, mid, z0, qyaw, hw / WIN_W)
-        m.wall_holes(cell, wall_mat, q0, q1, -SINK, top, holes)
+        m.wall_holes(cell, wall_mat, q0, q1, -SINK if base is None else base, top, holes)
     mid = at(sc)
     put_at(instances, "bay_cap_L0", mid, top, yaw, s)
-    f = 0
+    if base is not None:
+        box(m, cell, "stone", Polygon([a2, fa, fb, b2]).buffer(4.0, join_style=2), base - 9.0, base)
+    f = 0 if base is None else 1
     while floor0 + f * storey + SILL_Z + WIN_H < top - 10.0:
         put_at(instances, "bay_sill_L0", mid, floor0 + f * storey + SILL_Z, yaw, s)
         f += 1
     for corner, side in ((fa, -1.0), (fb, 1.0)):
-        put_at(instances, "bay_post_L0", corner, pave_h, yaw - side * 30.0, 1.0, (top - 30.0 - pave_h) / 100.0)
+        foot = pave_h if base is None else base
+        put_at(instances, "bay_post_L0", corner, foot, yaw - side * 30.0, 1.0, (top - 30.0 - foot) / 100.0)
 
 
 # Parked cars, picked by the Godot game's weights, in its eight paints (make_area_level.py's
@@ -1204,6 +1268,25 @@ def sign_atlas(names, size=2048):
     rects = {"20": (0, 0, 256, 256), "no_entry": (256, 0, 512, 256), "one_way": (512, 0, 1024, 256)}
     font = ImageFont.truetype("arialbd.ttf", 64)
     x, y = 1024 + pad, pad
+    sw, sh = shopfronts.SIGN_PX
+    for name, livery in sorted({(b[6], b[7]) for b in BOARDS}):      # the shops' boards
+        if x + sw > size - pad:
+            x, y = pad, max(y + sh + pad, 256 + pad)
+        if y + sh < size:
+            shopfronts.sign(d, (x, y, x + sw, y + sh), name, livery, h01)
+        rects["shop:" + name] = (x + 2, y + 2, x + sw - 2, y + sh - 2)
+        x += sw + pad
+    sq = shopfronts.SQUARE_PX
+    for name, livery in sorted({(b[3], b[4]) for b in HANGS}):
+        if x + sq > size - pad:
+            x, y = pad, y + sq + pad
+        if y + sq < size:
+            shopfronts.square(d, (x, y, x + sq, y + sq), name, livery, h01)
+        rects["hang:" + name] = (x + 2, y + 2, x + sq - 2, y + sq - 2)
+        x += sq + pad
+        sh = sq
+    if BOARDS:
+        x, y = pad, max(y + sh + pad, 256 + pad)
     for n in sorted(names):
         w = int(d.textlength(n.upper(), font=font)) + 2 * 44
         if x + w > size - pad:
@@ -1245,6 +1328,14 @@ def street_signs(m, area, houses):
         m.tri_list(cell, mat, pts, [(f[0], f[1], 0.0)] * 17,
                    [(cu, cv)] + [(cu - s * hu, cv - k * hv) for s, k in ring],
                    [i for j in range(16) for i in (0, 1 + j, 1 + (j + 1) % 16)])
+
+    for cell, a, b, z0, z1, out, name, _ in BOARDS:
+        c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        face(cell, c, out, math.dist(a, b) / 2, z0, z1, uv["shop:" + name])
+
+    for cell, pts, n, name, _ in HANGS:
+        u0, v0, u1, v1 = uv["hang:" + name]
+        m.quad(cell, SIGNS, *pts, n, [(u1, v1), (u0, v1), (u0, v0), (u1, v0)])      # seen from in front, +p is on the right
 
     def mouth_frame(ls, end, t):
         """The point t cm into a side road from its mouth, and the unit vector further in."""
@@ -1331,6 +1422,10 @@ def build(area):
     chimneys, instances = set(), []
     DROPS.clear()
     POLES.clear()
+    BOARDS.clear()
+    HANGS.clear()
+    SHOPS.clear()
+    POIS[:] = [(p["kind"], *p["pos"][:2]) for p in area.get("pois", [])]
     for b in area["buildings"]:
         if len(b["ring"]) >= 3:
             build_house(m, b, chimneys, area["pave_h_cm"], instances)

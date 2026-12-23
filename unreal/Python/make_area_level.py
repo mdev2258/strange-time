@@ -58,7 +58,7 @@ MATS = {
 KIT_SRGB = {
     "stone": (0.78, 0.76, 0.70), "paint": (0.42, 0.06, 0.06), "white": (0.85, 0.85, 0.82),
     "iron": (0.04, 0.04, 0.045), "lead": (0.27, 0.29, 0.3), "tile": (0.45, 0.2, 0.13),
-    "rubbed": (0.62, 0.28, 0.17), "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56),
+    "rubbed": (0.47, 0.26, 0.19), "terracotta": (0.55, 0.27, 0.16), "concrete": (0.58, 0.58, 0.56),
     "plastic": (0.85, 0.85, 0.83), "alu": (0.7, 0.72, 0.74), "mortar": (0.55, 0.54, 0.5),
     "reveal": (0.5, 0.25, 0.18), "frame": (0.86, 0.85, 0.8), "upvc": (0.88, 0.88, 0.86),
     "brass": (0.62, 0.47, 0.2), "wood": (0.35, 0.24, 0.15), "foliage": (0.12, 0.22, 0.08),
@@ -334,7 +334,7 @@ struct G {
     }
 };
 G g;
-float3 c = C * Bright;
+float3 c = C * Bright * (Mode > 0.5 ? 0.85 : 0.55);        // the scan's asphalt is paler than our streets'
 float3 nt = lerp(float3(0, 0, 1), T, NInt);
 float rough = lerp(RMin, RMax, R.g);
 float ao = R.r;
@@ -354,8 +354,8 @@ if (Mode > 0.5) {
     float hn = g.h(id * 1.7 + 3.1);
     c = lerp(dot(c, float3(0.3, 0.59, 0.11)).xxx, c, 0.35) * (0.93 + 0.12 * hs);
     if (hn > 0.95) c = c * 1.15 + 0.01;
-    if (g.h(floor(id / float2(3, 2)) + k + 9.1) > 0.96) {
-        c = float3(0.035, 0.034, 0.033) * (0.8 + 0.4 * g.n(p * 3)) * Bright;
+    if (g.h(floor(id / float2(3, 2)) + k + 9.1) > 0.985) {
+        c = float3(0.075, 0.073, 0.07) * (0.8 + 0.4 * g.n(p * 3)) * Bright;
         rough = lerp(0.7, RMax, 0.3);
         joint = 0;
     } else {
@@ -382,7 +382,7 @@ if (Mode > 0.5) {
     }
     float seal = 1 - smoothstep(0.06 - w, 0.06 + w, abs(d.x + 0.03 * (g.n(UV * 6) - 0.5)));
     c = lerp(c, float3(0.01, 0.01, 0.01) * Bright, seal * 0.85);
-    rough = lerp(rough, 0.3, seal);
+    rough = lerp(rough, 0.65, seal);
 }
 return Out < 0.5 ? c : Out < 1.5 ? normalize(nt) : float3(rough, ao, 0);
 """
@@ -623,6 +623,8 @@ def make_signs_material():
     task.set_editor_property("save", True)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     tex = unreal.load_asset(f"{MATERIALS}/Textures/T_{SIGNS}")
+    tex.set_editor_property("never_stream", True)       # else the lettering comes and goes with the texture pool
+    unreal.EditorAssetLibrary.save_loaded_asset(tex)
     path = f"{MATERIALS}/M_{SIGNS}"
     mel = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(path):
@@ -749,6 +751,67 @@ float blot = g.n(float2(s, z) / 380 + 11.3);
 c *= 1 - Grime * saturate(0.45 * damp + 0.35 * streak + 0.3 * blot);
 return lerp(c, c * float3(0.8, 0.86, 0.72), Grime * damp * 0.6);
 """
+
+
+# Paintwork and stone trim, on their flat colours: weathered from world position like the walls, so no two
+# doors or shopfronts are the same flat colour. Sun-bleached here and there, street dirt splashed up from the
+# foot, runs down from above, chips along the bottom; dirt is rough, clean gloss isn't. RGB, and A the roughness.
+WORN = [f"paint_{k}" for k in DOOR_PAINT] + ["stone"]
+WORN_HLSL = """
+struct G {
+    float h(float2 i) { float3 p = frac(i.xyx * 0.1031); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float n(float2 p) {
+        float2 i = floor(p);
+        float2 f = frac(p);
+        f = f * f * (3 - 2 * f);
+        return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + float2(1, 1)), f.x), f.y);
+    }
+};
+G g;
+float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
+bool flat_ = abs(N.z) > 0.7;
+float s = (flat_ ? Pos.x : dot(Pos.xy, a)) + 5000;
+float z = flat_ ? Pos.y + 5000 : Pos.z - Ground;
+float lum = dot(C, float3(0.3, 0.59, 0.11));
+float fade = g.n(float2(s, z) / 140) * 0.6 + g.n(float2(s, z) / 23) * 0.4;
+float3 c = lerp(C, lerp(lum.xxx, C, 0.7) * 1.25 + 0.012, saturate(fade * 1.5 - 0.4));
+c *= 0.9 + 0.2 * g.n(float2(s / 1.6, z / 40));                                 // brush marks
+float foot = flat_ ? 0 : saturate(1.15 - z / (25 + 45 * g.n(float2(s / 25, 3.7))));
+float run = smoothstep(0.55, 0.9, g.n(float2(s / 7, z / 260))) * (0.4 + 0.6 * g.n(float2(s / 90, 7.1)));
+float dirt = saturate(0.65 * foot + 0.4 * run + 0.25 * g.n(float2(s, z) / 60 + 11.3) + (N.z > 0.7 ? 0.35 : 0) + (N.z < -0.7 ? 0.3 : 0));
+c = lerp(c, float3(0.055, 0.05, 0.043), dirt * 0.62);
+float chip = step(0.87 - 0.13 * foot, g.n(float2(s, z) / 2.3) * 0.6 + g.n(float2(s, z) / 9 + 3) * 0.4);
+c = lerp(c, float3(0.2, 0.17, 0.13), chip * 0.7);
+return float4(c, lerp(Rough, 0.85, saturate(dirt + 0.35 * fade + chip)));
+"""
+
+
+def make_worn_paint(ground):
+    """M_<name> for each of WORN: WORN_HLSL over its MATS colour and roughness."""
+    mel = unreal.MaterialEditingLibrary
+    for name in WORN:
+        colour, rough = MATS[name]
+        mat = fresh_material(f"M_{name}")
+        code = custom(mat, WORN_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT4, ("Pos", "N", "C", "Rough", "Ground"), -500, 0)
+        for cls, pin, y in ((unreal.MaterialExpressionWorldPosition, "Pos", 0), (unreal.MaterialExpressionVertexNormalWS, "N", 100)):
+            mel.connect_material_expressions(mel.create_material_expression(mat, cls, -800, y), "", code, pin)
+        c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -800, 200)
+        c.set_editor_property("constant", unreal.LinearColor(*colour, 1.0))
+        mel.connect_material_expressions(c, "", code, "C")
+        for pin, v, y in (("Rough", rough, 300), ("Ground", ground, 400)):
+            r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -800, y)
+            r.set_editor_property("r", v)
+            mel.connect_material_expressions(r, "", code, pin)
+        for prop, channels, y in ((unreal.MaterialProperty.MP_BASE_COLOR, "rgb", 0), (unreal.MaterialProperty.MP_ROUGHNESS, "a", 200)):
+            mask = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -200, y)
+            for ch in "rgba":
+                mask.set_editor_property(ch, ch in channels)
+            mel.connect_material_expressions(code, "", mask, "")
+            mel.connect_material_property(mask, "", prop)
+        mat.set_editor_property("used_with_nanite", True)
+        mat.set_editor_property("used_with_instanced_static_meshes", True)
+        mel.recompile_material(mat)
+        log(f"{name}: {'saved' if unreal.EditorAssetLibrary.save_loaded_asset(mat) else 'NOT SAVED'}")
 
 
 def custom(mat, hlsl, out, names, x, y):
@@ -1193,6 +1256,123 @@ def make_window_material():
     return mat
 
 
+# What's behind a shop's plate glass, drawn on it as rooms: the view ray, carried on past the glass, meets a
+# window display just inside, a counter or tables, then the back wall, floor or ceiling. UV is metres
+# along the front and up from the pavement, plus 16 x which (build_area.py's inside) along: 0-3 a takeaway's
+# counter and menu boards, 4-7 a grocer's shelves, 8-11 goods on show, 12-15 a cafe. A lit shop is
+# bright enough to see into by day; Shops says how many are open.
+SHOP_HLSL = """
+struct S {
+    float h(float2 i) { float3 p = frac(i.xyx * 0.1031); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float3 hue(float r) { float3 k = 0.5 + 0.5 * cos(6.283 * (r + float3(0.0, 0.33, 0.62))); float v = 0.12 + 0.5 * frac(r * 7.7); return v * lerp(dot(k, 0.333).xxx, k, 0.45); }
+};
+S s;
+float which = floor(UV.x / 16 + 0.001);
+float2 p = float2(UV.x - 16 * which, UV.y);
+float sort = floor(which / 4);
+float r = s.h(float2(which, 7));
+float3 d = -normalize(V);
+float3 q = float3(dot(d.xy, float2(-N.y, N.x)), d.z, max(-dot(d.xy, N.xy), 0.02));
+float D = 3.2 + 2 * r, H = 2.6;
+float tb = D / q.z;
+float tf = q.y < 0 ? -p.y / q.y : 1e3;
+float tc = q.y > 0 ? (H - p.y) / q.y : 1e3;
+float t = min(tb, min(tf, tc));
+float3 a = float3(p, 0) + q * t;
+float3 wall = sort < 0.5 ? float3(0.62, 0.6, 0.55) : sort < 1.5 ? float3(0.6, 0.6, 0.58) : sort < 2.5 ?
+              lerp(float3(0.6, 0.56, 0.5), float3(0.3, 0.38, 0.4), step(0.5, r)) : lerp(float3(0.42, 0.24, 0.15), float3(0.2, 0.3, 0.24), step(0.5, r));
+float3 c;
+float glow = 0;
+if (t == tb) {
+    c = wall;
+    if (sort < 0.5) {                                                   // menu boards over the counter
+        float2 b = float2(frac(a.x / 0.95), a.y);
+        if (a.y > 1.65 && a.y < 2.25 && b.x > 0.04 && b.x < 0.96) {
+            float2 m = floor(float2(a.x / 0.03, a.y / 0.03));           // lines of small print under a heading
+            float text = step(fmod(m.y, 2), 0.5) * step(frac(b.x * 2), 0.35 + 0.5 * s.h(float2(floor(b.x * 2) + 9 * floor(a.x / 0.95), m.y))) * step(0.3, s.h(m));
+            c = a.y > 2.13 ? s.hue(r) + 0.15 : lerp(0.05, 0.45, text);
+            glow = 0.3;
+        }
+    } else if (sort < 2.5) {                                            // shelves
+        float2 u = float2(sort < 1.5 ? 0.13 : 0.3, sort < 1.5 ? 0.36 : 0.5);
+        float2 i = floor(a.xy / u), f = frac(a.xy / u);
+        float full = 0.45 + 0.45 * s.h(i + which);
+        c = f.y < 0.07 ? float3(0.5, 0.48, 0.44) : f.y < full && f.x > 0.08 && a.y < 2.1 ? s.hue(s.h(i + 3.7)) : wall * 0.55;
+    } else {                                                            // pictures
+        float2 i = floor(a.xy / float2(1.1, 3)), f = float2(frac(a.x / 1.1) * 1.1, a.y);
+        if (f.x > 0.25 && f.x < 0.8 && f.y > 1.3 && f.y < 2.0) c = s.hue(s.h(i + which)) * 0.8;
+        if (a.y < 1.0) c = wall * 0.5;
+    }
+} else if (t == tf) {
+    float2 i = floor(a.xz / 0.45);
+    c = sort < 1.5 ? float3(0.34, 0.33, 0.31) * (0.9 + 0.2 * s.h(i)) : float3(0.24, 0.15, 0.09) * (0.8 + 0.3 * s.h(floor(float2(a.x / 0.14, 3))));
+} else {
+    float2 f = frac(float2(a.x / 1.8, a.z / 1.5) + 0.3);
+    c = float3(0.6, 0.6, 0.58);
+    if (f.x > 0.2 && f.x < 0.8 && f.y > 0.4 && f.y < 0.62) { c = 1; glow = 4; }
+}
+float dep = a.z;
+// The counter, or tables and chairs, part way back.
+float zm = sort < 0.5 ? 1.7 : 1.3;
+float3 b = float3(p, 0) + q * (zm / q.z);
+if (zm / q.z < t && b.y > 0) {
+    if (sort < 0.5 && b.y < 1.05) { c = b.y > 0.98 ? float3(0.5, 0.5, 0.5) : lerp(float3(0.3, 0.28, 0.25), s.hue(r), 0.4); dep = zm; glow = 0; }
+    if (sort > 2.5) {
+        float x = frac(b.x / 1.6) * 1.6;
+        if ((b.y < 0.76 && b.y > 0.71 && x < 0.8) || (b.y < 0.72 && abs(x - 0.4) < 0.03) || (b.y < 0.9 && abs(x - 1.15) < 0.2 && (b.y > 0.45 || abs(abs(x - 1.15) - 0.18) < 0.02)))
+        { c = float3(0.16, 0.09, 0.05); dep = zm; glow = 0; }
+        float2 lamp = float2(x - 0.4, b.y - 1.85);
+        if (dot(lamp, lamp) < 0.012) { c = float3(1, 0.75, 0.45); glow = 4; dep = zm; }
+    }
+}
+// The window display: goods on a low shelf just inside.
+float3 g = float3(p, 0) + q * (0.35 / q.z);
+if (sort > 0.5 && sort < 2.5) {
+    float wide = sort < 1.5 ? 0.24 : 0.42;
+    float i = floor(g.x / wide), f = abs(frac(g.x / wide) - 0.5);
+    float tall = 0.62 + (sort < 1.5 ? 0.22 : 0.65) * s.h(float2(i, which));
+    float round_ = s.h(float2(i, which + 40)) > 0.5 ? 0.42 : 0.42 - 0.3 * saturate((g.y - 0.62) / max(tall - 0.62, 0.05));
+    if (g.y < 0.62) { c = float3(0.45, 0.42, 0.38); dep = 0.35; glow = 0; }
+    else if (g.y < tall && f < round_) { c = s.hue(s.h(float2(i, which + 9))) * 1.1; dep = 0.35; glow = 0; }
+}
+// Now and then a poster or a price card stuck to the glass itself.
+float2 pi = floor(p / float2(0.7, 3)), pf = float2(frac(p.x / 0.7) * 0.7, p.y);
+float poster = s.h(pi + which * 5.3);
+if (poster > 0.9 && pf.x > 0.12 && pf.x < 0.54 && pf.y > 1.0 && pf.y < 1.6) {
+    c = lerp(float3(0.5, 0.49, 0.46), s.hue(frac(poster * 37)), step(pf.y, 1.35) * step(0.18, pf.x) * step(pf.x, 0.48));
+    dep = 0; glow = 0;
+}
+float food = sort < 0.5 || sort > 2.5;                                  // takeaways and pubs keep going at night
+float open = step(r, Shops * (1.15 + 1.5 * food * Night));
+float window = exp(-0.9 * dep);                                         // daylight reaching in
+float lights = open * 0.075 * pow(42.7, Night) * (1 + glow);                // in steps with the exposure, or dusk burns it out
+return c * (lights + 0.16 * window * (1 - Night)) * (0.75 + 0.25 * exp(-0.4 * dep));
+"""
+
+
+def make_shop_glass():
+    """M_shopglass: SHOP_HLSL as the glow of a dark, glossy pane, so the street still reflects in it."""
+    mel = unreal.MaterialEditingLibrary
+    mat = fresh_material("M_shopglass")
+    code = custom(mat, SHOP_HLSL, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("UV", "V", "N", "Shops", "Night"), -400, 200)
+    for cls, name, y in ((unreal.MaterialExpressionTextureCoordinate, "UV", 100), (unreal.MaterialExpressionCameraVectorWS, "V", 200),
+                         (unreal.MaterialExpressionVertexNormalWS, "N", 300)):
+        mel.connect_material_expressions(mel.create_material_expression(mat, cls, -800, y), "", code, name)
+    mel.connect_material_expressions(world_param(mat, "Shops", -800, 400), "", code, "Shops")
+    mel.connect_material_expressions(world_param(mat, "Night", -800, 500), "", code, "Night")
+    mel.connect_material_property(code, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    base, rough = MATS["glass"]
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -400, -200)
+    c.set_editor_property("constant", unreal.LinearColor(*base, 1.0))
+    mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -400, -100)
+    r.set_editor_property("r", rough)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mat.set_editor_property("used_with_nanite", True)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+
+
 def place_lamp_lights():
     """A spot light under each lamp head (pointing down, no shadows: shadowed lights would cost
     more than the street). The sky cycle (World/SkyCycle.cpp) finds them, as every spot light in
@@ -1265,10 +1445,14 @@ def spawn(cls, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0), label=None):
 
 
 def main():
-    if "--materials" in ARGS:      # just the World agent's live ones (lens, windows, door glass): every level already using them follows
+    if "--materials" in ARGS:      # just the live ones (lens, windows, door and shop glass, the ground): every level already using them follows
         make_glow_material()
         make_night_glass()
         make_window_material()
+        make_ground_material()
+        make_shop_glass()
+        make_worn_paint(AREA_DATA["pave_h_cm"])
+        flag_instance_meshes()
         return
     if not os.path.exists(MESH_JSON):
         unreal.log_error(f"make_area_level: {MESH_JSON} is missing: run tools/ue/build_area.py --area {AREA}")
@@ -1283,6 +1467,7 @@ def main():
         # sign atlas is its own.
         if not (VARIANT and unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/M_{SIGNS}")):
             make_signs_material()
+        make_shop_glass()        # only box areas have shopfronts
         wet = {p.split(".")[0].split("/")[-1][3:-4]: unreal.load_asset(p)
                for p in unreal.EditorAssetLibrary.list_assets(MATERIALS, recursive=False)
                if p.split(".")[0].split("/")[-1].startswith("MI_") and p.split(".")[0].endswith("_wet")}
@@ -1290,6 +1475,7 @@ def main():
             if unreal.EditorAssetLibrary.does_asset_exist(f"{MATERIALS}/MI_HdriSky") else unreal.load_asset(f"{MATERIALS}/M_OvercastSky")
     else:
         make_materials()
+        make_worn_paint(ground)
         make_surfaces()
         make_flat_surfaces()
         make_scans(ground)

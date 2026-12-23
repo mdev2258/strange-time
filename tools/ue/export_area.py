@@ -19,7 +19,10 @@ import os
 from collections import defaultdict
 
 from shapely import STRtree
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
+
+from build_area import SHOP_STREETS, STOREY, h01, polys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CM = 100.0
@@ -37,6 +40,9 @@ AREAS = {
     # to the Castle. centre_of: the same origin as Fratton/Southsea, so the two levels line up.
     "southsea_seafront": {"box": [-1300.0, 1700.0, 794.0, 1500.0], "cell_m": 64.0, "view_road": "Clarence Esplanade",
                           "centre_of": "fratton_southsea"},
+    # The look pass's test bed: a stretch of Albert Road, small enough to rebuild in minutes.
+    "albert_road": {"box": [450.0, 900.0, 420.0, 580.0], "cell_m": 64.0, "view_road": "Albert Road",
+                    "centre_of": "fratton_southsea"},
 }
 
 # Player starts in a box area: name -> story plot. Each stands on the pavement 0.9 m out from
@@ -50,6 +56,100 @@ STARTS = {"Neil_Start": "neil_flat", "Napier_2B": "kane_flat"}
 GARAGES = [
     (877.6, -821.1, 15.0),     # Renny Road, by the Street View spot (Max)
 ]
+
+
+# Shopping parades: OSM often draws a whole block of shops as one outline, which build_map.py takes
+# for a warehouse (big, no house tag). In a box area, one that fronts a shopping street is cut into
+# what's there: shops with flats over, 1 to 3 to a building, each building its own height and brick
+# or render, PARADE_DEPTH deep, with single-storey extensions behind.
+PARADE_KINDS = {"yes", "retail", "commercial"}
+PARADE_DEPTH, PARADE_UNIT, PARADE_REACH = 10.0, 5.2, 15.0          # metres
+
+
+def shop_parking(roads):
+    """Cars in the bays along the shopping streets, which the game's map leaves empty (it parks only on
+    side roads): (x, z, facing x, z, variant). In runs of six bays, on one side of the road or the other,
+    or neither, and none within 12 m of a side road."""
+    lines = [LineString(list(zip(r["p"][::2], r["p"][1::2]))) for r in roads if len(r["p"]) >= 4]
+    kept = [r for r in roads if len(r["p"]) >= 4]
+    for r, line in zip(kept, lines):
+        if r.get("n") not in SHOP_STREETS:
+            continue
+        others = unary_union([o for q, o in zip(kept, lines) if q.get("n") != r["n"] and o.distance(line) < 5.0])
+        for i in range(int((line.length - 12.0) // 5.8)):
+            s = 9.0 + 5.8 * i
+            p, q = line.interpolate(s), line.interpolate(s + 0.5)
+            run = h01("bays", r["n"], round(line.coords[0][0]), i // 6)
+            if run > 0.75 or h01("bay", round(p.x), round(p.y)) > 0.7 or p.distance(others) < 12.0:
+                continue
+            side = 1.0 if run < 0.375 else -1.0
+            tx, tz = (q.x - p.x) * 2.0, (q.y - p.y) * 2.0
+            off = side * (r["w"] / 2.0 - 1.05)
+            yield round(p.x - tz * off, 2), round(p.y + tx * off, 2), tx * side, tz * side, int(h01("pc", round(p.x), i) * 8)
+
+
+def parade(b, streets, shops):
+    """b (game metres) cut into its parade: a list of buildings, or None if it isn't one. streets:
+    the shopping streets' centre lines; shops: the named places' points."""
+    if b.get("style") != "industrial" or not b.get("shed") or b.get("kind") not in PARADE_KINDS or streets.is_empty:
+        return None
+    poly = Polygon(b["ring"])
+    if not poly.is_valid or (b["kind"] != "yes" and sum(poly.distance(s) < 3.0 for s in shops) < 2):
+        return None             # a real superstore keeps its shed
+    ring = b["ring"]
+    walls = [(LineString([ring[i], ring[(i + 1) % len(ring)]]), w) for i, w in enumerate(b["walls"])
+             if ring[i] != ring[(i + 1) % len(ring)]]
+    simple = poly.simplify(0.5)
+    c = list(simple.exterior.coords)
+    fronts = []
+    for p, q in zip(c, c[1:]):
+        L = math.dist(p, q)
+        mid = Point((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+        if L >= 4.0 and streets.distance(mid) < PARADE_REACH and \
+                min(walls, key=lambda w: w[0].distance(mid))[1] not in ("", "p"):
+            fronts.append((L, p, q))
+    if not fronts:
+        return None
+
+    def record(g, n, **kw):
+        g = max(polys(g.buffer(0)), key=lambda q: q.area)
+        r = [list(v) for v in list(g.exterior.coords)[:-1]]
+        ws = []
+        for v0, v1 in zip(r, r[1:] + r[:1]):     # an edge of the old outline keeps its wall; a cut is a party wall
+            e = LineString([v0, v1])
+            on = [w for ls, w in walls if ls.buffer(0.6).contains(e.interpolate(0.5, normalized=True))
+                  and ls.buffer(0.6).intersection(e).length > 0.6 * e.length]
+            ws.append(on[0] if on else "p")
+        return {**{k: v for k, v in b.items() if k not in ("shed", "levels", "name", "osm_height")},
+                "id": b["id"] * 100 + n, "ring": r, "walls": ws, **kw}
+
+    out, left = [], poly
+    for L, p, q in sorted(fronts, reverse=True):
+        u = ((q[0] - p[0]) / L, (q[1] - p[1]) / L)
+        n = (-u[1], u[0])
+        if not simple.contains(Point((p[0] + q[0]) / 2 + n[0] * 0.5, (p[1] + q[1]) / 2 + n[1] * 0.5)):
+            n = (-n[0], -n[1])                  # inwards
+        units = max(1, round(L / PARADE_UNIT))
+        at = lambda s, o: (p[0] + u[0] * s + n[0] * o, p[1] + u[1] * s + n[1] * o)      # noqa: E731
+        i = 0
+        while i < units:
+            k = min(1 + int(h01("parade", b["id"], round(p[0]), i) * 3), units - i)
+            s0, s1 = i * L / units - (1.0 if i == 0 else 0.0), (i + k) * L / units + (1.0 if i + k == units else 0.0)
+            strip = Polygon([at(s0, -1.0), at(s1, -1.0), at(s1, PARADE_DEPTH), at(s0, PARADE_DEPTH)])
+            i += k
+            piece = left.intersection(strip)
+            for g in getattr(piece, "geoms", [piece]):
+                if isinstance(g, Polygon) and g.area > 12.0:
+                    j = len(out)
+                    levels = 3 if h01("pstorey", b["id"], j) < 0.45 else 2
+                    out.append(record(Polygon(g.exterior), j, kind="yes", style="flat_terrace", levels=levels,
+                                      h=round(levels * STOREY["flat_terrace"] / CM + 0.56 + 0.3 * h01("ph", b["id"], j), 2),
+                                      brick=1.0 if h01("pbrick", b["id"], j) < 0.6 else 0.0))
+                    left = left.difference(g.buffer(0.01))
+    for g in getattr(left, "geoms", [left]):
+        if isinstance(g, Polygon) and g.area > 10.0:
+            out.append(record(Polygon(g.exterior), len(out), kind="shed", style="outbuilding", shed=True, h=3.2))
+    return out
 
 
 def load_json(path):
@@ -199,6 +299,18 @@ def main():
                                       "yaw": yaw(nx, nz)})
 
     # Buildings: in if any corner is inside the circle, so terraces aren't cut in half.
+    parades = 0
+    if box:
+        streets = unary_union([LineString(list(zip(r["p"][::2], r["p"][1::2]))) for r in pompey["roads"]
+                               if r.get("n") in SHOP_STREETS and len(r["p"]) >= 4])
+        shops = [Point(p["x"], p["z"]) for p in pompey["pois"]]
+        cut = []
+        for b in buildings:
+            pieces = parade(b, streets, shops) if any(near(x, z) for x, z in b["ring"]) else None
+            parades += bool(pieces)
+            cut += pieces or [b]
+        buildings = cut
+        print(f"{parades} blocks on the shopping streets cut into parades")
     bl = []
     for b in buildings:
         if not any(near(x, z) for x, z in b["ring"]):
@@ -235,6 +347,9 @@ def main():
     out["parked"] = [{"pos": ue(c[0], c[1]), "yaw": yaw(math.sin(c[2]), math.cos(c[2])), "variant": c[3],
                       **({"model": c[4]} if len(c) > 4 else {})}
                      for c in pompey["parked"] if near(c[0], c[1])]
+    if "box_cm" in out:
+        out["parked"] += [{"pos": ue(x, z), "yaw": yaw(tx, tz), "variant": v}
+                          for x, z, tx, tz, v in shop_parking(pompey["roads"]) if near(x, z)]
 
     # Trees: [x, z, scale].
     out["trees"] = [{"pos": ue(t[0], t[1]), "scale": t[2]} for t in pompey["trees"] if near(t[0], t[1])]
