@@ -1,5 +1,5 @@
 {
- "what": "The Albert Road look on every map: rebuilt WalmerRoad, FrattonSouthsea and SouthseaSeafront, 1080p, RTX 2060. Drive and walk are Map's 22 Dec routes on FrattonSouthsea at 8 am overcast (X:/agents/map-fratton-drive.txt, map-fratton-walk.txt). The 'before' runs are from an experiment on the loading range, so they vary a little. The 'still' shots are look_shots.ps1, 4 s each. The other drives and walks have no crowd. 'with crowd' runs do: the drives and walk have -Crowd=200 at 8 am overcast on a build with #98 and #100; the story run is the whole game (-Story=m3, 2 pm, built before those two), and its averages include one screenshot frame per beat (without them about 64 fps, 15.6 ms; 71 fps, 14.1 ms before the look, m3-story-hudcost.json). Drive 183554 is slower than 183418 for no known reason.",
+ "what": "The Albert Road look on every map: rebuilt WalmerRoad, FrattonSouthsea and SouthseaSeafront, 1080p, RTX 2060. Drive and walk are Map's 22 Dec routes on FrattonSouthsea at 8 am overcast (X:/agents/map-fratton-drive.txt, map-fratton-walk.txt). The 'before' runs are from an experiment on the loading range, so they vary a little. The 'still' shots are look_shots.ps1, 4 s each. The other drives and walks have no crowd. 'with crowd' runs do: the drives and walk have -Crowd=200 at 8 am overcast on a build with #98 and #100; the story run is the whole game (-Story=m3, 2 pm, built before those two), and its averages include one screenshot frame per beat (without them about 64 fps, 15.6 ms; 71 fps, 14.1 ms before the look, m3-story-hudcost.json). Drive 183554 is a one-off: three repeats on the same build (185046, 185222, 185358) gave 63.6 to 65.6 fps. The '#103' drives are the same route and content with that PR's cheaper crowd in the build.",
  "runs": {
   "before drive 155035": {
    "avg_fps": 71.9,
@@ -642,6 +642,174 @@
    "vram_mb": {
     "used": 3195,
     "budget": 4042
+   }
+  },
+  "after with crowd drive 185046": {
+   "avg_fps": 63.6,
+   "low_1pct_fps": 36.9,
+   "frame_ms": {
+    "avg": 15.72,
+    "p50": 15.34,
+    "p99": 27.07,
+    "max": 59.95
+   },
+   "gpu_ms": {
+    "avg": 13.99,
+    "p50": 14.0,
+    "p99": 16.7
+   },
+   "game_ms": {
+    "avg": 6.49,
+    "p99": 22.68
+   },
+   "render_ms": {
+    "avg": 15.53,
+    "p99": 20.35
+   },
+   "pct_frames_at_60": 83.9,
+   "vram_mb": {
+    "used": 3362,
+    "budget": 3908
+   }
+  },
+  "after with crowd drive 185222": {
+   "avg_fps": 65.6,
+   "low_1pct_fps": 38.3,
+   "frame_ms": {
+    "avg": 15.24,
+    "p50": 14.94,
+    "p99": 26.11,
+    "max": 53.41
+   },
+   "gpu_ms": {
+    "avg": 13.84,
+    "p50": 13.85,
+    "p99": 16.69
+   },
+   "game_ms": {
+    "avg": 6.2,
+    "p99": 21.69
+   },
+   "render_ms": {
+    "avg": 15.06,
+    "p99": 19.41
+   },
+   "pct_frames_at_60": 89.3,
+   "vram_mb": {
+    "used": 3363,
+    "budget": 3913
+   }
+  },
+  "after with crowd drive 185358": {
+   "avg_fps": 64.8,
+   "low_1pct_fps": 39.2,
+   "frame_ms": {
+    "avg": 15.42,
+    "p50": 15.09,
+    "p99": 25.52,
+    "max": 61.77
+   },
+   "gpu_ms": {
+    "avg": 13.97,
+    "p50": 13.95,
+    "p99": 16.74
+   },
+   "game_ms": {
+    "avg": 5.84,
+    "p99": 21.6
+   },
+   "render_ms": {
+    "avg": 15.27,
+    "p99": 20.59
+   },
+   "pct_frames_at_60": 88.5,
+   "vram_mb": {
+    "used": 3428,
+    "budget": 3912
+   }
+  },
+  "after with crowd and #103 drive 193532": {
+   "avg_fps": 68.1,
+   "low_1pct_fps": 36.6,
+   "frame_ms": {
+    "avg": 14.69,
+    "p50": 14.21,
+    "p99": 27.34,
+    "max": 56.11
+   },
+   "gpu_ms": {
+    "avg": 12.55,
+    "p50": 12.44,
+    "p99": 14.82
+   },
+   "game_ms": {
+    "avg": 6.85,
+    "p99": 21.84
+   },
+   "render_ms": {
+    "avg": 14.5,
+    "p99": 19.87
+   },
+   "pct_frames_at_60": 90.3,
+   "vram_mb": {
+    "used": 3361,
+    "budget": 3922
+   }
+  },
+  "after with crowd and #103 drive 193708": {
+   "avg_fps": 69.7,
+   "low_1pct_fps": 37.5,
+   "frame_ms": {
+    "avg": 14.35,
+    "p50": 13.92,
+    "p99": 26.66,
+    "max": 70.99
+   },
+   "gpu_ms": {
+    "avg": 12.81,
+    "p50": 12.73,
+    "p99": 15.16
+   },
+   "game_ms": {
+    "avg": 6.49,
+    "p99": 20.51
+   },
+   "render_ms": {
+    "avg": 14.15,
+    "p99": 19.3
+   },
+   "pct_frames_at_60": 94.0,
+   "vram_mb": {
+    "used": 3459,
+    "budget": 3903
+   }
+  },
+  "after with crowd and #103 drive 193844": {
+   "avg_fps": 70.9,
+   "low_1pct_fps": 40.3,
+   "frame_ms": {
+    "avg": 14.1,
+    "p50": 13.79,
+    "p99": 24.83,
+    "max": 56.44
+   },
+   "gpu_ms": {
+    "avg": 12.67,
+    "p50": 12.59,
+    "p99": 15.02
+   },
+   "game_ms": {
+    "avg": 6.01,
+    "p99": 20.48
+   },
+   "render_ms": {
+    "avg": 13.92,
+    "p99": 18.09
+   },
+   "pct_frames_at_60": 96.1,
+   "vram_mb": {
+    "used": 3363,
+    "budget": 3888
    }
   }
  }
