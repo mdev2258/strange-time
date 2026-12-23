@@ -40,20 +40,28 @@ void ACrowdPed::BeginPlay()
 	// M_CrowdPed comes from Python/make_crowd_material.py; without it they stay the mannequin's orange.
 	if (UMaterialInterface* Cloth = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/World/M_CrowdPed")))
 	{
-		static const FLinearColor Palette[] = {
-			{0.03f, 0.05f, 0.14f, 1.f},    // navy
-			{0.05f, 0.05f, 0.06f, 1.f},    // black
-			{0.12f, 0.12f, 0.13f, 1.f},    // charcoal
-			{0.30f, 0.30f, 0.32f, 1.f},    // grey
-			{0.45f, 0.03f, 0.03f, 1.f},    // red
-			{0.35f, 0.25f, 0.04f, 1.f},    // mustard
-			{0.04f, 0.18f, 0.08f, 1.f},    // green
-			{0.55f, 0.52f, 0.45f, 1.f},    // stone
-			{0.07f, 0.12f, 0.28f, 1.f},    // denim
-			{0.14f, 0.07f, 0.04f, 1.f},    // brown
-		};
+		// Muted, as a wet Portsmouth street is: nothing that stands out more than the shop signs. Repeats weight the pick.
+		static const FLinearColor Navy(0.022f, 0.032f, 0.08f), Black(0.018f, 0.018f, 0.022f), Charcoal(0.06f, 0.06f, 0.068f),
+			Olive(0.07f, 0.08f, 0.035f), Stone(0.25f, 0.22f, 0.17f), Grey(0.14f, 0.14f, 0.15f), Denim(0.05f, 0.09f, 0.18f),
+			Brown(0.08f, 0.045f, 0.025f), DullRed(0.16f, 0.025f, 0.02f), Mustard(0.26f, 0.16f, 0.025f), White(0.3f, 0.29f, 0.27f);
+		static const FLinearColor Tops[] = {Navy, Navy, Navy, Black, Black, Black, Charcoal, Charcoal, Charcoal,
+			Olive, Olive, Stone, Stone, DullRed, Mustard};
+		static const FLinearColor Trousers[] = {Navy, Black, Black, Grey, Denim, Denim, Brown};
+		static const FLinearColor Skins[] = {{0.55f, 0.33f, 0.23f}, {0.48f, 0.27f, 0.17f}, {0.4f, 0.22f, 0.13f},
+			{0.27f, 0.14f, 0.075f}, {0.15f, 0.075f, 0.04f}, {0.075f, 0.038f, 0.022f}};
+		static const FLinearColor Hairs[] = {Black, Black, Brown, Brown, {0.03f, 0.016f, 0.008f}, {0.3f, 0.2f, 0.08f},
+			Grey, Navy, Charcoal};                                             // the last two read as hats
+		static const FLinearColor Shoes[] = {Black, Black, Brown, Charcoal, White};
 		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Cloth, this);
-		Mid->SetVectorParameterValue(TEXT("Tint"), Palette[FMath::RandRange(0, UE_ARRAY_COUNT(Palette) - 1)]);
+		auto Wear = [Mid](const TCHAR* Part, TArrayView<const FLinearColor> From)
+		{
+			Mid->SetVectorParameterValue(Part, From[FMath::RandRange(0, From.Num() - 1)]);
+		};
+		Wear(TEXT("Top"), Tops);
+		Wear(TEXT("Trousers"), Trousers);
+		Wear(TEXT("Skin"), Skins);
+		Wear(TEXT("Hair"), Hairs);
+		Wear(TEXT("Shoes"), Shoes);
 		for (int32 i = 0; i < Mesh->GetNumMaterials(); ++i)
 		{
 			Mesh->SetMaterial(i, Mid);
