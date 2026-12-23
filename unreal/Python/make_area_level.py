@@ -715,8 +715,8 @@ SCAN_TEX = {"brick": f"{FAB}/Brick_Wall_Worn_sexkaitb/Raw/sexkaitb_tier_0/Textur
 SCANS = {"brick": (250.0, {}),
          "render": (200.0, {"Saturation": 0.25, "Contrast": 0.45, "Mean": 0.62, "Grime": 1.35, "Runs": 1.0})}   # width (cm), params
 # build_area.py's RENDER_PAINTS, in order: white, cream, magnolia, pale grey, pale blue, sage, primrose.
-RENDER_PAINTS = [(0.8, 0.79, 0.76), (0.8, 0.7, 0.5), (0.76, 0.63, 0.53), (0.52, 0.54, 0.56),
-                 (0.48, 0.6, 0.73), (0.52, 0.63, 0.47), (0.82, 0.72, 0.38)]     # all well under white, or noon burns them out
+RENDER_PAINTS = [(0.64, 0.63, 0.6), (0.65, 0.55, 0.36), (0.6, 0.47, 0.39), (0.4, 0.42, 0.45),
+                 (0.36, 0.47, 0.62), (0.39, 0.51, 0.35), (0.68, 0.56, 0.24)]     # all well under white, or noon burns them out
 SCAN_UV_HLSL = """
 float2 a = normalize(float2(-N.y, N.x) + float2(1e-4, 0));
 float2 w = abs(N.z) > 0.7 ? Pos.xy : float2(dot(Pos.xy, a), -Pos.z);
