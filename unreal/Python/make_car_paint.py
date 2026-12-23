@@ -4,10 +4,12 @@
     (writes the shared /Game/Area/Materials: hold X:\\agents\\unreal.lock)
 
 Paint: M_carpaint_0..7 (make_area_level.py makes them flat; their names are baked into every level and
-StrangeCar swaps them on to a nicked car) are rebuilt in place: clear coat, a UK mix of colours, road dirt
-low down. Glass: M_CarGlass, opaque and glossy (Nanite can't draw translucent glass), put on the glass slot of the
+StrangeCar swaps them on to a nicked car) are rebuilt in place: clear coat, a UK mix of colours, the pack's
+own lamps, grille and trim, made-up number plates, road dirt low down. Glass: M_CarGlass, opaque and glossy (Nanite can't draw translucent glass), put on the glass slot of the
 pack's SM_ and SK_ meshes.
 """
+import os
+
 import unreal
 
 mel = unreal.MaterialEditingLibrary
@@ -17,25 +19,58 @@ MINE = "/Game/Vehicles/Strange"
 PACK = "/Game/VehicleVarietyPack"
 
 # variant -> (linear base colour, metallic, base roughness). The data's variants are near enough even, so
-# this is the mix on the street: two white, two blue, two grey, one black, one red, one silver (0 is silver).
+# this is the mix on the street: two white, two grey, silver, charcoal, red and navy.
 PAINTS = [
     ((0.48, 0.50, 0.53), 0.75, 0.36),    # silver
-    ((0.022, 0.023, 0.027), 0.35, 0.28),  # black (not so black the shape goes in shade)
+    ((0.045, 0.047, 0.052), 0.55, 0.30),  # charcoal (black would lose the body's shape in shade)
     ((0.72, 0.73, 0.72), 0.0, 0.30),     # white
     ((0.32, 0.012, 0.012), 0.25, 0.28),  # red
-    ((0.014, 0.060, 0.24), 0.55, 0.34),  # dark blue
+    ((0.006, 0.016, 0.062), 0.50, 0.32),  # navy
     ((0.13, 0.14, 0.155), 0.65, 0.36),   # grey
     ((0.68, 0.70, 0.72), 0.0, 0.30),     # white
-    ((0.040, 0.15, 0.34), 0.55, 0.34),   # mid blue
+    ((0.27, 0.28, 0.29), 0.65, 0.36),    # light grey
 ]
 
-# Road dirt: thick on the sills, thinning out below the windows, broken up so it isn't a tide mark.
-# P is the car's own space, cm, z up from the ground.
-DIRT_HLSL = """
+# The four bodies, in the order PAINT_HLSL numbers them: the pack's body texture. Its lamps, grille, bumpers
+# and trim are right; only its flat paint colour is swapped for ours.
+BODIES = [("Hatchback", "TX_Hatchback_Diffuse_0"), ("SUV", "TX_SUV_Main_Diffuse"),
+          ("Pickup", "TX_Pickup_Diffuse"), ("SportsCar", "TX_SportsCar_Exterior_Diffuse")]
+
+# One material per paint serves all four bodies, so it tells them apart by the mesh's size (cm, length x width
+# x height as the engine pads them: hatch 397x186x134, SUV 424x199x176, pickup 439x199x154, sports 444x226x135).
+# P and N: position and normal in the car's own space, x forward, z up. Plates go where the pack left their
+# recesses (heights per body: hatch, SUV, pickup, sports). Road dirt is thick on the sills, thinning out below
+# the windows, broken up so it isn't a tide mark.
+PAINT_HLSL = """
+int b = Size.y > 212 ? 3 : Size.z > 165 ? 1 : Size.z > 144 ? 2 : 0;
+float3 t = b == 0 ? T0 : b == 1 ? T1 : b == 2 ? T2 : T3;
+float3 keys[4] = { float3(47, 154, 196), float3(42, 60, 36), float3(217, 154, 58), float3(164, 14, 14) };
+float3 k = keys[b] / 255.0;
+float3 s = pow(saturate(t), 1.0 / 2.2);
+float sum = dot(s, 1), ksum = dot(k, 1);
+float paint = (1 - smoothstep(0.05, 0.075, length(s / max(sum, 0.001) - k / ksum)))
+    * smoothstep(0.45, 0.55, sum / ksum) * (1 - smoothstep(1.2, 1.3, sum / ksum));
+
+float zf[4] = { 46, 53, 47, 32 }, zr[4] = { 67, 83, 47, 70 };
+bool back = P.x < 0;
+float zc = back ? zr[b] : zf[b];
+float plate = step(150, abs(P.x)) * step(back ? 0.5 : 0.15, back ? -N.x : N.x) * step(abs(P.y), 26) * step(abs(P.z - zc), 5.5);
+float2 uv = float2(0.5 + (back ? P.y : -P.y) / 52.0, 0.5 - (P.z - zc) / 11.0);
+float row = floor(frac(Rnd * 7.31) * 4) * 2 + (back ? 1 : 0);
+float3 reg = Texture2DSampleBias(Plates, PlatesSampler, float2(uv.x, (row + clamp(uv.y, 0.02, 0.98)) / 8.0), -0.5).rgb;
+paint *= 1 - plate;
+
 float3 q = P * 0.07;
 float n = 0.5 + 0.25 * (sin(q.x * 1.7 + 2.0 * sin(q.y * 1.3)) + sin(q.z * 2.9 + q.x * 0.6 + sin(q.y * 3.1)));
 float low = saturate((80.0 - P.z) / 52.0);
-return min(0.75, low * low * (0.55 + 0.6 * n) + low * 0.12);
+float dirt = min(0.75, low * low * (0.55 + 0.6 * n) + low * 0.12) * (1 - 0.6 * plate);
+
+float3 base = lerp(lerp(lerp(t, Paint, paint), reg, plate), float3(0.075, 0.062, 0.046), dirt);
+Metal = lerp(Metallic * paint, 0, dirt);
+Rough = lerp(lerp(0.35, Roughness, paint), 0.8, dirt);
+Coat = lerp(lerp(0.4, 1.0, paint), 0.1, dirt);
+CoatRough = lerp(0.05, 0.6, dirt);
+return base;
 """
 
 
@@ -63,46 +98,70 @@ def finish(mat):
     unreal.log(f"CARDUMP saved {mat.get_name()} {unreal.EditorAssetLibrary.save_loaded_asset(mat, False)}")
 
 
-def lerp(mat, a, b, alpha, x, y):
-    n = expr(mat, unreal.MaterialExpressionLinearInterpolate, x, y)
-    mel.connect_material_expressions(a, "", n, "A")
-    mel.connect_material_expressions(b, "", n, "B")
-    mel.connect_material_expressions(alpha[0], alpha[1], n, "Alpha")
-    return n
+def plates_texture():
+    """tools/cars/plates.png (make_plates.py) as T_CarPlates."""
+    task = unreal.AssetImportTask()
+    for k, v in (("filename", os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
+                                           "../tools/cars/plates.png")),
+                 ("destination_path", MINE), ("destination_name", "T_CarPlates"),
+                 ("automated", True), ("replace_existing", True), ("save", True)):
+        task.set_editor_property(k, v)
+    tools.import_asset_tasks([task])
+    return unreal.load_asset(f"{MINE}/T_CarPlates")
 
 
-def paint(i, colour, metallic, rough):
+def paint(i, colour, metallic, rough, textures, plates):
     mat = open_material(AREA, f"M_carpaint_{i}")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     mat.set_editor_property("use_material_attributes", True)      # Python can't reach the clear coat pins otherwise
+    inputs = {}
 
-    def num(v, y):
-        return expr(mat, unreal.MaterialExpressionConstant, -700, y, r=v)
-
-    world = expr(mat, unreal.MaterialExpressionWorldPosition, -1500, 700)
-    local = expr(mat, unreal.MaterialExpressionTransformPosition, -1300, 700,
+    world = expr(mat, unreal.MaterialExpressionWorldPosition, -1600, -500)
+    local = expr(mat, unreal.MaterialExpressionTransformPosition, -1400, -500,
                  transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
                  transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_INSTANCE)
     mel.connect_material_expressions(world, "", local, "")
-    pin = unreal.CustomInput()
-    pin.set_editor_property("input_name", "P")
-    dirt = expr(mat, unreal.MaterialExpressionCustom, -1050, 700, code=DIRT_HLSL,
-                output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, inputs=[pin])
-    mel.connect_material_expressions(local, "", dirt, "P")
-    d = (dirt, "")
+    inputs["P"] = (local, "")
+    normal = expr(mat, unreal.MaterialExpressionVertexNormalWS, -1600, -350)
+    local_n = expr(mat, unreal.MaterialExpressionTransform, -1400, -350,
+                   transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+                   transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_INSTANCE)
+    mel.connect_material_expressions(normal, "", local_n, "")
+    inputs["N"] = (local_n, "")
+    inputs["Size"] = (expr(mat, unreal.MaterialExpressionPreSkinnedLocalBounds, -1400, -200), "Extents")
+    inputs["Rnd"] = (expr(mat, unreal.MaterialExpressionPerInstanceRandom, -1400, -100), "")
+    for n, t in enumerate(textures):
+        inputs[f"T{n}"] = (expr(mat, unreal.MaterialExpressionTextureSample, -1100, -500 + 260 * n, texture=t), "RGB")
+    inputs["Plates"] = (expr(mat, unreal.MaterialExpressionTextureObject, -1100, 560, texture=plates), "")
+    inputs["Paint"] = (expr(mat, unreal.MaterialExpressionVectorParameter, -1100, 700,
+                            parameter_name="Paint", default_value=unreal.LinearColor(*colour, 1.0)), "")
+    for name, value, y in (("Metallic", metallic, 850), ("Roughness", rough, 920)):
+        inputs[name] = (expr(mat, unreal.MaterialExpressionConstant, -1100, y, r=value), "")
 
-    base = expr(mat, unreal.MaterialExpressionVectorParameter, -700, -200,
-                parameter_name="Paint", default_value=unreal.LinearColor(*colour, 1.0))
-    mud = expr(mat, unreal.MaterialExpressionConstant3Vector, -700, -50,
-               constant=unreal.LinearColor(0.075, 0.062, 0.046, 1.0))
+    pins = []
+    for name in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    extra = []
+    for name in ("Metal", "Rough", "Coat", "CoatRough"):
+        o = unreal.CustomOutput()
+        o.set_editor_property("output_name", name)
+        o.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+        extra.append(o)
+    code = expr(mat, unreal.MaterialExpressionCustom, -500, 0, code=PAINT_HLSL,
+                output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3, inputs=pins, additional_outputs=extra)
+    for name, (node, out_pin) in inputs.items():
+        if name == "P":
+            continue
+        if not mel.connect_material_expressions(node, out_pin, code, name):
+            unreal.log_error(f"CARDUMP Failed to compile: no link {name}")
+    mel.connect_material_expressions(inputs["P"][0], "", code, "P")
+
     out = expr(mat, unreal.MaterialExpressionMakeMaterialAttributes, 0, 0)
-    for node, name in (
-            (lerp(mat, base, mud, d, -400, -150), "BaseColor"),
-            (lerp(mat, num(metallic, 50), num(0.0, 120), d, -400, 50), "Metallic"),
-            (lerp(mat, num(rough, 200), num(0.8, 270), d, -400, 200), "Roughness"),
-            (lerp(mat, num(1.0, 350), num(0.1, 420), d, -400, 350), "ClearCoat"),
-            (lerp(mat, num(0.05, 500), num(0.6, 570), d, -400, 500), "ClearCoatRoughness")):
-        if not mel.connect_material_expressions(node, "", out, name):
+    for output, name in (("", "BaseColor"), ("Metal", "Metallic"), ("Rough", "Roughness"),
+                         ("Coat", "ClearCoat"), ("CoatRough", "ClearCoatRoughness")):
+        if not mel.connect_material_expressions(code, output, out, name):
             unreal.log_error(f"CARDUMP Failed to compile: no pin {name}")
     mel.connect_material_property(out, "", unreal.MaterialProperty.MP_MATERIAL_ATTRIBUTES)
     finish(mat)
@@ -114,7 +173,9 @@ GLASS = {"Hatchback": "M_Hatchback_Windows", "SUV": "M_Glass", "Pickup": "Pickup
 
 def glass():
     """One dark, glossy, opaque glass: the pack's glass sections are all window, so their textures add nothing."""
-    mat = open_material(MINE, "M_CarGlass")
+    if unreal.EditorAssetLibrary.does_asset_exist(f"{MINE}/M_CarGlass"):      # rebuilding it while the meshes hold it
+        return unreal.load_asset(f"{MINE}/M_CarGlass")                        # crashes the editor; delete it to remake it
+    mat = tools.create_asset("M_CarGlass", MINE, unreal.Material, unreal.MaterialFactoryNew())
     c = expr(mat, unreal.MaterialExpressionConstant3Vector, -350, -100,
              constant=unreal.LinearColor(0.018, 0.024, 0.030, 1.0))
     mel.connect_material_property(c, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -140,8 +201,16 @@ def put_on(body, slot, mat):
         unreal.log(f"CARDUMP glass on {path} {unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)}")
 
 
+textures = []
+for body, name in BODIES:
+    t = unreal.load_asset(f"{PACK}/Textures/{body}/{name}")
+    if t.get_editor_property("max_texture_size") != 2048:      # 4K each, and VRAM is 6 GB
+        t.set_editor_property("max_texture_size", 2048)
+        unreal.EditorAssetLibrary.save_loaded_asset(t, False)
+    textures.append(t)
+plates = plates_texture()
 for i, p in enumerate(PAINTS):
-    paint(i, *p)
+    paint(i, *p, textures, plates)
 window = glass()
 for body, slot in GLASS.items():
     put_on(body, slot, window)
