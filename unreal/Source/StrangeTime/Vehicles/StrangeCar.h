@@ -89,9 +89,6 @@ public:
 	 */
 	static AStrangeCar* NickNearest(UWorld* World, const FVector& At, float Radius = 400.f);
 
-	/** At the level's start: ask for the shaders every car parked here will need once it's live. Keep Held. */
-	static void PrecacheParked(UObject* Owner, TArray<TObjectPtr<UObject>>& Held);
-
 	/** cm/s, + forwards. */
 	UFUNCTION(BlueprintPure, Category = "Driving")
 	float GetForwardSpeed() const;

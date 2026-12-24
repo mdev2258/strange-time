@@ -421,7 +421,6 @@ void AStrangeTimeGameMode::Leave(APlayerController* PC, AStrangeCar* Car)
 void AStrangeTimeGameMode::StartPlay()
 {
 	Super::StartPlay();
-	AStrangeCar::PrecacheParked(this, CarShaders);
 	if (UPoliceSpawner* Police = GetWorld()->GetSubsystem<UPoliceSpawner>())
 	{
 		Police->OnArrested.AddUObject(this, &AStrangeTimeGameMode::Arrested);

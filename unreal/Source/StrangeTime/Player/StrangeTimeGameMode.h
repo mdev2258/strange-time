@@ -98,8 +98,6 @@ private:
 	TObjectPtr<UCharacterProfile> NeilData;
 	UPROPERTY(Transient)
 	TObjectPtr<UCharacterProfile> KaneData;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UObject>> CarShaders;   // the never-shown cars whose shaders StartPlay asked for
 	TMap<TWeakObjectPtr<APawn>, TWeakObjectPtr<AStrangeCar>> Seats;   // who is driving what
 	TSet<TWeakObjectPtr<AActor>> Assaulted;                          // one assault each, however many punches
 	bool bBusted = false;
