@@ -1,5 +1,5 @@
 {
- "what": "The Albert Road look on every map: rebuilt WalmerRoad, FrattonSouthsea and SouthseaSeafront, 1080p, RTX 2060. Drive and walk are Map's 22 Dec routes on FrattonSouthsea at 8 am overcast (X:/agents/map-fratton-drive.txt, map-fratton-walk.txt). The 'before' runs are from an experiment on the loading range, so they vary a little. The 'still' shots are look_shots.ps1, 4 s each. The other drives and walks have no crowd. 'with crowd' runs do: the drives and walk have -Crowd=200 at 8 am overcast on a build with #98 and #100; the story run is the whole game (-Story=m3, 2 pm, built before those two), and its averages include one screenshot frame per beat (without them about 64 fps, 15.6 ms; 71 fps, 14.1 ms before the look, m3-story-hudcost.json). Drive 183554 is a one-off: three repeats on the same build (185046, 185222, 185358) gave 63.6 to 65.6 fps. The '#103' drives are the same route and content with that PR's cheaper crowd in the build.",
+ "what": "The Albert Road look on every map: rebuilt WalmerRoad, FrattonSouthsea and SouthseaSeafront, 1080p, RTX 2060. Drive and walk are Map's 22 Dec routes on FrattonSouthsea at 8 am overcast (X:/agents/map-fratton-drive.txt, map-fratton-walk.txt). The 'before' runs are from an experiment on the loading range, so they vary a little. The 'still' shots are look_shots.ps1, 4 s each. The other drives and walks have no crowd. 'with crowd' runs do: the drives and walk have -Crowd=200 at 8 am overcast on a build with #98 and #100; the story run is the whole game (-Story=m3, 2 pm, built before those two), and its averages include one screenshot frame per beat (without them about 64 fps, 15.6 ms; 71 fps, 14.1 ms before the look, m3-story-hudcost.json). Drive 183554 is a one-off: three repeats on the same build (185046, 185222, 185358) gave 63.6 to 65.6 fps. The '#103' drives are the same route and content with that PR's cheaper crowd in the build. The '23 Dec night' and '24 Dec' runs are one build (main e3640b7 plus pct_frames_over_20ms) and one route, crowd on, either side of the second full rebuild: kerb stones without collision (#107), the new house fronts (#101) and the night's shared materials, so the gain isn't the kerbs alone. That story run leaves out its screenshot frames (#104), so it doesn't compare with story run 175712; Player's 15.2 ms (main before #96, #101 and #102) is the one to use.",
  "runs": {
   "before drive 155035": {
    "avg_fps": 71.9,
@@ -810,6 +810,209 @@
    "vram_mb": {
     "used": 3363,
     "budget": 3888
+   }
+  },
+  "23 Dec night, before rebuild, crowd drive 211601": {
+   "avg_fps": 72.4,
+   "low_1pct_fps": 37.4,
+   "frame_ms": {
+    "avg": 13.82,
+    "p50": 13.45,
+    "p99": 26.76,
+    "max": 59.63
+   },
+   "gpu_ms": {
+    "avg": 12.45,
+    "p50": 12.35,
+    "p99": 14.66
+   },
+   "game_ms": {
+    "avg": 7.23,
+    "p99": 19.9
+   },
+   "render_ms": {
+    "avg": 13.22,
+    "p99": 17.31
+   },
+   "pct_frames_at_60": 96.8,
+   "pct_frames_over_20ms": 1.8,
+   "vram_mb": {
+    "used": 3426,
+    "budget": 3912
+   }
+  },
+  "23 Dec night, before rebuild, crowd drive 211748": {
+   "avg_fps": 71.2,
+   "low_1pct_fps": 39.8,
+   "frame_ms": {
+    "avg": 14.04,
+    "p50": 13.66,
+    "p99": 25.13,
+    "max": 51.19
+   },
+   "gpu_ms": {
+    "avg": 12.5,
+    "p50": 12.42,
+    "p99": 14.78
+   },
+   "game_ms": {
+    "avg": 6.28,
+    "p99": 18.75
+   },
+   "render_ms": {
+    "avg": 13.87,
+    "p99": 18.32
+   },
+   "pct_frames_at_60": 95.5,
+   "pct_frames_over_20ms": 1.8,
+   "vram_mb": {
+    "used": 3362,
+    "budget": 3883
+   }
+  },
+  "23 Dec night, before rebuild, crowd drive 211924": {
+   "avg_fps": 71.6,
+   "low_1pct_fps": 38.7,
+   "frame_ms": {
+    "avg": 13.97,
+    "p50": 13.57,
+    "p99": 25.86,
+    "max": 61.8
+   },
+   "gpu_ms": {
+    "avg": 12.47,
+    "p50": 12.39,
+    "p99": 15.01
+   },
+   "game_ms": {
+    "avg": 6.2,
+    "p99": 19.54
+   },
+   "render_ms": {
+    "avg": 13.8,
+    "p99": 19.13
+   },
+   "pct_frames_at_60": 95.2,
+   "pct_frames_over_20ms": 1.93,
+   "vram_mb": {
+    "used": 3427,
+    "budget": 3922
+   }
+  },
+  "24 Dec, after rebuild, crowd drive 014230": {
+   "avg_fps": 76.6,
+   "low_1pct_fps": 49.6,
+   "frame_ms": {
+    "avg": 13.06,
+    "p50": 12.75,
+    "p99": 20.18,
+    "max": 52.84
+   },
+   "gpu_ms": {
+    "avg": 11.7,
+    "p50": 11.61,
+    "p99": 13.64
+   },
+   "game_ms": {
+    "avg": 5.55,
+    "p99": 13.19
+   },
+   "render_ms": {
+    "avg": 12.97,
+    "p99": 17.15
+   },
+   "pct_frames_at_60": 98.2,
+   "pct_frames_over_20ms": 1.04,
+   "vram_mb": {
+    "used": 3425,
+    "budget": 4165
+   }
+  },
+  "24 Dec, after rebuild, crowd drive 014406": {
+   "avg_fps": 73.9,
+   "low_1pct_fps": 50.1,
+   "frame_ms": {
+    "avg": 13.54,
+    "p50": 13.27,
+    "p99": 19.96,
+    "max": 46.36
+   },
+   "gpu_ms": {
+    "avg": 11.94,
+    "p50": 11.86,
+    "p99": 14.17
+   },
+   "game_ms": {
+    "avg": 5.92,
+    "p99": 13.7
+   },
+   "render_ms": {
+    "avg": 13.49,
+    "p99": 18.25
+   },
+   "pct_frames_at_60": 97.0,
+   "pct_frames_over_20ms": 1.0,
+   "vram_mb": {
+    "used": 3360,
+    "budget": 4144
+   }
+  },
+  "24 Dec, after rebuild, crowd drive 014542": {
+   "avg_fps": 77.5,
+   "low_1pct_fps": 56.5,
+   "frame_ms": {
+    "avg": 12.91,
+    "p50": 12.74,
+    "p99": 17.7,
+    "max": 44.23
+   },
+   "gpu_ms": {
+    "avg": 11.85,
+    "p50": 11.76,
+    "p99": 13.9
+   },
+   "game_ms": {
+    "avg": 5.4,
+    "p99": 11.19
+   },
+   "render_ms": {
+    "avg": 12.86,
+    "p99": 16.56
+   },
+   "pct_frames_at_60": 98.7,
+   "pct_frames_over_20ms": 0.65,
+   "vram_mb": {
+    "used": 3426,
+    "budget": 4169
+   }
+  },
+  "24 Dec, after rebuild, story run 014718": {
+   "avg_fps": 73.3,
+   "low_1pct_fps": 54.9,
+   "frame_ms": {
+    "avg": 13.65,
+    "p50": 13.39,
+    "p99": 18.21,
+    "max": 89.09
+   },
+   "gpu_ms": {
+    "avg": 12.07,
+    "p50": 11.95,
+    "p99": 14.45
+   },
+   "game_ms": {
+    "avg": 10.67,
+    "p99": 15.85
+   },
+   "render_ms": {
+    "avg": 13.57,
+    "p99": 17.74
+   },
+   "pct_frames_at_60": 98.0,
+   "pct_frames_over_20ms": 0.58,
+   "vram_mb": {
+    "used": 3196,
+    "budget": 4158
    }
   }
  }
