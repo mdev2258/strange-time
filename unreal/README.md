@@ -259,7 +259,7 @@ not at build time, so a 66-minute Fratton rebuild isn't needed to change it: `st
 built 4000 lm), `st.LampCone` (84), `st.LampInner` (70), `st.LampRadius` (2800 cm) are applied to every
 lamp by `USkyCycle` (0 on the last three means "as built"). The wide cone and long reach keep the road
 readable between lamps 30 m apart, with a brighter pool under each, for about 0.3 ms of GPU over the old
-tight pools (4, 50, 10, 1800). The lamps cast no shadows, so a little light shows in the yards behind the
+tight pools (4, 50, 10, 1800). Known limit: the lamps cast no shadows, so a little light shows in the yards behind the
 houses. After editing those three materials,
 `py make_area_level.py --materials` rebuilds just them (seconds, not a level rebuild).
 
