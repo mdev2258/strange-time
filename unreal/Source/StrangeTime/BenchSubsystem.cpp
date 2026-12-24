@@ -356,9 +356,10 @@ void UBenchSubsystem::WriteReport() const
 	RenderSorted.Sort();
 	GpuSorted.Sort();
 
-	int32 Under60 = 0;
+	int32 Under60 = 0, Over20Ms = 0;     // Over20Ms: the frames you'd feel as a stutter
 	for (const float Ms : FrameMs)
 	{
+		Over20Ms += Ms > 20.f ? 1 : 0;
 		Under60 += Ms <= 1000.f / 60.f + 0.5f ? 1 : 0;
 	}
 
@@ -393,6 +394,7 @@ void UBenchSubsystem::WriteReport() const
 		TEXT("  \"game_ms\": {\"avg\": %.2f, \"p99\": %.2f},\n")
 		TEXT("  \"render_ms\": {\"avg\": %.2f, \"p99\": %.2f},\n")
 		TEXT("  \"pct_frames_at_60\": %.1f,\n")
+		TEXT("  \"pct_frames_over_20ms\": %.2f,\n")
 		TEXT("  \"vram_mb\": {\"used\": %.0f, \"budget\": %.0f}\n")
 		TEXT("}\n"),
 		*Map.ReplaceCharWithEscapedChar(),
@@ -409,6 +411,7 @@ void UBenchSubsystem::WriteReport() const
 		Mean(GameMs), Percentile(GameSorted, 0.99f),
 		Mean(RenderMs), Percentile(RenderSorted, 0.99f),
 		FrameMs.Num() ? 100.f * Under60 / FrameMs.Num() : 0.f,
+		FrameMs.Num() ? 100.f * Over20Ms / FrameMs.Num() : 0.f,
 		VramUsed, VramBudget);
 
 	// Each beat: the frames from its Mark to the next (or the end).
