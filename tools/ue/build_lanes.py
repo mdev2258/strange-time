@@ -13,7 +13,7 @@ import os
 from collections import Counter, defaultdict
 
 import shapely
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import substring
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -106,18 +106,29 @@ def lanes(area, graph, tags=(), junctions=None):
     cm = lambda x, z: ((x - cx) * 100.0, (z - cz) * 100.0)
     junctions = junctions or {"roundabouts": [], "signs": []}
 
-    def inside(p):
-        if "box_cm" in area:
-            x0, x1, y0, y1 = area["box_cm"]
-            return x0 <= p[0] <= x1 and y0 <= p[1] <= y1
-        return math.hypot(*p) <= area["radius_m"] * 100.0
+    if "box_cm" in area:
+        x0, x1, y0, y1 = area["box_cm"]
+        zone = box(x0, y0, x1, y1)
+    else:
+        zone = Point(0.0, 0.0).buffer(area["radius_m"] * 100.0)
 
     edges = []
-    for e in graph["edges"]:
+    for k, e in enumerate(graph["edges"]):
         pts = [cm(e[4][i], e[4][i + 1]) for i in range(0, len(e[4]) - 1, 2)]
-        if e[3] != "pedestrian" and e[0] != e[1] and any(map(inside, pts)):      # ponytail: no loop-on-itself closes
-            edges.append({"a": e[0], "b": e[1], "w": e[2] * 100.0, "t": e[3].replace("_link", ""), "pts": pts,
-                          "line": LineString(pts), "parked": []})
+        if e[3] == "pedestrian" or e[0] == e[1]:                       # ponytail: no loop-on-itself closes
+            continue
+        # Cut at the area's edge, or cars drive off into nothing: a cut end is a dead end of its own.
+        part = LineString(pts).intersection(zone)
+        for n, piece in enumerate(getattr(part, "geoms", [part])):
+            if piece.geom_type != "LineString" or piece.is_empty:
+                continue
+            q = list(piece.coords)
+            a = e[0] if math.dist(q[0], pts[0]) < 1.0 else ("cut", k, n, 0)
+            b = e[1] if math.dist(q[-1], pts[-1]) < 1.0 else ("cut", k, n, 1)
+            if (a, b) != (e[0], e[1]) and piece.length < 500.0:          # a stub the cut left
+                continue
+            edges.append({"a": a, "b": b, "w": e[2] * 100.0, "t": e[3].replace("_link", ""), "pts": q,
+                          "line": piece, "parked": []})
 
     # One-way, speed limit and roundabout: the OSM way lying along the stretch.
     def along(ways):
