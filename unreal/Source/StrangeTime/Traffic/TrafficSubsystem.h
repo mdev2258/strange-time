@@ -47,7 +47,7 @@ public:
 	/** The same, and it's gone from the traffic: it's yours. */
 	bool Take(const FVector& At, float Radius, FTrafficCar& Out);
 
-	int32 MaxCars = 50;
+	int32 MaxCars = 200;
 
 private:
 	bool IsWanted();
@@ -75,5 +75,6 @@ private:
 	double NextLog = 0.0;
 	double StepSeconds = 0.0;
 	int32 Steps = 0;
+	int32 Room = 0;           // the most the area's roads can take without seizing up
 	int32 Mode = -2;          // -2 not asked yet, 0 off, 1 on
 };

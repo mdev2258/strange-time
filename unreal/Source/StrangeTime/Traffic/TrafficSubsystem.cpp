@@ -79,14 +79,17 @@ bool UTrafficSubsystem::Start()
 		return false;
 	}
 	Sim.Init(Lanes);
+	float RoadCm = 0.f;
 	for (int32 i = 0; i < Lanes->Lanes.Num(); ++i)
 	{
 		const FMapLane& L = Lanes->Lanes[i];
+		RoadCm += L.Length();
 		if (L.Turn == ELaneTurn::None && L.Length() >= 1200.f)
 		{
 			Starts.Emplace(i, L.PointAt(L.Length() / 2.f));
 		}
 	}
+	Room = int32(RoadCm / 5000.f);      // one car per 50 m of lane: Albert Road has 1.9 km of it
 
 	Holder = GetWorld()->SpawnActor<AActor>();
 	USceneComponent* Root = NewObject<USceneComponent>(Holder);
@@ -120,6 +123,7 @@ bool UTrafficSubsystem::Start()
 		Box->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 		Box->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 		Box->SetCanEverAffectNavigation(false);
+		Box->SetGenerateOverlapEvents(false);
 		Box->SetupAttachment(Root);
 		Box->RegisterComponent();
 		Box->SetWorldLocation(FVector(0.f, 0.f, -100000.f));
@@ -206,7 +210,8 @@ void UTrafficSubsystem::Draw(float DeltaSeconds)
 		}
 		if (Now[i].Num())
 		{
-			B->BatchUpdateInstancesTransforms(0, Now[i], Before[i], true, true, false);
+			// Not "render state dirty": that rebuilds the proxy. The instance data alone goes across.
+			B->BatchUpdateInstancesTransforms(0, Now[i], Before[i], true, false, false);
 		}
 	}
 }
@@ -274,7 +279,7 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 	if (Accum >= 0.25f)
 	{
 		Accum = 0.f;
-		const int32 Want = FMath::RoundToInt(MaxCars * (Crowd ? Crowd->Density() : 1.f));
+		const int32 Want = FMath::RoundToInt(FMath::Min(MaxCars, Room) * (Crowd ? Crowd->Density() : 1.f));
 		Populate(Origin, FlatOf(PC->PlayerCameraManager->GetCameraRotation().Vector()).GetSafeNormal(), Want);
 	}
 
@@ -286,7 +291,7 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 	}
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
 	{
-		if (It->IsHidden())
+		if (It->IsHidden() || It->GetActorLocation().Z > 400.f)      // a free camera isn't in the road
 		{
 			continue;
 		}
@@ -322,7 +327,7 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 			Stuck += C.Still > 30.f;
 		}
 		UE_LOG(LogStrangeTime, Display, TEXT("Traffic: %d of %d, %d moving, %d stuck, %.3f ms game thread"),
-			Sim.Cars.Num(), MaxCars, Moving, Stuck, 1000.0 * StepSeconds / Steps);
+			Sim.Cars.Num(), FMath::Min(MaxCars, Room), Moving, Stuck, 1000.0 * StepSeconds / Steps);
 		StepSeconds = 0.0;
 		Steps = 0;
 	}

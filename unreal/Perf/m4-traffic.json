@@ -1,0 +1,155 @@
+{
+ "what": "M4 cheap traffic on Fratton, -Crowd=200, 1080p, RTX 2060. Editor binary (-game).",
+ "still": {
+  "view": "23603,-28925,450,-12,-165",
+  "traffic_0": {
+   "avg_fps": 84.9,
+   "low_1pct_fps": 67.7,
+   "frame_ms": {
+    "avg": 11.78,
+    "p50": 11.66,
+    "p99": 14.77,
+    "max": 17.92
+   },
+   "gpu_ms": {
+    "avg": 10.91,
+    "p50": 10.9,
+    "p99": 11.4
+   },
+   "game_ms": {
+    "avg": 5.31,
+    "p99": 7.74
+   },
+   "render_ms": {
+    "avg": 11.77,
+    "p99": 14.57
+   },
+   "vram_mb": {
+    "used": 3034,
+    "budget": 5187
+   },
+   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
+  },
+  "traffic_200": {
+   "avg_fps": 81.9,
+   "low_1pct_fps": 66.3,
+   "frame_ms": {
+    "avg": 12.21,
+    "p50": 12.11,
+    "p99": 15.08,
+    "max": 17.99
+   },
+   "gpu_ms": {
+    "avg": 11.36,
+    "p50": 11.33,
+    "p99": 11.97
+   },
+   "game_ms": {
+    "avg": 6.25,
+    "p99": 8.75
+   },
+   "render_ms": {
+    "avg": 12.2,
+    "p99": 15.0
+   },
+   "vram_mb": {
+    "used": 3069,
+    "budget": 5187
+   },
+   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
+  }
+ },
+ "driving": {
+  "path": "23893,-28848,130;2255,-34612,130",
+  "speed_cm_s": 1340,
+  "traffic_0": {
+   "avg_fps": 84.2,
+   "low_1pct_fps": 68.4,
+   "frame_ms": {
+    "avg": 11.87,
+    "p50": 11.72,
+    "p99": 14.62,
+    "max": 16.13
+   },
+   "gpu_ms": {
+    "avg": 10.95,
+    "p50": 10.94,
+    "p99": 11.33
+   },
+   "game_ms": {
+    "avg": 5.69,
+    "p99": 8.02
+   },
+   "render_ms": {
+    "avg": 11.86,
+    "p99": 14.61
+   },
+   "vram_mb": {
+    "used": 3315,
+    "budget": 4250
+   },
+   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
+  },
+  "traffic_200": {
+   "avg_fps": 79.3,
+   "low_1pct_fps": 62.1,
+   "frame_ms": {
+    "avg": 12.61,
+    "p50": 12.36,
+    "p99": 16.11,
+    "max": 18.68
+   },
+   "gpu_ms": {
+    "avg": 11.31,
+    "p50": 11.29,
+    "p99": 11.8
+   },
+   "game_ms": {
+    "avg": 6.9,
+    "p99": 10.03
+   },
+   "render_ms": {
+    "avg": 12.59,
+    "p99": 16.03
+   },
+   "vram_mb": {
+    "used": 3384,
+    "budget": 4234
+   },
+   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
+  }
+ },
+ "albert_road_game_default": {
+  "avg_fps": 75.0,
+  "low_1pct_fps": 63.2,
+  "frame_ms": {
+   "avg": 13.34,
+   "p50": 13.25,
+   "p99": 15.82,
+   "max": 19.38
+  },
+  "gpu_ms": {
+   "avg": 12.39,
+   "p50": 12.36,
+   "p99": 12.97
+  },
+  "game_ms": {
+   "avg": 10.24,
+   "p99": 12.79
+  },
+  "render_ms": {
+   "avg": 13.32,
+   "p99": 15.76
+  },
+  "vram_mb": {
+   "used": 3135,
+   "budget": 5187
+  },
+  "sky": "pinned st.Hour 8, pinned st.Weather overcast",
+  "note": "capped by road length: 41 of 46 cars"
+ },
+ "traffic_own_tick_ms": {
+  "still_200": 0.5,
+  "driving_200": 0.48
+ }
+}

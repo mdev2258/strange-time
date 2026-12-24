@@ -235,7 +235,8 @@ switches them on (and Mass writes that to `Config/DefaultMass.ini`).
 
 `Traffic/TrafficSubsystem` keeps cheap cars driving the lanes (`Data/<area>.lanes.json`) round the player:
 the parked cars' four bodies and eight paints, instanced, no physics. On in the game itself like the
-crowd; `-Traffic=<n>` or `st.Traffic <n>` turns it on for a bench (0 off), and the hour and rain thin it
+crowd (up to 200, and no more than one per 50 m of the area's lane); `-Traffic=<n>` or `st.Traffic <n>`
+turns it on for a bench (0 off), and the hour and rain thin it
 the same way. `Traffic/TrafficSim` is the driving, with no UObjects so `StrangeTime.Traffic.Sim` can run
 five minutes of it: keep a gap, slow for turns, stop for anyone in the road, give way, one car at a time
 through a junction (short stretches between junctions make them one), don't enter what you can't clear,
