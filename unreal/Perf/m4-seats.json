@@ -1,0 +1,10 @@
+{
+  "what": "Seat swap, Merged take-over and glitch switch. FrattonSouthsea, 1080p, RTX 2060, editor -game, 24 Dec. Story pairs ran back to back in one slot; base is main without this branch.",
+  "story_frame_ms_avg": {"base": [12.68, 13.00], "seats": [12.63, 12.96]},
+  "story_frame_ms_p99": {"base": [16.10, 16.68], "seats": [16.04, 17.06]},
+  "story_1pct_low_fps": {"base": [62.1, 60.0], "seats": [62.4, 58.6]},
+  "story_gpu_ms_avg": {"base": [11.58, 11.72], "seats": [11.62, 11.63]},
+  "story_vram_mb_used": {"base": [3261, 3261], "seats": [3198, 3196]},
+  "nicked_beat_max_frame_ms": {"base": [43.5, 88.1], "seats": [76.3, 46.4]},
+  "drive_200_crowd": {"base": {"p99": 18.46, "low_1pct_fps": 54.2, "gpu_ms": 11.63}, "seats": {"p99": 16.58, "low_1pct_fps": 60.3, "gpu_ms": 11.69}}
+}

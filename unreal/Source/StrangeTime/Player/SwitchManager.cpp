@@ -76,6 +76,14 @@ void USwitchManager::SwitchPressed()
 	{
 		return;
 	}
+	// In a car you share, nobody climbs about: you swap seats.
+	if (AStrangeTimeGameMode* GM = Cast<AStrangeTimeGameMode>(GetOwner()); GM && GM->SwapSeats(Old, New))
+	{
+		Flash();
+		Active = Target;
+		OnSwitched.Broadcast(New, TEXT("whip"));
+		return;
+	}
 	SetControls(false);
 	Flash();
 	if (Mode == ESwitchMode::Buddy)
@@ -104,6 +112,31 @@ void USwitchManager::Blackout(int32 TargetIndex, int32 LoseMinutes)
 	SetControls(false);
 	Camera()->StartCameraFade(0.f, 1.f, 0.35f, FLinearColor::Black, false, true);
 	BeginPhase(EPhase::FadeOut, 0.35f, FMinimalViewInfo(), FMinimalViewInfo());
+}
+
+void USwitchManager::GlitchSwitch(int32 TargetIndex)
+{
+	if (IsBusy() || Characters.Num() < 2 || !Camera())
+	{
+		return;
+	}
+	Target = TargetIndex >= 0 ? TargetIndex % Characters.Num() : (Active + 1) % Characters.Num();
+	APawn* New = Characters[Target].Get();
+	if (!New || New == GetActive())
+	{
+		return;
+	}
+	Flash();
+	if (Mode == ESwitchMode::Merged)
+	{
+		if (AStrangeTimeGameMode* GM = Cast<AStrangeTimeGameMode>(GetOwner()))
+		{
+			GM->TakeOver(New, GetActive());
+		}
+	}
+	Possess(Target);
+	Camera()->Snap(PC->GetPawn());
+	OnSwitched.Broadcast(New, TEXT("glitch"));
 }
 
 void USwitchManager::BeginPhase(EPhase InPhase, float Seconds, const FMinimalViewInfo& InFrom, const FMinimalViewInfo& InTo)
@@ -195,6 +228,13 @@ void USwitchManager::EndPhase()
 		OnSwitched.Broadcast(New, TEXT("manual"));
 		break;
 	case EPhase::FadeOut:
+		if (Mode == ESwitchMode::Merged)
+		{
+			if (AStrangeTimeGameMode* GM = Cast<AStrangeTimeGameMode>(GetOwner()))
+			{
+				GM->TakeOver(New, GetActive());   // one body: he's wherever you were
+			}
+		}
 		Possess(Target);
 		Cam->Snap(PC->GetPawn());
 		OnBlackout.Broadcast(LostMinutes);
@@ -234,7 +274,7 @@ void USwitchManager::Possess(int32 Index)
 	const AStrangeTimeGameMode* GM = Cast<AStrangeTimeGameMode>(GetOwner());
 	APawn* Body = GM ? GM->BodyOf(New) : New;
 	PC->Possess(Body);
-	if (Old && !Old->GetController() && !(GM && GM->IsSeated(Old)))
+	if (Old && !Old->GetController() && !(GM && (GM->IsSeated(Old) || GM->IsAbsent(Old))))
 	{
 		Old->AIControllerClass = AAIController::StaticClass();
 		Old->SpawnDefaultController();

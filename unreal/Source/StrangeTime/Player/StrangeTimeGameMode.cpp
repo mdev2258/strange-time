@@ -48,6 +48,7 @@ void AStrangeTimeGameMode::InitGame(const FString& MapName, const FString& Optio
 	PunchFrom = UGameplayStatics::GetIntOption(Options, TEXT("punch"), -1);
 	SwitchAt = UGameplayStatics::GetIntOption(Options, TEXT("switchat"), -1);
 	bBlackoutTest = UGameplayStatics::GetIntOption(Options, TEXT("blackout"), 0) != 0;
+	bGlitchTest = UGameplayStatics::GetIntOption(Options, TEXT("glitch"), 0) != 0;
 	const FString Mode = UGameplayStatics::ParseOption(Options, TEXT("mode")).ToLower();
 	if (!Mode.IsEmpty())
 	{
@@ -160,6 +161,10 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	Companion = Kane;
 	ApplyProfile(Cast<ACharacter>(Kane), KaneData);
 	Switcher->Start(PC, { Neil, Kane });
+	if (Switcher->Mode == ESwitchMode::Merged)
+	{
+		Vanish(Cast<ACharacter>(Kane));   // one body: he's not here until a blackout brings him
+	}
 	FString StoryName;
 	if (FParse::Value(FCommandLine::Get(), TEXT("Story="), StoryName) && StoryName.Equals(TEXT("m3"), ESearchCase::IgnoreCase))
 	{
@@ -169,7 +174,12 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 	if (SwitchAt >= 0.f)
 	{
 		FTimerHandle Handle;
-		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([this] { bBlackoutTest ? Switcher->Blackout() : Switcher->SwitchPressed(); }), FMath::Max(SwitchAt, 0.1f), false);
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([this]
+		{
+			if (bBlackoutTest) { Switcher->Blackout(); }
+			else if (bGlitchTest) { Switcher->GlitchSwitch(); }
+			else { Switcher->SwitchPressed(); }
+		}), FMath::Max(SwitchAt, 0.1f), false);
 	}
 	// More test hooks: E, E again, and Tab again, so the benches can show the car stuff.
 	auto Later = [this](float At, TFunction<void()> Do)
@@ -187,6 +197,10 @@ void AStrangeTimeGameMode::FinishRestartPlayer(AController* NewPlayer, const FRo
 		if (APawn* Now = PC->GetPawn(); Now && AStrangeCar::FindParked(GetWorld(), Now->GetActorLocation(), 4000.f, &Parked))
 		{
 			Now->SetActorLocation(Parked.GetLocation() + Parked.GetRotation().GetRightVector() * 220.0 + FVector(0.0, 0.0, 100.0));
+				if (APawn* Other = Switcher->GetOther(); Other && !IsAbsent(Other))
+				{
+					Other->SetActorLocation(Now->GetActorLocation() + Now->GetActorForwardVector() * 150.0);   // stood beside him
+				}
 		}
 		Interact(PC);
 	});
@@ -296,16 +310,145 @@ AActor* AStrangeTimeGameMode::Dress(ACharacter* Who, UClass* LookClass)
 	return Look;
 }
 
+AStrangeCar* AStrangeTimeGameMode::CarOf(const APawn* Who) const
+{
+	const TWeakObjectPtr<APawn> Key(const_cast<APawn*>(Who));
+	const TWeakObjectPtr<AStrangeCar>* Car = Seats.Find(Key);
+	if (!Car)
+	{
+		Car = Passengers.Find(Key);
+	}
+	return Car ? Car->Get() : nullptr;
+}
+
 APawn* AStrangeTimeGameMode::BodyOf(APawn* Who) const
 {
-	const TWeakObjectPtr<AStrangeCar>* Car = Seats.Find(Who);
-	return Car && Car->IsValid() ? Car->Get() : Who;
+	AStrangeCar* Car = CarOf(Who);
+	return Car ? static_cast<APawn*>(Car) : Who;
 }
 
 bool AStrangeTimeGameMode::IsSeated(const APawn* Who) const
 {
-	const TWeakObjectPtr<AStrangeCar>* Car = Seats.Find(const_cast<APawn*>(Who));
-	return Car && Car->IsValid();
+	return CarOf(Who) != nullptr;
+}
+
+void AStrangeTimeGameMode::Show(ACharacter* Who, bool bShow)
+{
+	Who->SetActorHiddenInGame(!bShow);
+	TArray<AActor*> Dressed;
+	Who->GetAttachedActors(Dressed, true, true);
+	for (AActor* A : Dressed)
+	{
+		A->SetActorHiddenInGame(!bShow);
+	}
+}
+
+void AStrangeTimeGameMode::Sit(ACharacter* Who, AStrangeCar* Car)
+{
+	// He sits in it, out of sight and out of the way: no collision, no walking, riding along.
+	Who->GetCharacterMovement()->DisableMovement();
+	Who->SetActorEnableCollision(false);
+	Show(Who, false);
+	Who->AttachToActor(Car, FAttachmentTransformRules::KeepWorldTransform);
+}
+
+void AStrangeTimeGameMode::Alight(ACharacter* Who, AStrangeCar* Car, bool bPassengerSide)
+{
+	// By the door, standing on the road: the driver's, or the same spot on the other side.
+	FTransform Out = Car->GetDriverExit();
+	if (bPassengerSide)
+	{
+		FVector Local = Car->GetActorTransform().InverseTransformPosition(Out.GetLocation());
+		Local.Y = -Local.Y;
+		Out.SetLocation(Car->GetActorTransform().TransformPosition(Local));
+	}
+	Out.AddToTranslation(FVector(0.0, 0.0, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	Who->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Who->SetActorLocationAndRotation(Out.GetLocation(), FRotator(0.0, Out.Rotator().Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+	Who->SetActorEnableCollision(true);
+	Who->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	Show(Who, true);
+}
+
+bool AStrangeTimeGameMode::SwapSeats(APawn* A, APawn* B)
+{
+	AStrangeCar* Car = CarOf(A);
+	if (!Car || Car != CarOf(B))
+	{
+		return false;
+	}
+	APawn* Driver = Seats.Contains(TWeakObjectPtr<APawn>(A)) ? A : B;
+	APawn* Rider = Driver == A ? B : A;
+	Seats.Remove(Driver);
+	Passengers.Remove(Rider);
+	Seats.Add(Rider, Car);
+	Passengers.Add(Driver, Car);
+	// What it's like when he drives.
+	if (const UCharacterProfile* Profile = ProfileOf(Rider))
+	{
+		Car->SetTopSpeed(Profile->TopSpeed);
+		Car->Power = Profile->DrivePower;
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("Seats swapped in %s: %s drives, %s rides"), *Car->GetName(), *Rider->GetName(), *Driver->GetName());
+	return true;
+}
+
+void AStrangeTimeGameMode::Vanish(ACharacter* Who)
+{
+	if (!Who)
+	{
+		return;
+	}
+	Seats.Remove(Who);
+	Passengers.Remove(Who);
+	Who->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Who->GetCharacterMovement()->DisableMovement();
+	Who->SetActorEnableCollision(false);
+	Show(Who, false);
+	Absent.Add(Who);
+}
+
+void AStrangeTimeGameMode::TakeOver(APawn* NewPawn, APawn* OldPawn)
+{
+	ACharacter* New = Cast<ACharacter>(NewPawn);
+	ACharacter* Old = Cast<ACharacter>(OldPawn);
+	if (!New || !Old || New == Old)
+	{
+		return;
+	}
+	AStrangeCar* Car = CarOf(Old);
+	const bool bDriving = Seats.Contains(TWeakObjectPtr<APawn>(Old));
+	const FVector At = Car ? Car->GetActorLocation() : Old->GetActorLocation();
+	const FRotator Facing(0.0, Old->GetActorRotation().Yaw, 0.0);
+	Vanish(Old);
+	// If he was somewhere else (in another car, say), he leaves that.
+	Seats.Remove(New);
+	Passengers.Remove(New);
+	New->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	Absent.Remove(New);
+	New->SetActorEnableCollision(true);
+	New->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	New->SetActorLocationAndRotation(At, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+	Show(New, true);
+	if (Car)
+	{
+		Sit(New, Car);
+		if (bDriving)
+		{
+			Seats.Add(New, Car);
+			if (const UCharacterProfile* Profile = ProfileOf(New))
+			{
+				Car->SetTopSpeed(Profile->TopSpeed);
+				Car->Power = Profile->DrivePower;
+			}
+		}
+		else
+		{
+			Passengers.Add(New, Car);
+		}
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("%s took over from %s at %s%s"), *New->GetName(), *Old->GetName(), *At.ToCompactString(),
+		Car ? (bDriving ? TEXT(" at the wheel") : TEXT(" in the passenger seat")) : TEXT(""));
 }
 
 void AStrangeTimeGameMode::Interact(APlayerController* PC)
@@ -356,18 +499,19 @@ void AStrangeTimeGameMode::Interact(APlayerController* PC)
 
 void AStrangeTimeGameMode::Enter(APlayerController* PC, ACharacter* Who, AStrangeCar* Car)
 {
-	// He sits in it, out of sight and out of the way: no collision, no walking, riding along.
-	Who->GetCharacterMovement()->DisableMovement();
-	Who->SetActorEnableCollision(false);
-	Who->SetActorHiddenInGame(true);
-	TArray<AActor*> Dressed;
-	Who->GetAttachedActors(Dressed, true, true);
-	for (AActor* A : Dressed)
-	{
-		A->SetActorHiddenInGame(true);
-	}
-	Who->AttachToActor(Car, FAttachmentTransformRules::KeepWorldTransform);
+	Sit(Who, Car);
 	Seats.Add(Who, Car);
+	// Buddy phase: the other one hops in beside him if he's close.
+	if (Switcher->Mode == ESwitchMode::Buddy)
+	{
+		ACharacter* Other = Cast<ACharacter>(Switcher->GetOther());
+		if (Other && Other != Who && !IsAbsent(Other) && !CarOf(Other) && FVector::Dist(Other->GetActorLocation(), Car->GetActorLocation()) < 800.f)
+		{
+			Sit(Other, Car);
+			Passengers.Add(Other, Car);
+			UE_LOG(LogStrangeTime, Display, TEXT("%s got in %s beside him"), *Other->GetName(), *Car->GetName());
+		}
+	}
 	// What it's like when he drives (car.gd's drive_power, and Neil's 30 mph limiter).
 	if (const UCharacterProfile* Profile = ProfileOf(Who))
 	{
@@ -398,19 +542,23 @@ void AStrangeTimeGameMode::Leave(APlayerController* PC, AStrangeCar* Car)
 		return;
 	}
 	Seats.Remove(Driver);
-	// By the driver's door, standing on the road.
-	FTransform Out = Car->GetDriverExit();
-	Out.AddToTranslation(FVector(0.0, 0.0, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
-	Who->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	Who->SetActorLocationAndRotation(Out.GetLocation(), FRotator(0.0, Out.Rotator().Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
-	Who->SetActorEnableCollision(true);
-	Who->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-	Who->SetActorHiddenInGame(false);
-	TArray<AActor*> Dressed;
-	Who->GetAttachedActors(Dressed, true, true);
-	for (AActor* A : Dressed)
+	Alight(Who, Car, false);
+	// Whoever was riding gets out the other side.
+	for (auto It = Passengers.CreateIterator(); It; ++It)
 	{
-		A->SetActorHiddenInGame(false);
+		if (It.Value() == Car)
+		{
+			if (ACharacter* Rider = Cast<ACharacter>(It.Key().Get()))
+			{
+				Alight(Rider, Car, true);
+				if (!Rider->GetController())   // no controller, no gravity: he'd stand there frozen
+				{
+					Rider->AIControllerClass = AAIController::StaticClass();
+					Rider->SpawnDefaultController();
+				}
+			}
+			It.RemoveCurrent();
+		}
 	}
 	PC->Possess(Who);
 	PC->SetControlRotation(FRotator(-17.2, Who->GetActorRotation().Yaw, 0.0));
