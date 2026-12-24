@@ -1115,6 +1115,87 @@ def street_lamps(m, area):
         box(m, cell, "lamp_glow", rect(90.0, 20.0, 20.0), z + 510.0, z + 515.0)
 
 
+# The map data only has lamps on roads 5.5 m and wider (tools/pompey), so narrow terraced streets
+# like Walmer Road had none, and there are long gaps elsewhere. UK residential streets have 5-6 m
+# columns about 30 m apart (the data's own spacing), along one side of a narrow street and
+# staggered on a wider one.
+LAMP_GAP = 3000.0          # cm: no new lamp where one already stands this near, in sight
+LAMP_STAGGER_W = 700.0     # a road this wide or more takes each side in turn
+LAMP_KERB = 35.0           # cm behind the kerb
+
+
+def fill_lamps(area, instances):
+    """The data's lamps, plus new ones (marked "gen") along every street but the service roads
+    wherever none stands within LAMP_GAP."""
+    lines = junctions(area)[0]
+    streets = [(ls, rd) for ls, rd in lines if rd["type"] != "service"]
+    corners = junctions({"roads": [rd for _, rd in streets]})[1]
+    stree = shapely.STRtree([ls for ls, _ in streets])
+    for i, j in zip(*stree.query([ls for ls, _ in streets], predicate="crosses")):    # crossroads mid-line
+        if i < j:
+            corners += list(shapely.get_parts(streets[i][0].intersection(streets[j][0])))
+
+    def strip(o, length, r):
+        x, y = o["pos"][:2]
+        u = (math.cos(math.radians(o["yaw"])) * length / 2, math.sin(math.radians(o["yaw"])) * length / 2)
+        return LineString([(x - u[0], y - u[1]), (x + u[0], y + u[1])]).buffer(r, cap_style="flat")
+
+    # Where a column can't stand: junctions (10 m), roads, buildings (4 m off a lock-up's doors),
+    # front doors, bins, trees, street furniture, parked cars and garden walls.
+    built = [(Polygon(b["ring"]), b) for b in area["buildings"] if len(b["ring"]) >= 3]
+    no = [c.buffer(1000.0) for c in corners]
+    no += [ls.buffer(rd["width_cm"] / 2.0 + 10.0) for ls, rd in lines]
+    no += [p.buffer(400.0 if b.get("kind") == "garages" else 40.0) for p, b in built]
+    no += [Point(i["t"][:2]).buffer(200.0 if i["part"].startswith("pk_door") else 60.0)
+           for i in instances if i["part"].startswith(("pk_door", "st_bin"))]
+    no += [Point(o["pos"][:2]).buffer(250.0) for o in area.get("trees", [])]
+    no += [Point(o["pos"][:2]).buffer(150.0) for o in area.get("furniture", [])]
+    no += [strip(c, 500.0, 125.0) for c in area.get("parked", [])]
+    no += [strip(g, g["length_cm"], 30.0) for g in area.get("garden_walls", [])]
+    blocked = shapely.STRtree(no)
+    walls = shapely.STRtree([p for p, _ in built])
+
+    lamps, grid = list(area["lamps"]), defaultdict(list)
+    square = lambda x, y: (int(x // LAMP_GAP), int(y // LAMP_GAP))
+    for l in lamps:
+        grid[square(*l["pos"][:2])].append(tuple(l["pos"][:2]))
+
+    def lit(x, y):
+        cx, cy = square(x, y)
+        return any(math.dist((x, y), q) < LAMP_GAP and not walls.query(LineString([(x, y), q]), predicate="intersects").size
+                   for i in (-1, 0, 1) for j in (-1, 0, 1) for q in grid.get((cx + i, cy + j), ()))
+
+    def inside(x, y):
+        if "box_cm" in area:
+            x0, x1, y0, y1 = area["box_cm"]
+            return x0 <= x <= x1 and y0 <= y <= y1
+        return math.hypot(x, y) <= area["radius_m"] * 100.0
+
+    # ponytail: greedy, a metre at a time and in the data's road order; no lux calculation.
+    for ls, rd in streets:
+        if rd["points"][-1] < rd["points"][0]:       # so the side doesn't hang on which way the way was drawn
+            ls = LineString(rd["points"][::-1])
+        o = rd["width_cm"] / 2.0 + LAMP_KERB
+        side = 1 if h01("lside", rd["name"] or round(rd["points"][0][0])) < 0.5 else -1
+        s = 0.0
+        while s <= ls.length:
+            c, c1, c2 = ls.interpolate(s), ls.interpolate(max(s - 50.0, 0.0)), ls.interpolate(min(s + 50.0, ls.length))
+            k = math.hypot(c2.x - c1.x, c2.y - c1.y) or 1.0
+            nx, ny = -(c2.y - c1.y) / k, (c2.x - c1.x) / k
+            for sd in (side, -side):
+                x, y = c.x + nx * o * sd, c.y + ny * o * sd
+                if inside(x, y) and not blocked.query(Point(x, y), predicate="intersects").size and not lit(x, y):
+                    lamps.append({"pos": [round(x, 1), round(y, 1), area["pave_h_cm"]], "seafront": False, "gen": True,
+                                  "yaw": round(math.degrees(math.atan2(-ny * sd, -nx * sd)), 2)})
+                    grid[square(x, y)].append((x, y))
+                    if rd["width_cm"] >= LAMP_STAGGER_W:
+                        side = -sd
+                    break
+            s += 100.0
+    print(f"{len(area['lamps'])} mapped lamps + {len(lamps) - len(area['lamps'])} generated")
+    return lamps
+
+
 # Street furniture, all simple shapes built into the cells like the lamps. Telegraph poles
 # every ~40 m down one side of each residential street, each feeding drop wires to the houses
 # near it (about half have a line) at a bracket under the eaves, sagging a little; none that
@@ -1169,7 +1250,8 @@ def street_furniture(m, area, houses):
             k = math.hypot(*v) or 1.0
             o = rd["width_cm"] / 2.0 + 45.0
             x, y = c.x - v[1] / k * o * sd, c.y + v[0] / k * o * sd
-            if clear(x, y) and not near_junction.contains(Point(x, y)):
+            if clear(x, y) and not near_junction.contains(Point(x, y)) \
+                    and all(math.dist((x, y), l["pos"][:2]) > 150.0 for l in area["lamps"] if l.get("gen")):
                 poles.append((x, y))
                 POLES.append((round(x, 1), round(y, 1)))
                 cylinder(m, "pole_wood", x, y, 12.0, pave_h, pave_h + 300.0)
@@ -1446,6 +1528,7 @@ def build(area):
     build_ground(m, area, unary_union([p for p in houses if p.is_valid]), instances)
     garden_walls(area, instances)
     parked_cars(area, instances)
+    area = {**area, "lamps": fill_lamps(area, instances)}
     street_lamps(m, area)
     street_furniture(m, area, houses)
     street_signs(m, area, houses)
@@ -1460,7 +1543,7 @@ def build(area):
         cells.append({"name": f"Cell_{cx}_{cy}",
                       "sections": [{"mat": mat, **s} for mat, s in sorted(secs.items()) if s["idx"]]})
     return {"version": 1, "area": area["area"], "cell_cm": CELL, "cells": cells, "instances": instances,
-            "view": view_point(area), "poles": POLES[:]}
+            "view": view_point(area), "poles": POLES[:], "lamps": area["lamps"]}
 
 
 def split_grid(out, folder):

@@ -183,6 +183,7 @@ def clear_spot(pos, yaw):
         with open(MESH_JSON) as f:
             index = json.load(f)
         pts += [(x, y, 150.0) for x, y in index.get("poles", [])]
+        pts += [(l["pos"][0], l["pos"][1], 150.0) for l in index.get("lamps", [])]     # the generated ones too
         for g in index.get("grids", []):
             with open(os.path.join(os.path.dirname(MESH_JSON), g)) as f:
                 for i in json.load(f)["instances"]:
@@ -1413,7 +1414,7 @@ def place_lamp_lights():
     """A spot light under each lamp head (pointing down, no shadows: shadowed lights would cost
     more than the street). The sky cycle (World/SkyCycle.cpp) finds them, as every spot light in
     the level, and turns them on at dusk."""
-    with open(os.path.join(PROJECT, "Data", f"{AREA}.json")) as f:
+    with open(MESH_JSON) as f:     # the data's lamps plus build_area.py's gap-fillers
         lamps = json.load(f)["lamps"]
     for i, l in enumerate(lamps):
         x, y, z = l["pos"]
