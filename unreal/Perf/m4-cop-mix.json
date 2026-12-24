@@ -1,0 +1,8 @@
+{
+  "what": "The two officer faces taking turns. FrattonSouthsea -Story=m3 at 2 pm overcast, 1080p, RTX 2060, editor -game, 24 Dec; main (#113) and this branch run alternately.",
+  "heat_beat_max_frame_ms": {"before": [98.33, 90.83], "after": [45.68, 41.62]},
+  "frame_ms_avg": {"before": [12.85, 12.78], "after": [13.65, 12.85]},
+  "frame_ms_p99": {"before": [16.29, 16.76], "after": [19.86, 16.26]},
+  "vram_mb_used": {"before": [3189, 3260], "after": [3191, 3258]},
+  "officers": "4 per story run, 2 of each face in both. First officer (the spare) over 7 runs: Walter 3, Jorge 4."
+}

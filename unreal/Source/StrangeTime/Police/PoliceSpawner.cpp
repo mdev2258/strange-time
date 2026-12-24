@@ -105,11 +105,10 @@ ACharacter* UPoliceSpawner::MakeBody(UClass* Class, const FVector& Pos, const FR
 	{
 		return nullptr;
 	}
-	// One of the two police faces at random; Kane's look if they aren't made.
-	// A random start, then the next if that one isn't made (CopJorge may be missing): never Kane's look
-	// while a cop face exists.
+	// The two faces take turns, so a chase gets both; the other one stands in if one is missing, and
+	// Kane's look if neither is made.
 	UClass* Look = nullptr;
-	const int32 First = Rng.RandRange(0, 1);
+	const int32 First = Bodies++ % 2;
 	for (int32 i = 0; i < 2 && !Look; ++i)
 	{
 		Look = LoadClass<AActor>(nullptr, Looks[(First + i) % 2]);
@@ -121,6 +120,7 @@ ACharacter* UPoliceSpawner::MakeBody(UClass* Class, const FVector& Pos, const FR
 	if (Look)
 	{
 		AStrangeTimeGameMode::Dress(C, Look);
+		UE_LOG(LogStrangeTime, Display, TEXT("Officer dressed as %s"), *Look->GetName());
 	}
 	return C;
 }
