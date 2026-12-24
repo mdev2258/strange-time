@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Containers/Ticker.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputCoreTypes.h"
@@ -14,6 +15,10 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/UObjectIterator.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarCarPrewarm(TEXT("st.CarPrewarm"), 1,
+	TEXT("1: compile the live cars' shaders at the level's start. 0: at the nick (the car isn't drawn until they're done)."));
 
 // The numbers below are car.gd's, turned into Chaos's terms (tools/cars/cargd_ref.py prints what
 // car.gd does in a straight line; the PR that tuned this has the two side by side). They were tuned
@@ -247,6 +252,68 @@ namespace
 		}
 		return Best;
 	}
+
+	/** The paint is whichever of the parked car's materials is a car paint (M_carpaint_0..7). */
+	UMaterialInterface* PaintOf(const UInstancedStaticMeshComponent* Parked)
+	{
+		for (int32 M = 0; M < Parked->GetNumMaterials(); ++M)
+		{
+			UMaterialInterface* Mat = Parked->GetMaterial(M);
+			if (Mat && Mat->GetName().Contains(TEXT("carpaint")))
+			{
+				return Mat;
+			}
+		}
+		return nullptr;
+	}
+
+	UClass* ClassOf(EStrangeBody Body)
+	{
+		switch (Body)
+		{
+		case EStrangeBody::Sports: return AStrangeCarSports::StaticClass();
+		case EStrangeBody::Suv: return AStrangeCarSuv::StaticClass();
+		case EStrangeBody::Pickup: return AStrangeCarPickup::StaticClass();
+		default: return AStrangeCar::StaticClass();
+		}
+	}
+}
+
+void AStrangeCar::PrecacheParked(UObject* Owner, TArray<TObjectPtr<UObject>>& Held)
+{
+	if (!CVarCarPrewarm.GetValueOnGameThread())
+	{
+		return;
+	}
+	// Each body in each paint parked here, as a component never put in the world: setting it up is enough to
+	// start its pipeline states compiling. The engine draws nothing until they're done, so a nick without this
+	// leaves the car invisible for that long.
+	TSet<TPair<EStrangeBody, UMaterialInterface*>> Seen;
+	for (TObjectIterator<UInstancedStaticMeshComponent> It; It; ++It)
+	{
+		EStrangeBody Body;
+		float Face;
+		if (It->GetWorld() != Owner->GetWorld() || !It->GetInstanceCount() || !KindOf(It->GetStaticMesh(), Body, Face))
+		{
+			continue;
+		}
+		UMaterialInterface* Paint = PaintOf(*It);
+		bool bDone = false;
+		Seen.Add({Body, Paint}, &bDone);
+		if (bDone)
+		{
+			continue;
+		}
+		USkeletalMeshComponent* Live = CastChecked<AStrangeCar>(ClassOf(Body)->GetDefaultObject())->GetMesh();
+		USkeletalMeshComponent* M = NewObject<USkeletalMeshComponent>(Owner, NAME_None, RF_Transient, Live);
+		if (Paint)
+		{
+			M->SetMaterialByName(BodyOf(Body).PaintSlot, Paint);
+		}
+		M->PrecachePSOs();
+		Held.Add(M);
+	}
+	UE_LOG(LogStrangeTime, Display, TEXT("Cars: shaders asked for at the level's start, %d body and paint pairs"), Held.Num());
 }
 
 bool AStrangeCar::FindParked(UWorld* World, const FVector& At, float Radius, FTransform* OutAt)
@@ -266,34 +333,33 @@ AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Ra
 	{
 		return nullptr;
 	}
-	// The paint is whichever of the parked car's materials is a car paint (M_carpaint_0..7).
-	UMaterialInterface* Paint = nullptr;
-	for (int32 M = 0; M < P.Comp->GetNumMaterials() && !Paint; ++M)
-	{
-		UMaterialInterface* Mat = P.Comp->GetMaterial(M);
-		if (Mat && Mat->GetName().Contains(TEXT("carpaint")))
-		{
-			Paint = Mat;
-		}
-	}
+	UMaterialInterface* Paint = PaintOf(P.Comp);
 	const FRotator Heading(0.f, P.At.Rotator().Yaw + P.Face, 0.f);
 	const FVector Where = P.At.GetLocation() + FVector(0.f, 0.f, 15.f);    // it settles onto its springs
 	P.Comp->RemoveInstance(P.Index);                                      // first, so it doesn't spawn inside its own ghost
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	UClass* Class = AStrangeCar::StaticClass();
-	switch (P.Body)
-	{
-	case EStrangeBody::Sports: Class = AStrangeCarSports::StaticClass(); break;
-	case EStrangeBody::Suv: Class = AStrangeCarSuv::StaticClass(); break;
-	case EStrangeBody::Pickup: Class = AStrangeCarPickup::StaticClass(); break;
-	default: break;
-	}
-	AStrangeCar* Car = Cast<AStrangeCar>(World->SpawnActor(Class, &Where, &Heading, Params));
+	AStrangeCar* Car = Cast<AStrangeCar>(World->SpawnActor(ClassOf(P.Body), &Where, &Heading, Params));
 	UE_LOG(LogStrangeTime, Display, TEXT("Nick: %s instance %d of %s, paint %s"), *GetNameSafe(Car), P.Index, *GetNameSafe(P.Comp->GetStaticMesh()), *GetNameSafe(Paint));
 	if (Car && Paint)
 	{
 		Car->GetMesh()->SetMaterialByName(BodyOf(P.Body).PaintSlot, Paint);
+	}
+	if (Car)
+	{
+		// How long the new car goes undrawn (the parked one is already gone): counted at the end of each frame.
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Weak = TWeakObjectPtr<AStrangeCar>(Car), Frames = 0, From = FPlatformTime::Seconds()](float) mutable
+			{
+				const AStrangeCar* C = Weak.Get();
+				if (C && !C->GetMesh()->GetSceneProxy() && Frames < 600)
+				{
+					++Frames;
+					return true;
+				}
+				UE_LOG(LogStrangeTime, Display, TEXT("Nick: car undrawn for %d frames (%.0f ms)"), Frames, (FPlatformTime::Seconds() - From) * 1000.0);
+				return false;
+			}));
 	}
 	return Car;
 }

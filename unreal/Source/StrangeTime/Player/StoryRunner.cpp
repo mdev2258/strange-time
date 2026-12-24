@@ -122,7 +122,7 @@ bool UStoryRunner::Tick(float DeltaTime)
 		break;
 
 	case EBeat::Chase:
-		Mark(TEXT("6-chase"), 6.f);
+		Mark(TEXT("6-chase"), 2.f);   // before the arrest fades to black
 		// Wait for the arrest to run its course (they have him, black out, he wakes at the start, the stars clear):
 		// Tab does nothing while he's being booked. Give up waiting after 25 s.
 		if ((BeatTime > 9.f && GM->Heat->Heat == 0 && BeatTime > 12.f) || BeatTime > 25.f)
