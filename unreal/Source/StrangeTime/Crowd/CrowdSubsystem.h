@@ -57,11 +57,15 @@ public:
 	int32 NumAgents() const { return Agents.Num(); }
 	int32 MaxAgents = 200;
 
+	/** Where everyone is (radius in Z), for the traffic to stop for. */
+	void GetPeople(TArray<FVector3f>& Out) const;
+	/** Share of the busiest there is out now: the hour and the rain. */
+	float Density() const;
+
 private:
 	bool IsWanted();
 	void BuildPaths(const FMapData& Data);
 	void BuildConfig();
-	float Density() const;
 	void Cull(const FVector2f& Origin, int32 Want);
 	void Fill(const FVector2f& Origin, int32 Want);
 

@@ -12,6 +12,7 @@
 #include "../StrangeTime.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "../Traffic/TrafficSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/UObjectIterator.h"
@@ -224,7 +225,7 @@ namespace
 		{
 			EStrangeBody Body;
 			float Face;
-			if (It->GetWorld() != World || !KindOf(It->GetStaticMesh(), Body, Face))
+			if (It->GetWorld() != World || It->IsA<UTrafficBodies>() || !KindOf(It->GetStaticMesh(), Body, Face))
 			{
 				continue;
 			}
