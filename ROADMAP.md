@@ -275,7 +275,8 @@ police spawn. Still rough: Neil_Start's camera sits behind a pair of bins, the n
 
 ### M4: Living streets
 - [x] Generate traffic lanes from the `pompey.json` road graph (junctions, give-ways, roundabouts). `tools/ue/build_lanes.py`; no ZoneGraph, C++ reads the `.lanes.json` directly (`UI/LaneData.h`).
-- [ ] Mass traffic: hundreds of cheap cars, promoted to full Chaos vehicles near the player.
+- [ ] Mass traffic: hundreds of cheap cars, promoted to full Chaos vehicles near the player. The cheap cars drive
+  (`unreal/README.md`, Traffic); turning one into a real car when you nick or hit it is next.
 - [x] Mass crowds on the pavements, denser on Commercial Road and Albert Road, emptier at 3 am and in rain: `Crowd/`, 200 people, +0.7 ms GPU and +1.2 ms game thread on Albert Road at noon (`Perf/m4-crowd-albert-road-*.json`); 11 people at 3 am in rain. People walk one road each and turn round at its end (no junction choices yet), mannequins near and grey capsules far.
 - [ ] Look pass, Albert Road first (`unreal/README.md`, `Perf/look-albert-road.json`):
   - [x] Shops instead of warehouses, lighting by day, paving, parked cars, on `/Game/Maps/AlbertRoad`.

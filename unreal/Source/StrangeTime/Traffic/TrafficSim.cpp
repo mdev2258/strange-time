@@ -2,22 +2,22 @@
 
 namespace
 {
-constexpr float Half = FTrafficSim::CarLength / 2.f;
-constexpr float CmPerSecPerMph = 44.704f;
-constexpr float Accel = 220.f, Brake = 300.f, HardBrake = 900.f;    // cm/s2
-constexpr float MinGap = 200.f;                                      // bumper to bumper, stopped
-constexpr float GiveWayLook = 2500.f;                                // how close a car with priority counts
-constexpr float CorridorHalf = 95.f;                                 // half a car's width
+constexpr float CarHalf = FTrafficSim::CarLength / 2.f;
+constexpr float CmPerSecMph = 44.704f;
+constexpr float PullAway = 220.f, EaseOff = 300.f, SlamOn = 900.f;    // cm/s2
+constexpr float QueueGap = 200.f;                                      // bumper to bumper, stopped
+constexpr float PriorityLook = 2500.f;                                // how close a car with priority counts
+constexpr float SweepHalf = 95.f;                                 // half a car's width
 /** How much of the road you're going into must be empty: enough to get your tail out of the junction. */
-constexpr float ExitRoom = FTrafficSim::CarLength + MinGap + Half + 40.f;
+constexpr float ExitRoom = FTrafficSim::CarLength + QueueGap + CarHalf + 40.f;
 /** A road shorter than this can't hold a waiting car: the junctions either side are one junction. */
-constexpr float ShortRoad = ExitRoom + Half;
+constexpr float ShortRoad = ExitRoom + CarHalf;
 constexpr float Patience = 10.f;                                     // seconds for oncoming before squeezing past
 
 /** The fastest you can be going D short of having to do V. */
-float Within(float D, float V = 0.f)
+float FastestWithin(float D, float V = 0.f)
 {
-	return FMath::Sqrt(V * V + 2.f * Brake * FMath::Max(D, 0.f));
+	return FMath::Sqrt(V * V + 2.f * EaseOff * FMath::Max(D, 0.f));
 }
 }
 
@@ -175,10 +175,10 @@ bool FTrafficSim::Spawn(int32 Lane, float S, int32 Kind)
 	}
 	FTrafficState& C = Cars.AddDefaulted_GetRef();
 	C.Lane = Lane;
-	C.S = FMath::Clamp(S, Half, L.Length() - 600.f);
+	C.S = FMath::Clamp(S, CarHalf, L.Length() - 600.f);
 	Choose(C);
 	C.Kind = Kind;
-	C.Speed = L.Mph * CmPerSecPerMph * 0.5f;
+	C.Speed = L.Mph * CmPerSecMph * 0.5f;
 	Place(C);
 	return true;
 }
@@ -252,7 +252,7 @@ bool FTrafficSim::TryClaim(int32 Car, float ToEnd)
 			const FTrafficState& O = Cars[i];
 			const FMapLane& OL = Lanes->Lanes[O.Lane];
 			if (i != Car && OL.Turn == ELaneTurn::None && !OL.bGiveWay && !OL.bStop && O.Speed > 100.f &&
-				JunctionOf[O.Next] == J && OL.Length() - O.S < GiveWayLook)
+				JunctionOf[O.Next] == J && OL.Length() - O.S < PriorityLook)
 			{
 				return false;
 			}
@@ -271,10 +271,10 @@ void FTrafficSim::Place(FTrafficState& C) const
 {
 	// The middle of the car goes between where its back and front are, so it swings through corners.
 	const FMapLane& L = Lanes->Lanes[C.Lane];
-	const float Front = C.S + Half * 0.6f;
+	const float Front = C.S + CarHalf * 0.6f;
 	const FVector2f F = Front <= L.Length() ? L.PointAt(Front) : Lanes->Lanes[C.Next].PointAt(Front - L.Length());
 	FVector2f BackDir;
-	const FVector2f B = L.PointAt(C.S - Half * 0.6f, &BackDir);
+	const FVector2f B = L.PointAt(C.S - CarHalf * 0.6f, &BackDir);
 	C.Dir = FVector2f::DistSquared(F, B) > 1.f ? (F - B).GetSafeNormal() : BackDir;
 	C.Pos = L.PointAt(C.S) + FVector2f(C.Dir.Y, -C.Dir.X) * C.Shift;
 }
@@ -298,21 +298,21 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 
 		auto Limit = [](const FMapLane& A)
 		{
-			const float V = A.Mph * CmPerSecPerMph;
+			const float V = A.Mph * CmPerSecMph;
 			return A.Turn == ELaneTurn::U ? 200.f : A.Turn == ELaneTurn::Left || A.Turn == ELaneTurn::Right ? 400.f
 				: A.bRoundabout ? FMath::Min(V, 600.f) : V;
 		};
 		float Target = Limit(L);
-		Target = FMath::Min(Target, Within(Len - C.S, Limit(All[C.Next])));
+		Target = FMath::Min(Target, FastestWithin(Len - C.S, Limit(All[C.Next])));
 
 		// The junction at the end of a road is a wall until it's yours.
 		if (JunctionOf[C.Lane] == INDEX_NONE)
 		{
-			const float ToEnd = Len - Half - C.S;
+			const float ToEnd = Len - CarHalf - C.S;
 			const bool bMine = C.Junction == JunctionOf[C.Next] && C.Exit == ExitOf(C);
-			if (!bMine && (ToEnd > C.Speed * C.Speed / (2.f * Brake) + 800.f || !TryClaim(i, ToEnd)))
+			if (!bMine && (ToEnd > C.Speed * C.Speed / (2.f * EaseOff) + 800.f || !TryClaim(i, ToEnd)))
 			{
-				Target = FMath::Min(Target, Within(ToEnd));
+				Target = FMath::Min(Target, FastestWithin(ToEnd));
 			}
 		}
 
@@ -344,7 +344,7 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 			}
 			if (Ahead < TNumericLimits<float>::Max())
 			{
-				Target = FMath::Min(Target, Within(Ahead - CarLength - MinGap));
+				Target = FMath::Min(Target, FastestWithin(Ahead - CarLength - QueueGap));
 			}
 		}
 
@@ -352,17 +352,17 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 		bool bPerson = false;
 		if (People.Num())
 		{
-			const float Look = C.Speed * C.Speed / (2.f * Brake) + 900.f;
+			const float Look = C.Speed * C.Speed / (2.f * EaseOff) + 900.f;
 			const FVector2f Here = L.PointAt(C.S);
 			TArray<FVector3f, TInlineAllocator<16>> Near;
 			for (const FVector3f& P : People)
 			{
-				if (FVector2f::DistSquared(Here, FVector2f(P.X, P.Y)) < FMath::Square(Look + Half + P.Z))
+				if (FVector2f::DistSquared(Here, FVector2f(P.X, P.Y)) < FMath::Square(Look + CarHalf + P.Z))
 				{
 					Near.Add(P);
 				}
 			}
-			for (float D = Half; Near.Num() && D < Half + Look && !bPerson; D += 150.f)
+			for (float D = CarHalf; Near.Num() && D < CarHalf + Look && !bPerson; D += 150.f)
 			{
 				float At = C.S + D;
 				int32 Lane = C.Lane;
@@ -374,9 +374,9 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 				const FVector2f Q = All[Lane].PointAt(At);
 				for (const FVector3f& P : Near)
 				{
-					if (FVector2f::DistSquared(Q, FVector2f(P.X, P.Y)) < FMath::Square(CorridorHalf + P.Z))
+					if (FVector2f::DistSquared(Q, FVector2f(P.X, P.Y)) < FMath::Square(SweepHalf + P.Z))
 					{
-						Target = FMath::Min(Target, Within(D - Half - 150.f));
+						Target = FMath::Min(Target, FastestWithin(D - CarHalf - 150.f));
 						bPerson = true;
 						break;
 					}
@@ -399,7 +399,7 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 		}
 		C.Shift = FMath::FInterpConstantTo(C.Shift, Over, Dt, 120.f);
 
-		C.Speed = Target < C.Speed ? FMath::Max(Target, C.Speed - HardBrake * Dt) : FMath::Min(Target, C.Speed + Accel * Dt);
+		C.Speed = Target < C.Speed ? FMath::Max(Target, C.Speed - SlamOn * Dt) : FMath::Min(Target, C.Speed + PullAway * Dt);
 		C.Still = C.Speed < 20.f && !bPerson ? C.Still + Dt : 0.f;
 		C.S += C.Speed * Dt;
 
@@ -437,7 +437,7 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 			}
 		}
 		// Out the far side: somebody else's turn.
-		if (C.Lane == C.Exit && C.S > Half)
+		if (C.Lane == C.Exit && C.S > CarHalf)
 		{
 			Release(C);
 		}

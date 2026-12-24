@@ -28,12 +28,12 @@ const FTrafficBody BodyTypes[] = {
 	{TEXT("SUV"), TEXT("M_Main"), -3.f, 0.25f},
 	{TEXT("Pickup"), TEXT("Pickup_Body"), 0.f, 0.10f},
 };
-constexpr int32 Paints = 8, NumBoxes = 8;
-constexpr float SpawnMin = 6000.f, SpawnMax = 35000.f, DespawnRange = 42000.f, FirstMin = 1500.f;
+constexpr int32 CarPaints = 8, CarBoxes = 8;
+constexpr float CarSpawnMin = 6000.f, CarSpawnMax = 35000.f, CarDespawnRange = 42000.f, CarFirstMin = 1500.f;
 /** Past this a car turning up or going is a few pixels. */
-constexpr float FarSight = 25000.f;
+constexpr float CarFarSight = 25000.f;
 
-FVector2f Flat(const FVector& V)
+FVector2f FlatOf(const FVector& V)
 {
 	return FVector2f(V.X, V.Y);
 }
@@ -95,7 +95,7 @@ bool UTrafficSubsystem::Start()
 	for (const FTrafficBody& B : BodyTypes)
 	{
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/VehicleVarietyPack/Meshes/SM_%s.SM_%s"), B.Mesh, B.Mesh));
-		for (int32 p = 0; p < Paints; ++p)
+		for (int32 p = 0; p < CarPaints; ++p)
 		{
 			UTrafficBodies* C = NewObject<UTrafficBodies>(Holder);
 			C->SetStaticMesh(Mesh);
@@ -105,13 +105,15 @@ bool UTrafficSubsystem::Start()
 			}
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCanEverAffectNavigation(false);
+			C->bAffectDynamicIndirectLighting = false;      // as the crowd: moving things in Lumen cost ~1 ms
+			C->bAffectDistanceFieldLighting = false;
 			C->SetupAttachment(Root);
 			C->SetHasPerInstancePrevTransforms(true);       // so they don't smear
 			C->RegisterComponent();
 			Bodies.Add(C);
 		}
 	}
-	for (int32 i = 0; i < NumBoxes; ++i)
+	for (int32 i = 0; i < CarBoxes; ++i)
 	{
 		UBoxComponent* Box = NewObject<UBoxComponent>(Holder);
 		Box->SetBoxExtent(FVector(FTrafficSim::CarLength / 2.f, 95.f, 70.f));
@@ -132,14 +134,14 @@ void UTrafficSubsystem::Populate(const FVector2f& Origin, const FVector2f& Forwa
 	{
 		const FVector2f To = P - Origin;
 		const float D = To.Size();
-		return D < FarSight && FVector2f::DotProduct(Forward, To) > 0.45f * D;
+		return D < CarFarSight && FVector2f::DotProduct(Forward, To) > 0.45f * D;
 	};
 	// Gone: left behind, or stuck for good, and nobody looking. Or too many for the time of day.
 	for (int32 i = Sim.Cars.Num() - 1; i >= 0; --i)
 	{
 		const FTrafficState& C = Sim.Cars[i];
 		const float D = FVector2f::Distance(C.Pos, Origin);
-		if (!InView(C.Pos) && (D > DespawnRange || (C.Still > 20.f && D > 1500.f) || (Sim.Cars.Num() > Want && D > 3000.f)))
+		if (!InView(C.Pos) && (D > CarDespawnRange || (C.Still > 20.f && D > 1500.f) || (Sim.Cars.Num() > Want && D > 3000.f)))
 		{
 			Sim.Remove(i);
 		}
@@ -157,7 +159,7 @@ void UTrafficSubsystem::Populate(const FVector2f& Origin, const FVector2f& Forwa
 	for (const TPair<int32, FVector2f>& S : Starts)
 	{
 		const float D = FVector2f::Distance(S.Value, Origin);
-		if (D < (bFirst ? FirstMin : SpawnMin) || D > SpawnMax || (!bFirst && InView(S.Value)))
+		if (D < (bFirst ? CarFirstMin : CarSpawnMin) || D > CarSpawnMax || (!bFirst && InView(S.Value)))
 		{
 			continue;
 		}
@@ -174,7 +176,7 @@ void UTrafficSubsystem::Populate(const FVector2f& Origin, const FVector2f& Forwa
 		{
 			R -= BodyTypes[Body].Share;
 		}
-		Need -= Sim.Spawn(Lane, Rng.FRand() * Sim.GetLanes()->Lanes[Lane].Length(), Body * Paints + Rng.RandRange(0, Paints - 1));
+		Need -= Sim.Spawn(Lane, Rng.FRand() * Sim.GetLanes()->Lanes[Lane].Length(), Body * CarPaints + Rng.RandRange(0, CarPaints - 1));
 	}
 }
 
@@ -186,7 +188,7 @@ void UTrafficSubsystem::Draw(float DeltaSeconds)
 	for (const FTrafficState& C : Sim.Cars)
 	{
 		const FRotator Heading(0.f, FMath::RadiansToDegrees(FMath::Atan2(C.Dir.Y, C.Dir.X)), 0.f);
-		const float Lift = BodyTypes[C.Kind / Paints].Lift;
+		const float Lift = BodyTypes[C.Kind / CarPaints].Lift;
 		const FVector2f Was = C.Pos - C.Dir * (C.Speed * DeltaSeconds);
 		Now[C.Kind].Emplace(Heading, FVector(C.Pos.X, C.Pos.Y, Lift));
 		Before[C.Kind].Emplace(Heading, FVector(Was.X, Was.Y, Lift));
@@ -215,7 +217,7 @@ void UTrafficSubsystem::MoveBoxes()
 	TArray<TPair<float, int32>> Near;
 	if (Player)
 	{
-		const FVector2f At = Flat(Player->GetActorLocation());
+		const FVector2f At = FlatOf(Player->GetActorLocation());
 		for (int32 i = 0; i < Sim.Cars.Num(); ++i)
 		{
 			const float D = FVector2f::DistSquared(Sim.Cars[i].Pos, At);
@@ -266,14 +268,14 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 	const float Dt = FMath::Min(DeltaSeconds, 0.05f);      // a hitch slows the traffic rather than throwing it
 
 	const FVector Camera = PC->PlayerCameraManager->GetCameraLocation();
-	const FVector2f Origin = Flat(Camera);
+	const FVector2f Origin = FlatOf(Camera);
 	UCrowdSubsystem* Crowd = GetWorld()->GetSubsystem<UCrowdSubsystem>();
 	Accum += DeltaSeconds;
 	if (Accum >= 0.25f)
 	{
 		Accum = 0.f;
 		const int32 Want = FMath::RoundToInt(MaxCars * (Crowd ? Crowd->Density() : 1.f));
-		Populate(Origin, Flat(PC->PlayerCameraManager->GetCameraRotation().Vector()).GetSafeNormal(), Want);
+		Populate(Origin, FlatOf(PC->PlayerCameraManager->GetCameraRotation().Vector()).GetSafeNormal(), Want);
 	}
 
 	// Who they mustn't drive through: anyone on foot or in a car, and the crowd.
@@ -288,10 +290,10 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 		{
 			continue;
 		}
-		const FVector2f At = Flat(It->GetActorLocation());
+		const FVector2f At = FlatOf(It->GetActorLocation());
 		if (It->IsA<AStrangeCar>())
 		{
-			const FVector2f Nose = Flat(It->GetActorForwardVector());
+			const FVector2f Nose = FlatOf(It->GetActorForwardVector());
 			for (const float Along : {-150.f, 0.f, 150.f})
 			{
 				const FVector2f P = At + Nose * Along;
@@ -332,7 +334,7 @@ int32 UTrafficSubsystem::Find(const FVector& At, float Radius) const
 	float BestD = FMath::Square(Radius);
 	for (int32 i = 0; i < Sim.Cars.Num(); ++i)
 	{
-		const float D = FVector2f::DistSquared(Sim.Cars[i].Pos, Flat(At));
+		const float D = FVector2f::DistSquared(Sim.Cars[i].Pos, FlatOf(At));
 		if (D < BestD)
 		{
 			BestD = D;
@@ -345,7 +347,7 @@ int32 UTrafficSubsystem::Find(const FVector& At, float Radius) const
 void UTrafficSubsystem::Fill(int32 Car, FTrafficCar& Out) const
 {
 	const FTrafficState& C = Sim.Cars[Car];
-	const int32 Body = C.Kind / Paints;
+	const int32 Body = C.Kind / CarPaints;
 	Out.Body = static_cast<EStrangeBody>(Body);
 	Out.Paint = Bodies[C.Kind]->GetMaterial(Bodies[C.Kind]->GetMaterialIndex(BodyTypes[Body].PaintSlot));
 	Out.At = FTransform(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(C.Dir.Y, C.Dir.X)), 0.f), FVector(C.Pos.X, C.Pos.Y, BodyTypes[Body].Lift));
