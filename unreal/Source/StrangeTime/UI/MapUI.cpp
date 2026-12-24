@@ -179,7 +179,7 @@ void UMapUI::Tick(float)
 
 	if (CVarBigMap.GetValueOnGameThread() != 0)
 	{
-		CVarBigMap->Set(0);
+		CVarBigMap->Set(0, ECVF_SetByConsole);   // a plain Set loses to the console: it reopened for ever
 		if (!BigMap)
 		{
 			ToggleBigMap();

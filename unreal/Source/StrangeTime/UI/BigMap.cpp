@@ -1,6 +1,7 @@
 #include "BigMap.h"
 
 #include "MapUI.h"
+#include "GameFramework/PlayerController.h"
 
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -69,6 +70,13 @@ void UBigMap::NativeTick(const FGeometry& G, float Dt)
 	Super::NativeTick(G, Dt);
 	ViewSize = G.GetLocalSize();
 
+	// The map pauses the game with UI-only input, so if focus slips away (alt-tab, a click on the
+	// window frame) nothing else can hear M or Esc and you're stuck in it: take it back.
+	if (APlayerController* PC = GetOwningPlayer(); PC && !HasUserFocus(PC))
+	{
+		SetUserFocus(PC);
+	}
+
 	FVector2f Pan = FVector2f::ZeroVector;
 	Pan.X += (Down.Contains(EKeys::D) || Down.Contains(EKeys::Right)) - (Down.Contains(EKeys::A) || Down.Contains(EKeys::Left));
 	Pan.Y += (Down.Contains(EKeys::S) || Down.Contains(EKeys::Down)) - (Down.Contains(EKeys::W) || Down.Contains(EKeys::Up));
@@ -98,6 +106,10 @@ void UBigMap::NativeTick(const FGeometry& G, float Dt)
 
 FReply UBigMap::NativeOnMouseButtonDown(const FGeometry& G, const FPointerEvent& E)
 {
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		SetUserFocus(PC);   // a click gives it focus back, too
+	}
 	Cursor = G.AbsoluteToLocal(E.GetScreenSpacePosition());
 	if (E.GetEffectingButton() == EKeys::RightMouseButton)
 	{
