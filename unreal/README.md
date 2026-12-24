@@ -252,7 +252,9 @@ lamps, including World Partition cells as they stream in) on and off with `Lamps
 
 The materials read it: lamp lenses (`M_lamp_glow_on`) glow with `Lamps`; windows (`M_Window`) and
 door glass (`M_glass_night`) light with `Windows` and `Night`. `make_area_level.py` places the lamp
-lights (tag `StreetLamp`) in every level, Fratton included. The lamps *look* is tuned at runtime,
+lights (tag `StreetLamp`) in every level, Fratton included. The map data only has lamps on roads 5.5 m and wider, so `build_area.py`
+fills the gaps on every street but the service roads (30 m apart, one side under 7 m wide, staggered from 7 m;
+marked `gen` in the mesh.json's `lamps`; check: `python tools/ue/test_lamps.py`). The lamps *look* is tuned at runtime,
 not at build time, so a 66-minute Fratton rebuild isn't needed to change it: `st.LampScale` (4, on the
 built 4000 lm), `st.LampCone` (50), `st.LampInner` (10), `st.LampRadius` (1800 cm) are applied to every
 lamp by `USkyCycle` (0 on the last three means "as built"). That gives distinct pools of light on the
