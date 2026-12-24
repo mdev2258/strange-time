@@ -310,7 +310,7 @@ AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Ra
 		Cover->SetCastShadow(P.Comp->CastShadow);
 		Cover->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Cover->RegisterComponent();
-		Cover->AddInstance(P.At, true);
+		Cover->AddInstance(FTransform(P.At.GetRotation(), Where, P.At.GetScale3D()), true);   // exactly inside the live one
 		// Checked at the end of each frame (the first check can be before this one is drawn). It goes once the car is drawn,
 		// or has moved off: never a copy left on the kerb.
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
