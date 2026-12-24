@@ -296,7 +296,7 @@ AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Ra
 	{
 		Car->GetMesh()->SetMaterialByName(BodyOf(P.Body).PaintSlot, Paint);
 	}
-	if (Car)
+	if (Car && Car->GetMesh()->IsPSOPrecaching())
 	{
 		// The engine draws nothing until a new component's shaders are ready: the first frame after a nick, on a PC
 		// that hasn't cached them. A copy of the parked car (no collision, the parked cars' own shaders) covers it.
