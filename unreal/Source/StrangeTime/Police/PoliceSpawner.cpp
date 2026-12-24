@@ -22,6 +22,18 @@ static TAutoConsoleVariable<int32> CVarPrewarm(TEXT("st.PolicePrewarm"), 1,
 static const TCHAR* Looks[] = {TEXT("/Game/Characters/Police/CopWalter/BP_CopWalter.BP_CopWalter_C"),
 	TEXT("/Game/Characters/Police/CopJorge/BP_CopJorge.BP_CopJorge_C")};
 
+// An officer's look is its own actor, attached (Dress): hiding the character leaves the look standing there.
+static void Hide(ACharacter* Who, bool bHide)
+{
+	TArray<AActor*> All;
+	Who->GetAttachedActors(All, true, true);
+	All.Add(Who);
+	for (AActor* A : All)
+	{
+		A->SetActorHiddenInGame(bHide);
+	}
+}
+
 bool UPoliceSpawner::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
@@ -126,7 +138,7 @@ void UPoliceSpawner::PreWarm(AActor* Target)
 	Spare = MakeBody(Class, Target->GetActorLocation() + FVector(0, 0, 300.0), FRotator::ZeroRotator);
 	if (Spare)
 	{
-		Spare->SetActorHiddenInGame(true);
+		Hide(Spare, true);
 		Spare->SetActorEnableCollision(false);
 		if (UCharacterMovementComponent* Move = Spare->GetCharacterMovement())
 		{
@@ -157,7 +169,7 @@ ACharacter* UPoliceSpawner::SpawnOfficer(const FVector2f& At, AActor* Target)
 		C = Spare;
 		Spare = nullptr;
 		C->TeleportTo(Pos, Face);
-		C->SetActorHiddenInGame(false);
+		Hide(C, false);
 		C->SetActorEnableCollision(true);
 		if (UCharacterMovementComponent* Move = C->GetCharacterMovement())
 		{

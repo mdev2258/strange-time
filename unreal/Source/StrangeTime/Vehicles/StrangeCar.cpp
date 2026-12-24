@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Containers/Ticker.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputCoreTypes.h"
@@ -294,6 +295,39 @@ AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Ra
 	if (Car && Paint)
 	{
 		Car->GetMesh()->SetMaterialByName(BodyOf(P.Body).PaintSlot, Paint);
+	}
+	if (Car && Car->GetMesh()->IsPSOPrecaching())
+	{
+		// The engine draws nothing until a new component's shaders are ready: the first frame after a nick, on a PC
+		// that hasn't cached them. A copy of the parked car (no collision, the parked cars' own shaders) covers it.
+		UInstancedStaticMeshComponent* Cover = NewObject<UInstancedStaticMeshComponent>(P.Comp->GetOwner(), P.Comp->GetClass(), NAME_None, RF_Transient);
+		Cover->SetStaticMesh(P.Comp->GetStaticMesh());
+		for (int32 M = 0; M < P.Comp->GetNumMaterials(); ++M)
+		{
+			Cover->SetMaterial(M, P.Comp->GetMaterial(M));
+		}
+		Cover->SetMobility(P.Comp->Mobility);
+		Cover->SetCastShadow(P.Comp->CastShadow);
+		Cover->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Cover->RegisterComponent();
+		Cover->AddInstance(FTransform(P.At.GetRotation(), Where, P.At.GetScale3D()), true);   // exactly inside the live one
+		// Checked at the end of each frame (the first check can be before this one is drawn). It goes once the car is drawn,
+		// or has moved off: never a copy left on the kerb.
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[Weak = TWeakObjectPtr<AStrangeCar>(Car), Cover = TWeakObjectPtr<UInstancedStaticMeshComponent>(Cover), From = GFrameCounter, Where](float)
+			{
+				const AStrangeCar* C = Weak.Get();
+				if (C && !C->GetMesh()->GetSceneProxy() && FVector::DistSquared2D(C->GetActorLocation(), Where) < FMath::Square(100.0))
+				{
+					return true;
+				}
+				if (Cover.IsValid())
+				{
+					Cover->DestroyComponent();
+				}
+				UE_LOG(LogStrangeTime, Display, TEXT("Nick: car not drawn for %llu frames, the parked one covering"), GFrameCounter > From ? GFrameCounter - From - 1 : 0);
+				return false;
+			}));
 	}
 	return Car;
 }

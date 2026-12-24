@@ -174,6 +174,12 @@ bool UBenchSubsystem::Tick(float DeltaTime)
 			return true;
 		}
 		FrameMs.Add(DeltaTime * 1000.f);
+		if (DeltaTime > 0.1f)
+		{
+			// A hitch you'd see: say when, and which thread was busy (the last frame's times).
+			UE_LOG(LogStrangeTime, Display, TEXT("Bench: frame of %.0f ms, %.1f s into the recording (game %.0f, render %.0f, gpu %.0f)"), DeltaTime * 1000.f, Elapsed - WarmupSeconds,
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		}
 		GpuMs.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 		GameMs.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
 		RenderMs.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
