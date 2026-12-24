@@ -1,10 +1,16 @@
 # Packages the game (Win64, Development, so -Bench* and the story run still work) to a folder outside the repo.
-#   .\Scripts\package.ps1 [-Out X:\agents\package] [-Engine C:\path\to\UE_5.8]
+#   .\Scripts\package.ps1 [-Out X:\agents\package] [-Engine C:\path\to\UE_5.8] [-Owner player]
+# The cook takes whatever maps are in Content, so it only starts while -Owner holds the Unreal lock
+# (X:\agents\unreal.lock), so no map is half rebuilt. -Owner "" skips that, for running it by hand.
 # What gets cooked: Config\DefaultGame.ini (the four areas, and everything the C++ loads by name).
 # Then: <Out>\Windows\Play.cmd, or .\Scripts\bench.ps1 -Packaged <Out> -Map ...
 # It holds Fab, Megascans and MetaHuman files: it stays on this PC. Don't upload or commit it.
-param([string]$Engine, [string]$Out = "X:\agents\package")
+param([string]$Engine, [string]$Out = "X:\agents\package", [string]$Owner = "player")
 . "$PSScriptRoot\common.ps1"
+if ($Owner) {
+    $lock = Get-Content X:\agents\unreal.lock -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($lock -notlike "$Owner *") { throw "The Unreal lock isn't $Owner's (it says: '$lock'). Take it first." }
+}
 $UE = Get-Engine $Engine
 
 # C: is nearly full: everything this process and its children write goes to X:.
