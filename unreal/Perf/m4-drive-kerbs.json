@@ -1,0 +1,116 @@
+{
+ "what": "Fratton crowd drive (-Crowd=200, 13.4 m/s, 1080p, traced) before and after kerb stones lost their collision (#107). After also has the new house fronts and materials.",
+ "gpu_baseline_note": "M1 empty greybox street: 8.8 ms GPU (m1-bench.json).",
+ "before_1": {
+  "avg_fps": 70.8,
+  "low_1pct_fps": 37.1,
+  "pct_frames_at_60": 94.7,
+  "frame_ms": {
+   "avg": 14.13,
+   "p50": 13.75,
+   "p99": 26.94,
+   "max": 54.2
+  },
+  "gpu_ms": {
+   "avg": 12.59,
+   "p50": 12.53,
+   "p99": 15.22
+  },
+  "game_ms": {
+   "avg": 6.74,
+   "p99": 22.7
+  },
+  "render_ms": {
+   "avg": 13.95,
+   "p99": 19.6
+  },
+  "vram_mb": {
+   "used": 3395,
+   "budget": 3886
+  }
+ },
+ "before_2": {
+  "avg_fps": 72.6,
+  "low_1pct_fps": 39.9,
+  "pct_frames_at_60": 96.3,
+  "frame_ms": {
+   "avg": 13.77,
+   "p50": 13.46,
+   "p99": 25.08,
+   "max": 55.9
+  },
+  "gpu_ms": {
+   "avg": 12.41,
+   "p50": 12.31,
+   "p99": 15.05
+  },
+  "game_ms": {
+   "avg": 6.09,
+   "p99": 19.71
+  },
+  "render_ms": {
+   "avg": 13.6,
+   "p99": 18.6
+  },
+  "vram_mb": {
+   "used": 3427,
+   "budget": 3908
+  }
+ },
+ "after_1": {
+  "avg_fps": 79.9,
+  "low_1pct_fps": 57.7,
+  "pct_frames_at_60": 98.9,
+  "frame_ms": {
+   "avg": 12.52,
+   "p50": 12.35,
+   "p99": 17.34,
+   "max": 42.59
+  },
+  "gpu_ms": {
+   "avg": 11.58,
+   "p50": 11.49,
+   "p99": 13.52
+  },
+  "game_ms": {
+   "avg": 5.36,
+   "p99": 12.06
+  },
+  "render_ms": {
+   "avg": 12.48,
+   "p99": 16.15
+  },
+  "vram_mb": {
+   "used": 3427,
+   "budget": 4171
+  }
+ },
+ "after_2": {
+  "avg_fps": 78.9,
+  "low_1pct_fps": 57.4,
+  "pct_frames_at_60": 98.9,
+  "frame_ms": {
+   "avg": 12.67,
+   "p50": 12.5,
+   "p99": 17.42,
+   "max": 56.95
+  },
+  "gpu_ms": {
+   "avg": 11.74,
+   "p50": 11.67,
+   "p99": 13.66
+  },
+  "game_ms": {
+   "avg": 5.47,
+   "p99": 12.29
+  },
+  "render_ms": {
+   "avg": 12.62,
+   "p99": 16.4
+  },
+  "vram_mb": {
+   "used": 3363,
+   "budget": 4159
+  }
+ }
+}
