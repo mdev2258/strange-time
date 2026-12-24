@@ -222,6 +222,24 @@ float UCrowdSubsystem::Density() const
 	return D * (1.f - 0.6f * FMath::Clamp(Sky->Rain, 0.f, 1.f));
 }
 
+void UCrowdSubsystem::GetPeople(TArray<FVector3f>& Out) const
+{
+	const UMassSpawnerSubsystem* Spawner = GetWorld()->GetSubsystem<UMassSpawnerSubsystem>();
+	if (!Spawner || !Agents.Num())
+	{
+		return;
+	}
+	const FMassEntityManager& EM = const_cast<UMassSpawnerSubsystem*>(Spawner)->GetEntityManagerChecked();
+	for (const FMassEntityHandle& E : Agents)
+	{
+		if (const FTransformFragment* T = EM.IsEntityValid(E) && EM.IsEntityBuilt(E) ? EM.GetFragmentDataPtr<FTransformFragment>(E) : nullptr)
+		{
+			const FVector L = T->GetTransform().GetTranslation();
+			Out.Emplace(L.X, L.Y, 40.f);
+		}
+	}
+}
+
 void UCrowdSubsystem::Cull(const FVector2f& Origin, int32 Want)
 {
 	UMassSpawnerSubsystem* Spawner = GetWorld()->GetSubsystem<UMassSpawnerSubsystem>();

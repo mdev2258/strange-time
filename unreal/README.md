@@ -231,6 +231,20 @@ both materials are made by `Python/make_crowd_material.py`). For a shot with peo
 The three Mass processors that sort people by distance and draw them ship switched off; the subsystem
 switches them on (and Mass writes that to `Config/DefaultMass.ini`).
 
+## Traffic
+
+`Traffic/TrafficSubsystem` keeps cheap cars driving the lanes (`Data/<area>.lanes.json`) round the player:
+the parked cars' four bodies and eight paints, instanced, no physics. On in the game itself like the
+crowd (up to 200, and no more than one per 50 m of the area's lane); `-Traffic=<n>` or `st.Traffic <n>`
+turns it on for a bench (0 off), and the hour and rain thin it
+the same way. `Traffic/TrafficSim` is the driving, with no UObjects so `StrangeTime.Traffic.Sim` can run
+five minutes of it: keep a gap, slow for turns, stop for anyone in the road (a car left standing there is
+given up on: whoever's stuck behind it is cleared when you aren't looking), give way, one car at a time
+through a junction (short stretches between junctions make them one), don't enter what you can't clear,
+and take turns on single-track streets (after 10 s of waiting you squeeze by instead, so nothing locks
+solid). Cars appear and go out of view, 60-420 m away. The 8 nearest the player are solid. To make one a
+real car, `Peek` / `Take` hand it over.
+
 ## Map data
 
 `python3 ../tools/ue/export_area.py --area walmer_road` cuts Walmer Road (300 m round Neil's
