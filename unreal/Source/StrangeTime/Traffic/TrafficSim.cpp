@@ -279,7 +279,7 @@ void FTrafficSim::Place(FTrafficState& C) const
 	C.Pos = L.PointAt(C.S) + FVector2f(C.Dir.Y, -C.Dir.X) * C.Shift;
 }
 
-void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
+void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People, TConstArrayView<FVector3f> Standing)
 {
 	Index();
 	const TArray<FMapLane>& All = Lanes->Lanes;
@@ -348,21 +348,27 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 			}
 		}
 
-		// Anyone in the road: walk the path ahead a metre and a half at a time.
-		bool bPerson = false;
-		if (People.Num())
+		// Anyone or anything in the road: walk the path ahead a metre and a half at a time.
+		bool bPerson = false, bBlocked = false;
+		if (People.Num() || Standing.Num())
 		{
 			const float Look = C.Speed * C.Speed / (2.f * EaseOff) + 900.f;
 			const FVector2f Here = L.PointAt(C.S);
 			TArray<FVector3f, TInlineAllocator<16>> Near;
-			for (const FVector3f& P : People)
+			auto Gather = [&](TConstArrayView<FVector3f> From)
 			{
-				if (FVector2f::DistSquared(Here, FVector2f(P.X, P.Y)) < FMath::Square(Look + CarHalf + P.Z))
+				for (const FVector3f& P : From)
 				{
-					Near.Add(P);
+					if (FVector2f::DistSquared(Here, FVector2f(P.X, P.Y)) < FMath::Square(Look + CarHalf + P.Z))
+					{
+						Near.Add(P);
+					}
 				}
-			}
-			for (float D = CarHalf; Near.Num() && D < CarHalf + Look && !bPerson; D += 150.f)
+			};
+			Gather(People);
+			const int32 Folk = Near.Num();      // people first: the rest of Near is things
+			Gather(Standing);
+			for (float D = CarHalf; Near.Num() && D < CarHalf + Look && !bBlocked; D += 150.f)
 			{
 				float At = C.S + D;
 				int32 Lane = C.Lane;
@@ -372,12 +378,13 @@ void FTrafficSim::Step(float Dt, TConstArrayView<FVector3f> People)
 					Lane = Path[k];
 				}
 				const FVector2f Q = All[Lane].PointAt(At);
-				for (const FVector3f& P : Near)
+				for (int32 n = 0; n < Near.Num(); ++n)
 				{
-					if (FVector2f::DistSquared(Q, FVector2f(P.X, P.Y)) < FMath::Square(SweepHalf + P.Z))
+					if (FVector2f::DistSquared(Q, FVector2f(Near[n].X, Near[n].Y)) < FMath::Square(SweepHalf + Near[n].Z))
 					{
 						Target = FMath::Min(Target, FastestWithin(D - CarHalf - 150.f));
-						bPerson = true;
+						bPerson = n < Folk;
+						bBlocked = true;
 						break;
 					}
 				}

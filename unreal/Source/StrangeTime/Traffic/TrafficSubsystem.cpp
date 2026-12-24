@@ -283,8 +283,8 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 		Populate(Origin, FlatOf(PC->PlayerCameraManager->GetCameraRotation().Vector()).GetSafeNormal(), Want);
 	}
 
-	// Who they mustn't drive through: anyone on foot or in a car, and the crowd.
-	TArray<FVector3f> People;
+	// What they mustn't drive through: anyone on foot or on the move, the crowd, and cars left standing.
+	TArray<FVector3f> People, Standing;
 	if (Crowd)
 	{
 		Crowd->GetPeople(People);
@@ -299,10 +299,11 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 		if (It->IsA<AStrangeCar>())
 		{
 			const FVector2f Nose = FlatOf(It->GetActorForwardVector());
+			TArray<FVector3f>& In = It->GetVelocity().SizeSquared2D() < FMath::Square(50.f) ? Standing : People;
 			for (const float Along : {-150.f, 0.f, 150.f})
 			{
 				const FVector2f P = At + Nose * Along;
-				People.Emplace(P.X, P.Y, 95.f);
+				In.Emplace(P.X, P.Y, 95.f);
 			}
 		}
 		else
@@ -311,7 +312,7 @@ void UTrafficSubsystem::Tick(float DeltaSeconds)
 		}
 	}
 
-	Sim.Step(Dt, People);
+	Sim.Step(Dt, People, Standing);
 	Draw(Dt);
 	MoveBoxes();
 

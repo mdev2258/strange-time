@@ -1,5 +1,5 @@
 {
- "what": "M4 cheap traffic on Fratton, -Crowd=200, 1080p, RTX 2060. Editor binary (-game).",
+ "what": "M4 cheap traffic on Fratton, -Crowd=200, 1080p, RTX 2060. Editor binary (-game). \"traffic_180\" is the default of 200 thinned by the 08:00 density: 180 cars were on the road.",
  "still": {
   "view": "23603,-28925,450,-12,-165",
   "traffic_0": {
@@ -30,7 +30,7 @@
    },
    "sky": "pinned st.Hour 8, pinned st.Weather overcast"
   },
-  "traffic_200": {
+  "traffic_180": {
    "avg_fps": 81.9,
    "low_1pct_fps": 66.3,
    "frame_ms": {
@@ -55,66 +55,6 @@
    "vram_mb": {
     "used": 3069,
     "budget": 5187
-   },
-   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
-  }
- },
- "driving": {
-  "path": "23893,-28848,130;2255,-34612,130",
-  "speed_cm_s": 1340,
-  "traffic_0": {
-   "avg_fps": 84.2,
-   "low_1pct_fps": 68.4,
-   "frame_ms": {
-    "avg": 11.87,
-    "p50": 11.72,
-    "p99": 14.62,
-    "max": 16.13
-   },
-   "gpu_ms": {
-    "avg": 10.95,
-    "p50": 10.94,
-    "p99": 11.33
-   },
-   "game_ms": {
-    "avg": 5.69,
-    "p99": 8.02
-   },
-   "render_ms": {
-    "avg": 11.86,
-    "p99": 14.61
-   },
-   "vram_mb": {
-    "used": 3315,
-    "budget": 4250
-   },
-   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
-  },
-  "traffic_200": {
-   "avg_fps": 79.3,
-   "low_1pct_fps": 62.1,
-   "frame_ms": {
-    "avg": 12.61,
-    "p50": 12.36,
-    "p99": 16.11,
-    "max": 18.68
-   },
-   "gpu_ms": {
-    "avg": 11.31,
-    "p50": 11.29,
-    "p99": 11.8
-   },
-   "game_ms": {
-    "avg": 6.9,
-    "p99": 10.03
-   },
-   "render_ms": {
-    "avg": 12.59,
-    "p99": 16.03
-   },
-   "vram_mb": {
-    "used": 3384,
-    "budget": 4234
    },
    "sky": "pinned st.Hour 8, pinned st.Weather overcast"
   }
@@ -149,7 +89,201 @@
   "note": "capped by road length: 41 of 46 cars"
  },
  "traffic_own_tick_ms": {
-  "still_200": 0.5,
-  "driving_200": 0.48
+  "still_180": 0.5,
+  "camera_path_180": 0.48
+ },
+ "camera_path": {
+  "path": "23893,-28848,130;2255,-34612,130",
+  "speed_cm_s": 1340,
+  "traffic_0": {
+   "avg_fps": 84.2,
+   "low_1pct_fps": 68.4,
+   "frame_ms": {
+    "avg": 11.87,
+    "p50": 11.72,
+    "p99": 14.62,
+    "max": 16.13
+   },
+   "gpu_ms": {
+    "avg": 10.95,
+    "p50": 10.94,
+    "p99": 11.33
+   },
+   "game_ms": {
+    "avg": 5.69,
+    "p99": 8.02
+   },
+   "render_ms": {
+    "avg": 11.86,
+    "p99": 14.61
+   },
+   "vram_mb": {
+    "used": 3315,
+    "budget": 4250
+   },
+   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
+  },
+  "traffic_180": {
+   "avg_fps": 79.3,
+   "low_1pct_fps": 62.1,
+   "frame_ms": {
+    "avg": 12.61,
+    "p50": 12.36,
+    "p99": 16.11,
+    "max": 18.68
+   },
+   "gpu_ms": {
+    "avg": 11.31,
+    "p50": 11.29,
+    "p99": 11.8
+   },
+   "game_ms": {
+    "avg": 6.9,
+    "p99": 10.03
+   },
+   "render_ms": {
+    "avg": 12.59,
+    "p99": 16.03
+   },
+   "vram_mb": {
+    "used": 3384,
+    "budget": 4234
+   },
+   "sky": "pinned st.Hour 8, pinned st.Weather overcast"
+  },
+  "note": "the bench camera flying the path (-BenchPath), not a driven car"
+ },
+ "story_m3": {
+  "note": "-Story=m3, 14:00 overcast, one run each, back to back; 200 cars on the road. Every beat completed in both; the chase ends in arrest in both.",
+  "traffic_200": {
+   "avg_fps": 71.3,
+   "low_1pct_fps": 54.1,
+   "frame_ms": {
+    "avg": 14.02,
+    "p50": 13.72,
+    "p99": 18.47,
+    "max": 140.23
+   },
+   "gpu_ms": {
+    "avg": 12.23,
+    "p50": 12.21,
+    "p99": 14.26
+   },
+   "game_ms": {
+    "avg": 12.51,
+    "p99": 17.92
+   },
+   "render_ms": {
+    "avg": 13.8,
+    "p99": 17.8
+   },
+   "vram_mb": {
+    "used": 3597,
+    "budget": 4249
+   },
+   "beats_avg_max_ms": {
+    "1-start": [
+     15.07,
+     140.23
+    ],
+    "2-walk": [
+     13.42,
+     21.18
+    ],
+    "3-at-car": [
+     12.64,
+     17.13
+    ],
+    "4-nicked": [
+     14.13,
+     100.51
+    ],
+    "5-heat": [
+     14.0,
+     47.33
+    ],
+    "6-chase": [
+     14.31,
+     55.04
+    ],
+    "7-switched": [
+     13.83,
+     17.9
+    ],
+    "8-blackout": [
+     13.68,
+     19.64
+    ],
+    "9-woke": [
+     13.55,
+     15.93
+    ]
+   }
+  },
+  "traffic_0": {
+   "avg_fps": 71.6,
+   "low_1pct_fps": 38.2,
+   "frame_ms": {
+    "avg": 13.97,
+    "p50": 13.41,
+    "p99": 26.18,
+    "max": 141.21
+   },
+   "gpu_ms": {
+    "avg": 11.64,
+    "p50": 11.64,
+    "p99": 13.58
+   },
+   "game_ms": {
+    "avg": 11.71,
+    "p99": 25.85
+   },
+   "render_ms": {
+    "avg": 13.45,
+    "p99": 17.65
+   },
+   "vram_mb": {
+    "used": 3257,
+    "budget": 4234
+   },
+   "beats_avg_max_ms": {
+    "1-start": [
+     12.59,
+     18.64
+    ],
+    "2-walk": [
+     12.15,
+     14.48
+    ],
+    "3-at-car": [
+     11.8,
+     16.96
+    ],
+    "4-nicked": [
+     13.86,
+     97.62
+    ],
+    "5-heat": [
+     14.29,
+     55.43
+    ],
+    "6-chase": [
+     14.95,
+     141.21
+    ],
+    "7-switched": [
+     13.57,
+     16.18
+    ],
+    "8-blackout": [
+     13.72,
+     16.97
+    ],
+    "9-woke": [
+     13.68,
+     16.06
+    ]
+   }
+  }
  }
 }

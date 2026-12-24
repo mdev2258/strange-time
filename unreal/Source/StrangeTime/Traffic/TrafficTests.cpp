@@ -30,6 +30,15 @@ bool FTrafficSimTest::RunTest(const FString&)
 	}
 	const float Gap = FVector2f::Distance(One.Cars[0].Pos, Person) - FTrafficSim::CarLength / 2.f;
 	TestTrue(FString::Printf(TEXT("Stops for a person (%.0f cm short, %.0f cm/s)"), Gap, One.Cars[0].Speed), Gap > 30.f && Gap < 600.f && One.Cars[0].Speed < 1.f);
+	TestEqual(TEXT("And waits for them for ever"), One.Cars[0].Still, 0.f);
+
+	// The same spot, but it's a car somebody left there: stop short of it too, and count it as stuck.
+	for (int32 i = 0; i < 900; ++i)
+	{
+		One.Step(1.f / 30.f, {}, People);
+	}
+	TestTrue(TEXT("Doesn't drive through a car left in the road"), One.Cars[0].Speed < 1.f && FVector2f::Distance(One.Cars[0].Pos, Person) - FTrafficSim::CarLength / 2.f > 30.f);
+	TestTrue(FString::Printf(TEXT("Gives up on it (still %.0f s)"), One.Cars[0].Still), One.Cars[0].Still > 20.f);
 
 	// Five minutes of a busy Fratton: nobody drives through anybody, and it keeps moving.
 	FTrafficSim Sim;

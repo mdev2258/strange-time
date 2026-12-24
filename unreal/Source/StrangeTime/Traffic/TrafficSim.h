@@ -11,7 +11,7 @@ struct FTrafficState
 	int32 Next = 0;                   // the lane after this one
 	TArray<int32, TInlineAllocator<4>> Then;   // and after that, when there's more junction before a road
 	float Speed = 0.f;                // cm/s
-	float Still = 0.f;                // seconds stopped in traffic (not for someone in the road)
+	float Still = 0.f;                // seconds stopped (waiting for a person doesn't count)
 	int32 Junction = INDEX_NONE;      // the junction it has to itself
 	int32 Exit = INDEX_NONE;          // the road lane it's crossing that junction to
 	bool bStopped = false;            // has done its stop at this lane's stop line
@@ -39,8 +39,9 @@ public:
 	bool Spawn(int32 Lane, float S, int32 Kind);
 	void Remove(int32 Index);
 
-	/** Drives everyone on by Dt. People: points to stop short of (radius cm in Z). */
-	void Step(float Dt, TConstArrayView<FVector3f> People);
+	/** Drives everyone on by Dt. Both are points to stop short of (radius cm in Z): People are waited for
+	 *  as long as it takes, Standing (cars left in the road) counts towards Still, so it gets given up on. */
+	void Step(float Dt, TConstArrayView<FVector3f> People, TConstArrayView<FVector3f> Standing = {});
 
 private:
 	TSharedPtr<const FLaneData> Lanes;
