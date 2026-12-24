@@ -57,3 +57,30 @@ seen from above in Unreal (the axes are mirrored). Check a wall's outward side a
 
 The yaws of parked cars, garden walls and furniture come straight from the Godot version's
 angles; which way a model's own forward points is a per-asset question for M2.
+
+## Traffic lanes: `<area>.lanes.json`
+
+Written by `tools/ue/build_lanes.py` from `data/pompey.json`'s road graph, `data/ue/road_tags.json`
+and `data/ue/junctions.json` (roundabouts and give-way signs, from
+`tools/ue/fetch_road_tags.py junctions`). Check them with `python tools/ue/test_lanes.py`. Re-run it
+when an area's JSON or the graph changes; no level rebuild needed. Same units and axes as above.
+
+```jsonc
+{
+  "version": 1, "area": "walmer_road", "units": "...", "credit": "...",
+  "lanes": [{                         // a lane's id is its place in this list
+    "points": [[x, y], ...],          // the middle of the lane, in the direction of travel
+    "next": [4, 9],                   // the lanes you can carry on into; never empty
+    "mph": 20,
+    "room_cm": 100,                   // clear either side of the lane's middle, to kerb, other lane or parked car
+    "turn": "left",                   // only on the short links through a junction: straight, left, right, u
+    "give_way": true, "stop": true,   // at the lane's end
+    "roundabout": true,
+    "single": true                    // no room to pass: the lane the other way lies on top of this one
+  }]
+}
+```
+
+Left-hand driving. A two-way road has a lane each way in the space the parked cars leave; lanes bend
+round cars that stick out at corners. Every lane has a way in and a way out. A dead end turns back.
+An area's edge can leave separate loops that only meet outside it, so not every lane reaches every other.

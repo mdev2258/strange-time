@@ -282,7 +282,7 @@ police spawn. Still rough: Neil_Start's camera sits behind a pair of bins, the n
   - [x] Depth: the lighting now sees the buildings (it never had, on any map), deep shopfronts, bays, hanging signs, weathered paint.
   - [x] The same on FrattonSouthsea, SouthseaSeafront and Walmer Road (`Perf/look-every-map.json`): Fratton's drive 73 to 70 fps, its walk past the shops 83 to 73. Rebuilt again on 23 Dec with the house fronts (#101) and no collision on the kerb stones (#107): the crowd drive went from 72 to 76 fps, and its frames over 20 ms from 1.8% to 0.9%. The rules for anything new are in `unreal/README.md`.
   - [ ] People who aren't mannequins; shops that light the pavement at night.
-  - [ ] Street lamps where the map data has none: 30% of Fratton's road is over 30 m from one, 27% of the seafront's, 53% of Walmer Road's and 72% of Albert Road's.
+  - [x] Street lamps where the map data has none (added in #108, look in #113): every non-service road in the four areas is now within 30 m of one. Counting all road, the share over 30 m fell from 30% to 22% in Fratton, 27% to 23% on the seafront, 53% to 40% on Walmer Road and 72% to 67% on Albert Road.
   - [ ] The blind Street View test (Todd/Soren).
 - [ ] **Police cars that chase you**, which the Godot version never had.
 - [ ] Reactions: people flee, film you, call it in.
