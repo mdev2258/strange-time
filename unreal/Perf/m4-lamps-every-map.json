@@ -1,0 +1,63 @@
+{
+  "what": "Fratton crowd drive (-Crowd=200, 13.4 m/s, 1080p) at 20:00 clear, three runs each, before and after the generated street lamps (#108). Same binaries (main fa98a57); only the level was rebuilt.",
+  "fratton_lamps": "1285 -> 1517",
+  "other_maps_lamps": "WalmerRoad 87 -> 132, AlbertRoad 31 -> 39, SouthseaSeafront 505 -> 550",
+  "before": [
+    {
+      "avg_fps": 77.2,
+      "gpu_ms": 11.32,
+      "render_ms": 12.78,
+      "game_ms": 5.34,
+      "frame_p99_ms": 22.1,
+      "pct_frames_over_20ms": 1.19,
+      "vram_mb": 3363
+    },
+    {
+      "avg_fps": 82.2,
+      "gpu_ms": 11.23,
+      "render_ms": 12.11,
+      "game_ms": 4.97,
+      "frame_p99_ms": 16.75,
+      "pct_frames_over_20ms": 0.54,
+      "vram_mb": 3364
+    },
+    {
+      "avg_fps": 80.6,
+      "gpu_ms": 11.34,
+      "render_ms": 12.35,
+      "game_ms": 5.15,
+      "frame_p99_ms": 17.48,
+      "pct_frames_over_20ms": 0.65,
+      "vram_mb": 3363
+    }
+  ],
+  "after": [
+    {
+      "avg_fps": 81.6,
+      "gpu_ms": 11.14,
+      "render_ms": 12.17,
+      "game_ms": 5.35,
+      "frame_p99_ms": 18.42,
+      "pct_frames_over_20ms": 0.93,
+      "vram_mb": 3427
+    },
+    {
+      "avg_fps": 80.5,
+      "gpu_ms": 11.19,
+      "render_ms": 12.36,
+      "game_ms": 5.36,
+      "frame_p99_ms": 18.95,
+      "pct_frames_over_20ms": 0.79,
+      "vram_mb": 3364
+    },
+    {
+      "avg_fps": 82.1,
+      "gpu_ms": 11.18,
+      "render_ms": 12.14,
+      "game_ms": 5.08,
+      "frame_p99_ms": 17.06,
+      "pct_frames_over_20ms": 0.58,
+      "vram_mb": 3362
+    }
+  ]
+}
