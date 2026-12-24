@@ -63,7 +63,7 @@ angles; which way a model's own forward points is a per-asset question for M2.
 Written by `tools/ue/build_lanes.py` from `data/pompey.json`'s road graph, `data/ue/road_tags.json`
 and `data/ue/junctions.json` (roundabouts and give-way signs, from
 `tools/ue/fetch_road_tags.py junctions`). Check them with `python tools/ue/test_lanes.py`. Re-run it
-when an area's JSON or the graph changes; no level rebuild needed. Same units and axes as above.
+when an area's JSON or the graph changes; no level rebuild needed. Same units and axes as above. C++ reads it with `UI/LaneData.h`.
 
 ```jsonc
 {
