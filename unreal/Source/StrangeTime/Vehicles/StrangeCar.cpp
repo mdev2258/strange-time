@@ -311,12 +311,13 @@ AStrangeCar* AStrangeCar::NickNearest(UWorld* World, const FVector& At, float Ra
 		Cover->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Cover->RegisterComponent();
 		Cover->AddInstance(P.At, true);
-		// Checked at the end of each frame (the first check can be before this one is drawn).
+		// Checked at the end of each frame (the first check can be before this one is drawn). It goes once the car is drawn,
+		// or has moved off: never a copy left on the kerb.
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
-			[Weak = TWeakObjectPtr<AStrangeCar>(Car), Cover = TWeakObjectPtr<UInstancedStaticMeshComponent>(Cover), From = GFrameCounter](float)
+			[Weak = TWeakObjectPtr<AStrangeCar>(Car), Cover = TWeakObjectPtr<UInstancedStaticMeshComponent>(Cover), From = GFrameCounter, Where](float)
 			{
 				const AStrangeCar* C = Weak.Get();
-				if (C && !C->GetMesh()->GetSceneProxy() && GFrameCounter - From < 600)
+				if (C && !C->GetMesh()->GetSceneProxy() && FVector::DistSquared2D(C->GetActorLocation(), Where) < FMath::Square(100.0))
 				{
 					return true;
 				}
