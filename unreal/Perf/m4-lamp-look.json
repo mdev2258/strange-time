@@ -1,0 +1,247 @@
+{
+ "what": "Fratton crowd drive, 8 pm clear, crowd 200, three runs each: old lamp defaults (4/50/10/1800, benched from the Map checkout) against 1.3/84/70/2800 set by console, not back to back",
+ "before": [
+  {
+   "map": "FrattonSouthsea",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "gpu": "NVIDIA GeForce RTX 2060",
+   "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+   "seconds": 50.0,
+   "frames": 4080,
+   "screenshot_frames_left_out": 0,
+   "avg_fps": 81.6,
+   "low_1pct_fps": 54.3,
+   "frame_ms": {
+    "avg": 12.26,
+    "p50": 12.03,
+    "p99": 18.42,
+    "max": 70.98
+   },
+   "gpu_ms": {
+    "avg": 11.14,
+    "p50": 11.07,
+    "p99": 13.08
+   },
+   "game_ms": {
+    "avg": 5.35,
+    "p99": 12.28
+   },
+   "render_ms": {
+    "avg": 12.17,
+    "p99": 16.42
+   },
+   "pct_frames_at_60": 98.7,
+   "pct_frames_over_20ms": 0.93,
+   "vram_mb": {
+    "used": 3427,
+    "budget": 4228
+   },
+   "sky": "set by -Exec"
+  },
+  {
+   "map": "FrattonSouthsea",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "gpu": "NVIDIA GeForce RTX 2060",
+   "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+   "seconds": 50.0,
+   "frames": 4026,
+   "screenshot_frames_left_out": 0,
+   "avg_fps": 80.5,
+   "low_1pct_fps": 52.8,
+   "frame_ms": {
+    "avg": 12.42,
+    "p50": 12.16,
+    "p99": 18.95,
+    "max": 48.12
+   },
+   "gpu_ms": {
+    "avg": 11.19,
+    "p50": 11.13,
+    "p99": 13.07
+   },
+   "game_ms": {
+    "avg": 5.36,
+    "p99": 13.47
+   },
+   "render_ms": {
+    "avg": 12.36,
+    "p99": 16.78
+   },
+   "pct_frames_at_60": 98.5,
+   "pct_frames_over_20ms": 0.79,
+   "vram_mb": {
+    "used": 3364,
+    "budget": 4223
+   },
+   "sky": "set by -Exec"
+  },
+  {
+   "map": "FrattonSouthsea",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "gpu": "NVIDIA GeForce RTX 2060",
+   "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+   "seconds": 50.0,
+   "frames": 4105,
+   "screenshot_frames_left_out": 0,
+   "avg_fps": 82.1,
+   "low_1pct_fps": 58.6,
+   "frame_ms": {
+    "avg": 12.18,
+    "p50": 12.01,
+    "p99": 17.06,
+    "max": 54.51
+   },
+   "gpu_ms": {
+    "avg": 11.18,
+    "p50": 11.13,
+    "p99": 13.06
+   },
+   "game_ms": {
+    "avg": 5.08,
+    "p99": 12.09
+   },
+   "render_ms": {
+    "avg": 12.14,
+    "p99": 15.76
+   },
+   "pct_frames_at_60": 99.0,
+   "pct_frames_over_20ms": 0.58,
+   "vram_mb": {
+    "used": 3362,
+    "budget": 4225
+   },
+   "sky": "set by -Exec"
+  }
+ ],
+ "after": [
+  {
+   "map": "FrattonSouthsea",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "gpu": "NVIDIA GeForce RTX 2060",
+   "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+   "seconds": 50.0,
+   "frames": 3945,
+   "screenshot_frames_left_out": 0,
+   "avg_fps": 78.9,
+   "low_1pct_fps": 53.5,
+   "frame_ms": {
+    "avg": 12.67,
+    "p50": 12.37,
+    "p99": 18.68,
+    "max": 56.16
+   },
+   "gpu_ms": {
+    "avg": 11.42,
+    "p50": 11.37,
+    "p99": 13.45
+   },
+   "game_ms": {
+    "avg": 5.28,
+    "p99": 13.28
+   },
+   "render_ms": {
+    "avg": 12.52,
+    "p99": 16.96
+   },
+   "pct_frames_at_60": 98.8,
+   "pct_frames_over_20ms": 0.89,
+   "vram_mb": {
+    "used": 3428,
+    "budget": 4164
+   },
+   "sky": "set by -Exec"
+  },
+  {
+   "map": "FrattonSouthsea",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "gpu": "NVIDIA GeForce RTX 2060",
+   "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+   "seconds": 50.0,
+   "frames": 4003,
+   "screenshot_frames_left_out": 0,
+   "avg_fps": 80.1,
+   "low_1pct_fps": 56.2,
+   "frame_ms": {
+    "avg": 12.49,
+    "p50": 12.31,
+    "p99": 17.79,
+    "max": 43.68
+   },
+   "gpu_ms": {
+    "avg": 11.47,
+    "p50": 11.42,
+    "p99": 13.47
+   },
+   "game_ms": {
+    "avg": 5.33,
+    "p99": 12.22
+   },
+   "render_ms": {
+    "avg": 12.43,
+    "p99": 16.4
+   },
+   "pct_frames_at_60": 98.8,
+   "pct_frames_over_20ms": 0.62,
+   "vram_mb": {
+    "used": 3363,
+    "budget": 4151
+   },
+   "sky": "set by -Exec"
+  },
+  {
+   "map": "FrattonSouthsea",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "gpu": "NVIDIA GeForce RTX 2060",
+   "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+   "seconds": 50.0,
+   "frames": 3986,
+   "screenshot_frames_left_out": 0,
+   "avg_fps": 79.7,
+   "low_1pct_fps": 58.0,
+   "frame_ms": {
+    "avg": 12.54,
+    "p50": 12.38,
+    "p99": 17.25,
+    "max": 47.28
+   },
+   "gpu_ms": {
+    "avg": 11.53,
+    "p50": 11.48,
+    "p99": 13.5
+   },
+   "game_ms": {
+    "avg": 5.45,
+    "p99": 12.27
+   },
+   "render_ms": {
+    "avg": 12.5,
+    "p99": 16.01
+   },
+   "pct_frames_at_60": 99.0,
+   "pct_frames_over_20ms": 0.6,
+   "vram_mb": {
+    "used": 3362,
+    "budget": 4167
+   },
+   "sky": "set by -Exec"
+  }
+ ]
+}

@@ -255,10 +255,12 @@ door glass (`M_glass_night`) light with `Windows` and `Night`. `make_area_level.
 lights (tag `StreetLamp`) in every level, Fratton included. The map data only has lamps on roads 5.5 m and wider, so `build_area.py`
 fills the gaps on every street but the service roads (30 m apart, one side under 7 m wide, staggered from 7 m;
 marked `gen` in the mesh.json's `lamps`; check: `python tools/ue/test_lamps.py`). The lamps *look* is tuned at runtime,
-not at build time, so a 66-minute Fratton rebuild isn't needed to change it: `st.LampScale` (4, on the
-built 4000 lm), `st.LampCone` (50), `st.LampInner` (10), `st.LampRadius` (1800 cm) are applied to every
-lamp by `USkyCycle` (0 on the last three means "as built"). That gives distinct pools of light on the
-road at night instead of one even dim wash, at no frame cost (unshadowed, radius tight). After editing those three materials,
+not at build time, so a 66-minute Fratton rebuild isn't needed to change it: `st.LampScale` (1.3, on the
+built 4000 lm), `st.LampCone` (84), `st.LampInner` (70), `st.LampRadius` (2800 cm) are applied to every
+lamp by `USkyCycle` (0 on the last three means "as built"). The wide cone and long reach keep the road
+readable between lamps 30 m apart, with a brighter pool under each, for about 0.3 ms of GPU over the old
+tight pools (4, 50, 10, 1800). Known limit: the lamps cast no shadows, so a little light shows in the yards behind the
+houses. After editing those three materials,
 `py make_area_level.py --materials` rebuilds just them (seconds, not a level rebuild).
 
 Night and dawn have their own dials: `st.NightFill` and `st.NightFillCloud` (16 and 3, the sky light after dark, clear and overcast), `st.NightEV` (1.5,

@@ -30,10 +30,10 @@ static TAutoConsoleVariable<float> CVarSunStep(TEXT("st.SunStep"), 0.25f,
 	TEXT("Degrees the sun (or moon) must move before the light is turned to follow; 0 turns it every frame. Every turn re-renders the virtual shadow maps."));
 // Lamp pool tuning without a level rebuild (0 = as built): scale of the intensity, outer and inner cone
 // angle in degrees, attenuation radius in cm.
-static TAutoConsoleVariable<float> CVarLampScale(TEXT("st.LampScale"), 4.f, TEXT("Street lamp intensity multiplier on the built value (Fratton was built at 4000 lm)."));
-static TAutoConsoleVariable<float> CVarLampCone(TEXT("st.LampCone"), 50.f, TEXT("Street lamp outer cone angle, degrees (0 as built)."));
-static TAutoConsoleVariable<float> CVarLampInner(TEXT("st.LampInner"), 10.f, TEXT("Street lamp inner cone angle, degrees (0 as built)."));
-static TAutoConsoleVariable<float> CVarLampRadius(TEXT("st.LampRadius"), 1800.f, TEXT("Street lamp attenuation radius, cm (0 as built)."));
+static TAutoConsoleVariable<float> CVarLampScale(TEXT("st.LampScale"), 1.3f, TEXT("Street lamp intensity multiplier on the built value (Fratton was built at 4000 lm)."));
+static TAutoConsoleVariable<float> CVarLampCone(TEXT("st.LampCone"), 84.f, TEXT("Street lamp outer cone angle, degrees (0 as built)."));
+static TAutoConsoleVariable<float> CVarLampInner(TEXT("st.LampInner"), 70.f, TEXT("Street lamp inner cone angle, degrees (0 as built)."));
+static TAutoConsoleVariable<float> CVarLampRadius(TEXT("st.LampRadius"), 2800.f, TEXT("Street lamp attenuation radius, cm (0 as built)."));
 
 // Night and dawn dials.
 static TAutoConsoleVariable<float> CVarLampDay(TEXT("st.LampDay"), 0.04f, TEXT("Share of a street lamp's light left once there's daylight."));
